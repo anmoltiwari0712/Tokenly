@@ -3,6 +3,7 @@ import SwiftUI
 struct MainWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selection: SidebarPage? = .overview
+    @State private var overviewRange: OverviewRange = .week
 
     var body: some View {
         let palette = TokenlyPalette(colorScheme: colorScheme)
@@ -24,8 +25,14 @@ struct MainWindowView: View {
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
         } detail: {
-            pagePlaceholder(for: page, palette: palette)
-                .navigationTitle(page.title)
+            Group {
+                if page == .overview {
+                    OverviewDashboard(range: $overviewRange)
+                } else {
+                    pagePlaceholder(for: page, palette: palette)
+                }
+            }
+            .navigationTitle(page.title)
         }
         .tint(palette.accent)
     }

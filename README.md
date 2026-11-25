@@ -22,7 +22,7 @@ To install the local build, drag `Tokenly.app` into Applications. It then opens 
 
 ## Provider support and privacy
 
-The foundation presents placeholders and collects no usage data. Planned integrations start with Codex, Claude Code, Antigravity, and Gemini CLI. Tokenly's design keeps conversation content and source code out of collected records and requires no account or backend.
+Overview displays labeled demo usage, API spending, estimates, and credits. Provider collection is planned to start with Codex, Claude Code, Antigravity, and Gemini CLI. Tokenly's design keeps conversation content and source code out of collected records and requires no account or backend.
 
 ## Distribution
 

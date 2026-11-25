@@ -21,6 +21,7 @@ xcrun --sdk macosx swiftc \
     "$root"/Tokenly/App/*.swift \
     "$root"/Tokenly/Design/*.swift \
     "$root"/Tokenly/Domain/*.swift \
+    "$root"/Tokenly/Overview/*.swift \
     -o "$bundle/Contents/MacOS/Tokenly"
 
 codesign --force --sign - "$bundle"

@@ -81,6 +81,7 @@
 				A1000000000000000000000C /* App */,
 				A1000000000000000000000D /* Design */,
 				A1000000000000000000000E /* Domain */,
+				A1000000000000000000001C /* Overview */,
 				A1000000000000000000000F /* Info.plist */,
 			);
 			path = Tokenly;
@@ -102,6 +103,9 @@
 				A10000000000000000000019 /* SidebarPage.swift in Sources */,
 				A1000000000000000000001A /* TokenlyPalette.swift in Sources */,
 				A1000000000000000000001B /* Usage.swift in Sources */,
+				A10000000000000000000020 /* OverviewDemoData.swift in Sources */,
+				A10000000000000000000021 /* OverviewDashboard.swift in Sources */,
+				A10000000000000000000022 /* OverviewUsageChart.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -158,6 +162,18 @@
 		A10000000000000000000019 /* SidebarPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014; };
 		A1000000000000000000001A /* TokenlyPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000015; };
 		A1000000000000000000001B /* Usage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016; };
+		A1000000000000000000001C /* Overview */ = {
+			isa = PBXGroup;
+			children = (A1000000000000000000001D, A1000000000000000000001E, A1000000000000000000001F);
+			path = Overview;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000001D /* OverviewDemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewDemoData.swift; sourceTree = "<group>"; };
+		A1000000000000000000001E /* OverviewDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewDashboard.swift; sourceTree = "<group>"; };
+		A1000000000000000000001F /* OverviewUsageChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewUsageChart.swift; sourceTree = "<group>"; };
+		A10000000000000000000020 /* OverviewDemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001D; };
+		A10000000000000000000021 /* OverviewDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001E; };
+		A10000000000000000000022 /* OverviewUsageChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001F; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

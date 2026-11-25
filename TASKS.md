@@ -21,13 +21,13 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Deliver a polished dashboard using isolated demo data.
 
-- [ ] Build Overview and reusable metric components.
-- [ ] Add Swift Charts and date-range filtering with visibly labeled demo data.
-- [ ] Verify light and dark appearance and resizing.
+- [x] Build Overview and reusable metric components.
+- [x] Add Swift Charts and date-range filtering with visibly labeled demo data.
+- [x] Verify light and dark appearance and resizing.
 
 - **Dependencies** 1.
 - **Acceptance** Chart and metrics respond to the date range and demo status is visible.
-- **Sources** `Tokenly/App/MainWindowView.swift`, `Tokenly/Design`, future Overview views and demo fixtures.
+- **Sources** `Tokenly/App/MainWindowView.swift`, `Tokenly/Overview`, `Tokenly/Design/TokenlyPalette.swift`.
 - **Blockers** None known.
 
 ## 3. Menu Bar
