@@ -104,12 +104,15 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - [x] Surface reported allowance windows, reset times, and stale states.
 - [x] Connect quotas to the menu bar and widget snapshots and add opt-in notifications.
 - [x] Identify the live quota feed on Providers and link each provider’s recorded history and quota guide.
+- [x] Connect live Antigravity quotas and preserve the reported reset for each model-group window.
+- [x] Add an opt-in Claude Code status-line capture and verify the supported fields with synthetic payloads.
+- [ ] Verify Claude Code quota capture with a signed-in session that reports subscription windows.
 - [ ] Verify WidgetKit and App Group delivery in a signed build.
 
 - **Dependencies** 3–4 and the provider adapter from 6.
 - **Acceptance** At least one supported provider supplies genuine quota data through Tokenly.
-- **Sources** `Tokenly/Providers/CodexQuotaClient.swift`, `Tokenly/Domain/QuotaSnapshot.swift`, `Tokenly/App/QuotaMonitor.swift`, the quota panel, and widget snapshots.
-- **Blockers** Signed widget delivery requires full Xcode and an App Group signing identity. The live account returned one window. Both-window handling and alert transitions were checked with fixtures.
+- **Sources** `Tokenly/Providers/CodexQuotaClient.swift`, `Tokenly/Providers/AntigravityQuotaClient.swift`, `Tokenly/Providers/ClaudeQuotaCapture.swift`, `Tokenly/Domain/QuotaSnapshot.swift`, `Tokenly/App/QuotaMonitor.swift`, the quota panel, and widget snapshots.
+- **Blockers** Signed widget delivery requires full Xcode and an App Group signing identity. The Codex account returned one window. Claude Code is signed out on this Mac. Gemini CLI documents interactive `/stats model`, and the verified headless output carries session statistics.
 
 ## 9. Antigravity Integration
 

@@ -58,18 +58,19 @@ struct CodexQuotaTests {
             "secondary":{"usedPercent":10,"resetsAt":1800001800}
         }}}
         """#)
-        let windows = try #require(snapshot.quota(for: .codex)?.windows)
+        let quota = try #require(snapshot.quota(for: .codex))
+        let windows = quota.windows
         let primary = try #require(windows.first)
         let secondary = try #require(windows.last)
         let reset = now.addingTimeInterval(120)
-        let stale = try #require(snapshot.staleAt)
+        let stale = quota.staleAt
         #expect(snapshot.transitions(after: now) == [reset, stale])
-        #expect(snapshot.remaining(for: primary, at: reset.addingTimeInterval(-1)) == 75)
-        #expect(snapshot.remaining(for: primary, at: reset) == nil)
-        #expect(snapshot.status(for: primary, at: reset) == .awaitingRefresh)
-        #expect(snapshot.remaining(for: secondary, at: reset) == 90)
-        #expect(snapshot.remaining(for: secondary, at: stale) == nil)
-        #expect(snapshot.status(for: secondary, at: stale) == .stale)
+        #expect(quota.remaining(for: primary, at: reset.addingTimeInterval(-1)) == 75)
+        #expect(quota.remaining(for: primary, at: reset) == nil)
+        #expect(quota.status(for: primary, at: reset) == .awaitingRefresh)
+        #expect(quota.remaining(for: secondary, at: reset) == 90)
+        #expect(quota.remaining(for: secondary, at: stale) == nil)
+        #expect(quota.status(for: secondary, at: stale) == .stale)
         #expect(snapshot.upcomingResets(after: stale).isEmpty)
     }
 
@@ -108,9 +109,9 @@ struct CodexQuotaTests {
         try CodexQuotaClient.decodeSnapshot(from: Data(json.utf8), at: now)
     }
 
-    private func observation(percent: Int, at seconds: TimeInterval, reset: TimeInterval = 1_800) -> QuotaSnapshot {
+    private func observation(percent: Double, at seconds: TimeInterval, reset: TimeInterval = 1_800) -> QuotaSnapshot {
         let window = QuotaWindow(id: .primary, remainingPercent: percent, durationMinutes: 300,
                                  resetsAt: now.addingTimeInterval(reset))
-        return QuotaSnapshot(updatedAt: now.addingTimeInterval(seconds), providers: [ProviderQuota(id: .codex, windows: [window])])
+        return QuotaSnapshot(providers: [ProviderQuota(id: .codex, updatedAt: now.addingTimeInterval(seconds), windows: [window])])
     }
 }

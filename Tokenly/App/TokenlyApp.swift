@@ -2,6 +2,19 @@ import SwiftUI
 import UserNotifications
 
 @main
+enum TokenlyEntryPoint {
+    static func main() {
+        if CommandLine.arguments.dropFirst() == ["--capture-claude-quota"] {
+            if let quota = try? ClaudeQuotaCapture.capture(from: .standardInput), !quota.windows.isEmpty {
+                let labels = quota.windows.map { "\($0.title) \($0.percentLabel) left" }
+                print(labels.joined(separator: " · "))
+            }
+            return
+        }
+        TokenlyApp.main()
+    }
+}
+
 struct TokenlyApp: App {
     static let mainWindowID = "main"
 

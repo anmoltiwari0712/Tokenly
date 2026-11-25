@@ -8,28 +8,28 @@ struct WidgetEntry: TimelineEntry {
 
     var quotas: QuotaSnapshot { snapshot?.quotas ?? .unavailable }
 
-    func window(for provider: ProviderID) -> QuotaWindow? {
-        quotas.quota(for: provider)?.tightestWindow
+    func quota(for provider: ProviderID) -> ProviderQuota? {
+        quotas.quota(for: provider)
     }
 }
 
 enum WidgetEntries {
     static func preview(providers: [ProviderID], at date: Date = .now) -> WidgetEntry {
         let providersWithQuota = [
-            ProviderQuota(id: .codex, windows: [
+            ProviderQuota(id: .codex, updatedAt: date, windows: [
                 QuotaWindow(id: .primary, remainingPercent: 72, durationMinutes: 300, resetsAt: date.addingTimeInterval(8_400))
             ]),
-            ProviderQuota(id: .claudeCode, windows: [
+            ProviderQuota(id: .claudeCode, updatedAt: date, windows: [
                 QuotaWindow(id: .primary, remainingPercent: 18, durationMinutes: 10_080, resetsAt: date.addingTimeInterval(129_600))
             ]),
-            ProviderQuota(id: .antigravity, windows: [
+            ProviderQuota(id: .antigravity, updatedAt: date, windows: [
                 QuotaWindow(id: .primary, remainingPercent: 0, durationMinutes: 300, resetsAt: date.addingTimeInterval(2_520))
             ])
         ]
         return WidgetEntry(date: date, snapshot: WidgetSnapshot(
             version: WidgetSnapshot.currentVersion,
             isDemo: true,
-            quotas: QuotaSnapshot(updatedAt: date, providers: providersWithQuota),
+            quotas: QuotaSnapshot(providers: providersWithQuota),
             usage: WidgetUsage(todayTokens: 1_246_000, weeklyTokens: 5_729_000,
                                weeklyTopProject: "Tokenly", weeklyEstimatedValueCents: 732)
         ), providers: providers)

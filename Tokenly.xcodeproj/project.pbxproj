@@ -136,6 +136,8 @@
 				A10000000000000000000070 /* QuotaMonitor.swift in Sources */,
 				A10000000000000000000073 /* AntigravityImporter.swift in Sources */,
 				A10000000000000000000075 /* GeminiCLIImporter.swift in Sources */,
+				A10000000000000000000077 /* AntigravityQuotaClient.swift in Sources */,
+				A10000000000000000000079 /* ClaudeQuotaCapture.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -328,7 +330,7 @@
 		A1000000000000000000005D /* SQLiteDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000059; };
 		A1000000000000000000005A /* SQLiteUsageRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteUsageRepository.swift; sourceTree = "<group>"; };
 		A1000000000000000000005E /* SQLiteUsageRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000005A; };
-		A10000000000000000000060 /* Providers */ = {isa = PBXGroup; children = (A10000000000000000000061, A10000000000000000000062, A10000000000000000000063, A10000000000000000000069, A1000000000000000000006A, A1000000000000000000006D, A10000000000000000000072, A10000000000000000000074); path = Providers; sourceTree = "<group>"; };
+		A10000000000000000000060 /* Providers */ = {isa = PBXGroup; children = (A10000000000000000000061, A10000000000000000000062, A10000000000000000000063, A10000000000000000000069, A1000000000000000000006A, A1000000000000000000006D, A10000000000000000000072, A10000000000000000000074, A10000000000000000000076, A10000000000000000000078); path = Providers; sourceTree = "<group>"; };
 		A10000000000000000000061 /* CodexRolloutParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexRolloutParser.swift; sourceTree = "<group>"; };
 		A10000000000000000000065 /* CodexRolloutParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061; };
 		A10000000000000000000062 /* HistoricalJSONLFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoricalJSONLFile.swift; sourceTree = "<group>"; };
@@ -350,6 +352,10 @@
 		A10000000000000000000073 /* AntigravityImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000072; };
 		A10000000000000000000074 /* GeminiCLIImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiCLIImporter.swift; sourceTree = "<group>"; };
 		A10000000000000000000075 /* GeminiCLIImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000074; };
+		A10000000000000000000076 /* AntigravityQuotaClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityQuotaClient.swift; sourceTree = "<group>"; };
+		A10000000000000000000077 /* AntigravityQuotaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000076; };
+		A10000000000000000000078 /* ClaudeQuotaCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeQuotaCapture.swift; sourceTree = "<group>"; };
+		A10000000000000000000079 /* ClaudeQuotaCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000078; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

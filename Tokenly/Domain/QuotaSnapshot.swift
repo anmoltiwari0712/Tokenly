@@ -1,26 +1,39 @@
 import Foundation
 
 struct QuotaWindow: Codable, Equatable, Identifiable, Sendable {
-    enum Slot: String, Codable, Sendable {
+    enum Slot: Codable, Hashable, Sendable {
         case primary
         case secondary
+        case named(String)
     }
 
     let id: Slot
-    let remainingPercent: Int
+    let remainingPercent: Double
     let durationMinutes: Int?
     let resetsAt: Date?
+    var scope: String? = nil
+    var reportedWindow: String? = nil
 
     var title: String {
-        guard let durationMinutes else {
-            return id == .primary ? "Primary window" : "Secondary window"
+        let window: String
+        if let reportedWindow {
+            window = reportedWindow
+        } else if let durationMinutes {
+            switch durationMinutes {
+            case 10_080: window = "Weekly window"
+            case let minutes where minutes.isMultiple(of: 1_440): window = "\(minutes / 1_440)-day window"
+            case let minutes where minutes.isMultiple(of: 60): window = "\(minutes / 60)-hour window"
+            default: window = "\(durationMinutes)-minute window"
+            }
+        } else {
+            window = id == .primary ? "Primary window" : "Secondary window"
         }
-        switch durationMinutes {
-        case 10_080: return "Weekly window"
-        case let minutes where minutes.isMultiple(of: 1_440): return "\(minutes / 1_440)-day window"
-        case let minutes where minutes.isMultiple(of: 60): return "\(minutes / 60)-hour window"
-        default: return "\(durationMinutes)-minute window"
-        }
+        return scope.map { "\($0) · \(window)" } ?? window
+    }
+
+    var percentLabel: String {
+        if remainingPercent > 0 && remainingPercent < 0.01 { return "<0.01%" }
+        return (remainingPercent / 100).formatted(.percent.precision(.fractionLength(0...2)))
     }
 
     var status: QuotaStatus {
@@ -59,67 +72,76 @@ enum QuotaStatus: String {
 
 struct ProviderQuota: Codable, Equatable, Identifiable, Sendable {
     let id: ProviderID
+    let updatedAt: Date
     let windows: [QuotaWindow]
+
+    var staleAt: Date { updatedAt.addingTimeInterval(QuotaSnapshot.freshnessInterval) }
 
     // Keep the selected window stable at its reset boundary until the next observation.
     var tightestWindow: QuotaWindow? {
         windows.min { $0.remainingPercent < $1.remainingPercent }
     }
-}
-
-struct QuotaSnapshot: Codable, Equatable, Sendable {
-    static let freshnessInterval: TimeInterval = 15 * 60
-    static let unavailable = Self(updatedAt: nil, providers: [])
-
-    let updatedAt: Date?
-    let providers: [ProviderQuota]
-
-    var staleAt: Date? { updatedAt?.addingTimeInterval(Self.freshnessInterval) }
-
-    func quota(for provider: ProviderID) -> ProviderQuota? {
-        providers.first { $0.id == provider }
-    }
 
     func status(for window: QuotaWindow?, at date: Date) -> QuotaStatus {
-        guard let window, let updatedAt, let staleAt, date >= updatedAt,
-              (0...100).contains(window.remainingPercent) else { return .unavailable }
+        guard let window, date >= updatedAt, (0...100).contains(window.remainingPercent) else { return .unavailable }
         if date >= staleAt { return .stale }
         if let reset = window.resetsAt, reset <= date { return .awaitingRefresh }
         return window.status
     }
 
-    func remaining(for window: QuotaWindow?, at date: Date) -> Int? {
+    func remaining(for window: QuotaWindow?, at date: Date) -> Double? {
         switch status(for: window, at: date) {
         case .healthy, .nearLimit, .exhausted: window?.remainingPercent
         case .unavailable, .awaitingRefresh, .stale: nil
         }
+    }
+}
+
+struct QuotaSnapshot: Codable, Equatable, Sendable {
+    static let freshnessInterval: TimeInterval = 15 * 60
+    static let unavailable = Self(providers: [])
+
+    let providers: [ProviderQuota]
+
+    func quota(for provider: ProviderID) -> ProviderQuota? {
+        providers.first { $0.id == provider }
+    }
+
+    func replacing(_ provider: ProviderID, with observation: ProviderQuota?) -> Self {
+        var updated = providers.filter { $0.id != provider }
+        if let observation { updated.append(observation) }
+        return Self(providers: updated.sorted { $0.id.rawValue < $1.id.rawValue })
     }
 
     func upcomingResets(after date: Date) -> [(provider: ProviderID, window: QuotaWindow, reset: Date)] {
         providers.flatMap { provider in
             provider.windows.compactMap { window in
                 guard let reset = window.resetsAt, reset > date,
-                      remaining(for: window, at: date) != nil else { return nil }
+                      provider.remaining(for: window, at: date) != nil else { return nil }
                 return (provider.id, window, reset)
             }
         }
         .sorted { $0.reset < $1.reset }
     }
 
-    func transitions(after date: Date, for providers: [ProviderID] = ProviderID.allCases) -> [Date] {
-        guard let staleAt, staleAt > date else { return [] }
-        let resets = upcomingResets(after: date).filter { providers.contains($0.provider) && $0.reset < staleAt }
-        return Array(Set(resets.map(\.reset) + [staleAt])).sorted()
+    func transitions(after date: Date, for selection: [ProviderID] = ProviderID.allCases) -> [Date] {
+        let upcoming = providers.filter { selection.contains($0.id) && $0.staleAt > date }
+        let expiry = Dictionary(uniqueKeysWithValues: upcoming.map { ($0.id, $0.staleAt) })
+        let resets = upcomingResets(after: date).filter { entry in
+            expiry[entry.provider].map { entry.reset < $0 } ?? false
+        }
+        return Array(Set(resets.map(\.reset) + Array(expiry.values))).sorted()
     }
 
-    func alerts(since previous: Self) -> [QuotaWindow] {
-        guard let date = updatedAt, date > (previous.updatedAt ?? .distantFuture) else { return [] }
-        let before = previous.quota(for: .codex)?.windows ?? []
-        return (quota(for: .codex)?.windows ?? []).filter { window in
-            guard let old = before.first(where: { $0.id == window.id }),
+    func alerts(since previous: Self, for provider: ProviderID = .codex) -> [QuotaWindow] {
+        guard let current = quota(for: provider), let oldQuota = previous.quota(for: provider),
+              current.updatedAt > oldQuota.updatedAt else { return [] }
+        let date = current.updatedAt
+        return current.windows.filter { window in
+            guard let old = oldQuota.windows.first(where: { $0.id == window.id }),
                   old.durationMinutes == window.durationMinutes, old.resetsAt == window.resetsAt,
-                  previous.remaining(for: old, at: date) != nil,
-                  remaining(for: window, at: date) != nil else { return false }
+                  oldQuota.remaining(for: old, at: date) != nil,
+                  current.remaining(for: window, at: date) != nil else { return false }
             return (old.status == .healthy && window.status == .nearLimit)
                 || (old.status != .exhausted && window.status == .exhausted)
         }

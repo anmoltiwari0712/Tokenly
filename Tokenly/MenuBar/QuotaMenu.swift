@@ -10,7 +10,11 @@ struct QuotaMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            QuotaPanel(monitor: monitor)
+            ScrollView {
+                QuotaPanel(monitor: monitor)
+                    .padding(.trailing, 6)
+            }
+            .frame(height: 420)
             Divider()
             actions
         }
@@ -88,6 +92,7 @@ struct QuotaPanel: View {
     let monitor: QuotaMonitor
     var showUsage: ((ProviderID) -> Void)? = nil
     var history: ((ProviderID) -> ProviderRecordedUsage)? = nil
+    @State private var copiedClaudeSetup = false
 
     var body: some View {
         let palette = TokenlyPalette(colorScheme: colorScheme)
@@ -98,7 +103,7 @@ struct QuotaPanel: View {
         TimelineView(.explicit(refreshDates)) { timeline in
             let now = max(Date.now, timeline.date)
             VStack(alignment: .leading, spacing: 12) {
-                header(snapshot, now: now, palette: palette)
+                header(palette: palette)
                 Divider()
                 ForEach(ProviderID.allCases, id: \.self) { provider in
                     quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
@@ -133,48 +138,44 @@ struct QuotaPanel: View {
         }
     }
 
-    private func header(_ snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
+    private func header(palette: TokenlyPalette) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Provider quotas")
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
-                if let updated = snapshot.updatedAt {
-                    let stale = snapshot.staleAt.map { $0 <= now } ?? false
-                    Text("Codex \(stale ? "last seen" : "updated") \(updated.formatted(date: .abbreviated, time: .shortened))")
-                        .monospacedDigit()
-                }
+                if monitor.isRefreshing { Text("Checking live quotas…") }
             }
             .font(.caption)
             .foregroundStyle(palette.mutedText)
             Spacer()
             Button(action: monitor.refresh) {
-                Label("Refresh Codex quota", systemImage: "arrow.clockwise")
+                Label("Refresh live quotas", systemImage: "arrow.clockwise")
             }
             .disabled(monitor.isRefreshing)
         }
     }
 
     private func quotaRow(_ provider: ProviderID, snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
-        let windows = snapshot.quota(for: provider)?.windows ?? []
+        let quota = snapshot.quota(for: provider)
 
         return VStack(alignment: .leading, spacing: 6) {
             Label(provider.quotaName, systemImage: provider.quotaSymbol)
                 .font(.callout.weight(.semibold))
-            if provider == .codex {
-                if monitor.isRefreshing {
-                    quotaMessage("Checking live quota…", symbol: "arrow.clockwise", palette: palette)
-                } else if monitor.refreshFailed {
-                    quotaMessage("Live quota refresh failed", symbol: "exclamationmark.circle", palette: palette)
-                } else if windows.isEmpty {
-                    quotaMessage("Live quota unavailable", symbol: "minus.circle", palette: palette)
-                }
-            } else {
-                quotaMessage("Live quota unavailable in Tokenly", symbol: "minus.circle", palette: palette)
+            if let issue = monitor.refreshIssues[provider] {
+                quotaMessage(issue, symbol: "exclamationmark.circle", palette: palette)
             }
-            ForEach(windows) { window in
-                quotaWindow(window, snapshot: snapshot, now: now, palette: palette)
+            if let quota, !quota.windows.isEmpty {
+                Text("Observed \(quota.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(palette.mutedText)
+                ForEach(quota.windows) { window in
+                    quotaWindow(window, quota: quota, now: now, palette: palette)
+                }
+            } else if monitor.refreshIssues[provider] == nil {
+                quotaMessage(unavailableMessage(for: provider), symbol: "minus.circle", palette: palette)
             }
 
             if let recorded = history?(provider) {
@@ -194,10 +195,36 @@ struct QuotaPanel: View {
                     }
                 }
                 .font(.caption)
+                if provider == .claudeCode, quota == nil {
+                    Button(copiedClaudeSetup ? "Setup copied" : "Copy Claude Code setup", action: copyClaudeSetup)
+                        .font(.caption)
+                        .help("Add the copied statusLine entry to Claude Code’s user settings.")
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+    }
+
+    private func unavailableMessage(for provider: ProviderID) -> String {
+        switch provider {
+        case .codex, .antigravity:
+            monitor.isRefreshing ? "Checking live quota…" : "No quota windows reported"
+        case .claudeCode:
+            "Waiting for quota from a Claude Code status line"
+        case .geminiCLI:
+            "Check supported account limits with /stats model"
+        }
+    }
+
+    private func copyClaudeSetup() {
+        guard let executable = Bundle.main.executableURL else { return }
+        let escaped = executable.path.replacingOccurrences(of: "'", with: "'\\''")
+        let settings = ["statusLine": ["type": "command", "command": "'\(escaped)' --capture-claude-quota"]]
+        guard let bytes = try? JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys]),
+              let text = String(data: bytes, encoding: .utf8) else { return }
+        NSPasteboard.general.clearContents()
+        copiedClaudeSetup = NSPasteboard.general.setString(text, forType: .string)
     }
 
     private func historyLabel(_ recorded: ProviderRecordedUsage, palette: TokenlyPalette) -> some View {
@@ -225,7 +252,7 @@ struct QuotaPanel: View {
     private func quotaGuide(for provider: ProviderID) -> (title: String, url: String)? {
         switch provider {
         case .codex: nil
-        case .claudeCode: ("Quota via /usage", "https://code.claude.com/docs/en/commands")
+        case .claudeCode: ("Status line setup", "https://code.claude.com/docs/en/statusline#manually-configure-a-status-line")
         case .antigravity: ("Quota in model picker", "https://antigravity.google/docs/models#select-a-model")
         case .geminiCLI: ("Quota via /stats model", "https://geminicli.com/docs/resources/quota-and-pricing/#check-usage-and-limits")
         }
@@ -237,16 +264,16 @@ struct QuotaPanel: View {
             .foregroundStyle(palette.mutedText)
     }
 
-    private func quotaWindow(_ window: QuotaWindow, snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
-        let status = snapshot.status(for: window, at: now)
-        let remaining = snapshot.remaining(for: window, at: now)
+    private func quotaWindow(_ window: QuotaWindow, quota: ProviderQuota, now: Date, palette: TokenlyPalette) -> some View {
+        let status = quota.status(for: window, at: now)
+        let remaining = quota.remaining(for: window, at: now)
 
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(window.title)
                 Spacer()
-                if let remaining {
-                    Text("\((Double(remaining) / 100).formatted(.percent)) remaining")
+                if remaining != nil {
+                    Text("\(window.percentLabel) remaining")
                         .fontWeight(.semibold)
                         .monospacedDigit()
                 }

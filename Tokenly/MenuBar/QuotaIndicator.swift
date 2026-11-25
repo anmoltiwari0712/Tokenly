@@ -11,11 +11,13 @@ enum QuotaIndicator: String, CaseIterable, Identifiable {
 
     func label(for snapshot: QuotaSnapshot, selectedProvider: ProviderID, at date: Date) -> String? {
         let statuses = ProviderID.allCases.map {
-            snapshot.status(for: snapshot.quota(for: $0)?.tightestWindow, at: date)
+            guard let quota = snapshot.quota(for: $0) else { return QuotaStatus.unavailable }
+            return quota.status(for: quota.tightestWindow, at: date)
         }
         func percentage(for provider: ProviderID) -> String {
-            let window = snapshot.quota(for: provider)?.tightestWindow
-            return snapshot.remaining(for: window, at: date).map { (Double($0) / 100).formatted(.percent) } ?? "—"
+            guard let quota = snapshot.quota(for: provider), let window = quota.tightestWindow,
+                  quota.remaining(for: window, at: date) != nil else { return "—" }
+            return window.percentLabel
         }
 
         switch self {

@@ -48,7 +48,7 @@ struct CodexQuotaClient: Sendable {
                 // Plans can exceed the included allowance. Available quota bottoms out at zero.
                 return QuotaWindow(
                     id: slot,
-                    remainingPercent: 100 - min(usedPercent, 100),
+                    remainingPercent: Double(100 - min(usedPercent, 100)),
                     durationMinutes: windowDurationMins.flatMap { $0 > 0 ? $0 : nil },
                     resetsAt: resetsAt.flatMap { $0 > 0 ? Date(timeIntervalSince1970: Double($0)) : nil }
                 )
@@ -64,7 +64,7 @@ struct CodexQuotaClient: Sendable {
         let windows = bucket.limitId == nil || bucket.limitId == "codex"
             ? [bucket.primary?.normalized(as: .primary), bucket.secondary?.normalized(as: .secondary)].compactMap { $0 }
             : []
-        return QuotaSnapshot(updatedAt: date, providers: [ProviderQuota(id: .codex, windows: windows)])
+        return QuotaSnapshot(providers: [ProviderQuota(id: .codex, updatedAt: date, windows: windows)])
     }
 
     private static func read() throws -> QuotaSnapshot {

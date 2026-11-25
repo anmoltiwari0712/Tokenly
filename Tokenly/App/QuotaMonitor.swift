@@ -7,33 +7,86 @@ final class QuotaMonitor {
     private(set) var indicatorDate = Date.now
     private(set) var snapshot = QuotaSnapshot.unavailable
     private(set) var isRefreshing = false
-    private(set) var refreshFailed = false
+    private(set) var refreshIssues: [ProviderID: String] = [:]
     private(set) var isRequestingNotifications = false
     private(set) var notificationsEnabled = UserDefaults.standard.bool(forKey: "quotaNotifications")
 
     @ObservationIgnored private var scheduledRefresh: Task<Void, Never>?
+    @ObservationIgnored private var claudeWatcher: Task<Void, Never>?
 
     func refresh() {
         guard !isRefreshing else { return }
         scheduledRefresh?.cancel()
+        startClaudeWatcher()
         indicatorDate = .now
         isRefreshing = true
         Task {
-            do {
-                let latest = try await CodexQuotaClient().fetch()
-                let alerts = latest.alerts(since: snapshot)
-                indicatorDate = .now
-                snapshot = latest
-                refreshFailed = false
-                await WidgetSnapshotPublisher.shared.publish(latest)
-                if notificationsEnabled { await notify(alerts) }
-            } catch {
-                refreshFailed = true
-                // Invalidate persisted data from a prior launch when the account cannot be checked.
-                if snapshot.updatedAt == nil { await WidgetSnapshotPublisher.shared.publish(snapshot) }
-            }
+            async let codex = Self.readCodex()
+            async let antigravity = Self.readAntigravity()
+            await apply(.codex, result: codex)
+            await apply(.antigravity, result: antigravity)
             isRefreshing = false
+            await WidgetSnapshotPublisher.shared.publish(snapshot)
             scheduleRefresh()
+        }
+    }
+
+    private struct ReadResult: Sendable {
+        let quota: ProviderQuota?
+        let issue: String?
+    }
+
+    private nonisolated static func readCodex() async -> ReadResult {
+        do {
+            let observation = try await CodexQuotaClient().fetch()
+            return ReadResult(quota: observation.quota(for: .codex), issue: nil)
+        } catch {
+            return ReadResult(quota: nil, issue: "Live quota refresh failed")
+        }
+    }
+
+    private nonisolated static func readAntigravity() async -> ReadResult {
+        do {
+            return ReadResult(quota: try await AntigravityQuotaClient().fetch(), issue: nil)
+        } catch AntigravityQuotaClient.Failure.executableUnavailable {
+            return ReadResult(quota: nil, issue: "Antigravity CLI is required for live quota")
+        } catch AntigravityQuotaClient.Failure.unsupportedVersion {
+            return ReadResult(quota: nil, issue: "Update Antigravity CLI to check quota")
+        } catch {
+            return ReadResult(quota: nil, issue: "Couldn’t read Antigravity CLI quota")
+        }
+    }
+
+    private func apply(_ provider: ProviderID, result: ReadResult) async {
+        refreshIssues[provider] = result.issue
+        if let quota = result.quota {
+            await updateSnapshot(for: provider, observation: quota)
+        }
+    }
+
+    private func updateSnapshot(for provider: ProviderID, observation: ProviderQuota?) async {
+        let latest = snapshot.replacing(provider, with: observation)
+        guard latest != snapshot else { return }
+        let alerts = latest.alerts(since: snapshot, for: provider)
+        indicatorDate = .now
+        snapshot = latest
+        await WidgetSnapshotPublisher.shared.publish(latest)
+        if notificationsEnabled { await notify(alerts, provider: provider) }
+    }
+
+    private func refreshClaude() async {
+        let quota = await Task.detached(priority: .utility) { ClaudeQuotaCapture.read() }.value
+        await updateSnapshot(for: .claudeCode, observation: quota)
+    }
+
+    private func startClaudeWatcher() {
+        guard claudeWatcher == nil else { return }
+        claudeWatcher = Task { [weak self] in
+            while !Task.isCancelled, self != nil {
+                await self?.refreshClaude()
+                do { try await Task.sleep(for: .seconds(10)) }
+                catch { return }
+            }
         }
     }
 
@@ -64,11 +117,12 @@ final class QuotaMonitor {
         }
     }
 
-    private func notify(_ windows: [QuotaWindow]) async {
+    private func notify(_ windows: [QuotaWindow], provider: ProviderID) async {
         for window in windows {
             let content = UNMutableNotificationContent()
-            content.title = window.status == .exhausted ? "Codex allowance exhausted" : "Codex allowance running low"
-            content.body = "\(window.title) · \(window.remainingPercent)% remaining"
+            content.title = window.status == .exhausted
+                ? "\(provider.quotaName) allowance exhausted" : "\(provider.quotaName) allowance running low"
+            content.body = "\(window.title) · \(window.percentLabel) remaining"
             content.sound = .default
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
             try? await UNUserNotificationCenter.current().add(request)

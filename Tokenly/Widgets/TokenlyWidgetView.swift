@@ -39,25 +39,26 @@ struct TokenlyWidgetView: View {
 
     private func singleProvider(palette: TokenlyPalette) -> some View {
         let provider = entry.providers.first ?? .codex
-        let window = entry.window(for: provider)
-        let remaining = entry.quotas.remaining(for: window, at: entry.date)
+        let quota = entry.quota(for: provider)
+        let window = quota?.tightestWindow
+        let remaining = quota?.remaining(for: window, at: entry.date)
 
         return VStack(alignment: .leading, spacing: 6) {
             providerName(provider)
                 .font(.caption.weight(.semibold))
 
-            if let remaining {
-                Text(percent(remaining))
+            if let remaining, let window {
+                Text(window.percentLabel)
                     .font(.title.weight(.semibold))
                     .monospacedDigit()
-                    .accessibilityLabel("\(percent(remaining)) remaining")
+                    .accessibilityLabel("\(window.percentLabel) remaining")
                 meter(remaining, palette: palette)
             }
 
             if let window, remaining != nil {
                 Text(window.title).font(.caption2).foregroundStyle(.secondary)
             }
-            resetLabel(window)
+            resetLabel(quota)
         }
         .accessibilityElement(children: .combine)
     }
@@ -78,17 +79,18 @@ struct TokenlyWidgetView: View {
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
                 ForEach(entry.providers, id: \.self) { provider in
-                    let window = entry.window(for: provider)
-                    let remaining = entry.quotas.remaining(for: window, at: entry.date)
+                    let quota = entry.quota(for: provider)
+                    let window = quota?.tightestWindow
+                    let remaining = quota?.remaining(for: window, at: entry.date)
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
                             providerName(provider)
                             Spacer(minLength: 1)
-                            if let remaining {
-                                Text(percent(remaining))
+                            if remaining != nil, let window {
+                                Text(window.percentLabel)
                                     .monospacedDigit()
-                                    .accessibilityLabel("\(percent(remaining)) remaining")
+                                    .accessibilityLabel("\(window.percentLabel) remaining")
                             }
                         }
                         .font(.caption2.weight(.semibold))
@@ -101,7 +103,7 @@ struct TokenlyWidgetView: View {
                                     .lineLimit(1)
                                     .foregroundStyle(.secondary)
                             }
-                            resetLabel(window)
+                            resetLabel(quota)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -167,7 +169,7 @@ struct TokenlyWidgetView: View {
             .minimumScaleFactor(0.75)
     }
 
-    private func meter(_ remaining: Int?, palette: TokenlyPalette) -> some View {
+    private func meter(_ remaining: Double?, palette: TokenlyPalette) -> some View {
         Capsule()
             .fill(.primary.opacity(0.16))
             .overlay(alignment: .leading) {
@@ -183,14 +185,11 @@ struct TokenlyWidgetView: View {
             .accessibilityHidden(true)
     }
 
-    private func percent(_ value: Int) -> String {
-        (Double(value) / 100).formatted(.percent)
-    }
-
-    private func resetLabel(_ window: QuotaWindow?) -> some View {
-        let status = entry.quotas.status(for: window, at: entry.date)
+    private func resetLabel(_ quota: ProviderQuota?) -> some View {
+        let window = quota?.tightestWindow
+        let status = quota?.status(for: window, at: entry.date) ?? .unavailable
         return Group {
-            if entry.quotas.remaining(for: window, at: entry.date) != nil {
+            if quota?.remaining(for: window, at: entry.date) != nil {
                 if let reset = window?.resetsAt, reset > entry.date {
                     HStack(spacing: 3) {
                         Image(systemName: "clock")
@@ -213,13 +212,17 @@ struct TokenlyWidgetView: View {
 
     private func freshness(_ snapshot: WidgetSnapshot) -> some View {
         Group {
-            if let updatedAt = snapshot.quotas.updatedAt {
-                let stale = snapshot.quotas.staleAt.map { $0 <= entry.date } ?? false
+            if snapshot.isDemo {
+                Text("Demo data")
+            } else if entry.providers.count == 1, let provider = entry.providers.first,
+                      let quota = snapshot.quotas.quota(for: provider) {
+                let updatedAt = quota.updatedAt
+                let stale = quota.staleAt <= entry.date
                 let update = Calendar.current.isDate(updatedAt, inSameDayAs: entry.date)
                     ? updatedAt.formatted(date: .omitted, time: .shortened)
                     : updatedAt.formatted(date: .abbreviated, time: .omitted)
-                Text("\(snapshot.isDemo ? "Demo · " : "")\(stale ? "Stale · " : "")\(update)")
-                    .accessibilityLabel("\(snapshot.isDemo ? "Demo data. " : "")\(stale ? "Stale. " : "")Updated \(updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                Text("\(stale ? "Stale · " : "")\(update)")
+                    .accessibilityLabel("\(stale ? "Stale. " : "")Updated \(updatedAt.formatted(date: .abbreviated, time: .shortened))")
             }
         }
         .font(.caption2)
