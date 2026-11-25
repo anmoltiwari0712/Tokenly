@@ -34,14 +34,15 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Make quota monitoring available independently of the dashboard.
 
-- [ ] Add a native MenuBarExtra and provider quota popover.
-- [ ] Show exhausted and approaching-limit states and reset countdowns.
-- [ ] Route actions to the app and keep the popover usable with the window closed.
+- [x] Add a native MenuBarExtra and provider quota popover.
+- [x] Show exhausted and approaching-limit states and reset countdowns.
+- [x] Route actions to the app and keep the app running when the window closes.
+- [ ] Confirm the system status item opens its popover with the main window closed on macOS.
 
 - **Dependencies** 1–2.
 - **Acceptance** Menu bar monitoring is usable with the main window closed.
-- **Sources** `Tokenly/App/TokenlyApp.swift`, future menu bar views.
-- **Blockers** Live provider quotas arrive in milestone 8.
+- **Sources** `Tokenly/App/TokenlyApp.swift`, `Tokenly/App/MainWindowView.swift`, `Tokenly/MenuBar`.
+- **Blockers** The computer-control tool exposes application windows only on this Mac. Panel behavior and routing were checked in an isolated window. Live provider quotas arrive in milestone 8.
 
 ## 4. Native Widgets
 

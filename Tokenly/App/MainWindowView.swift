@@ -2,7 +2,7 @@ import SwiftUI
 
 struct MainWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
-    @State private var selection: SidebarPage? = .overview
+    @Binding var selection: SidebarPage?
     @State private var overviewRange: OverviewRange = .week
 
     var body: some View {

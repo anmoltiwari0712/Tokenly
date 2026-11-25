@@ -81,6 +81,7 @@
 				A1000000000000000000000C /* App */,
 				A1000000000000000000000D /* Design */,
 				A1000000000000000000000E /* Domain */,
+				A10000000000000000000023 /* MenuBar */,
 				A1000000000000000000001C /* Overview */,
 				A1000000000000000000000F /* Info.plist */,
 			);
@@ -106,6 +107,9 @@
 				A10000000000000000000020 /* OverviewDemoData.swift in Sources */,
 				A10000000000000000000021 /* OverviewDashboard.swift in Sources */,
 				A10000000000000000000022 /* OverviewUsageChart.swift in Sources */,
+				A10000000000000000000027 /* QuotaSnapshot.swift in Sources */,
+				A10000000000000000000028 /* QuotaIndicator.swift in Sources */,
+				A10000000000000000000029 /* QuotaMenu.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -174,6 +178,18 @@
 		A10000000000000000000020 /* OverviewDemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001D; };
 		A10000000000000000000021 /* OverviewDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001E; };
 		A10000000000000000000022 /* OverviewUsageChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001F; };
+		A10000000000000000000023 /* MenuBar */ = {
+			isa = PBXGroup;
+			children = (A10000000000000000000024, A10000000000000000000025, A10000000000000000000026);
+			path = MenuBar;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000024 /* QuotaSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaSnapshot.swift; sourceTree = "<group>"; };
+		A10000000000000000000027 /* QuotaSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000024; };
+		A10000000000000000000025 /* QuotaIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaIndicator.swift; sourceTree = "<group>"; };
+		A10000000000000000000028 /* QuotaIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000025; };
+		A10000000000000000000026 /* QuotaMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaMenu.swift; sourceTree = "<group>"; };
+		A10000000000000000000029 /* QuotaMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000026; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

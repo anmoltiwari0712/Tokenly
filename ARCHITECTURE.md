@@ -4,16 +4,19 @@
 
 | Source | Responsibility |
 | --- | --- |
-| `Tokenly/App/TokenlyApp.swift` | App entry point and standalone resizable window. |
-| `Tokenly/App/MainWindowView.swift` | Native split view, sidebar selection, and Overview range state. |
+| `Tokenly/App/TokenlyApp.swift` | Main window and menu bar scenes, shared sidebar state, and app lifecycle. |
+| `Tokenly/App/MainWindowView.swift` | Native split view, sidebar selection binding, and Overview range state. |
 | `Tokenly/App/SidebarPage.swift` | Sidebar destinations, labels, and SF Symbols. |
 | `Tokenly/Design/TokenlyPalette.swift` | System-aware color palette. The branded green is the dark appearance accent. Light appearance uses a darker green for contrast and semantic system surfaces. |
 | `Tokenly/Domain/Usage.swift` | Codable, Sendable provider identifiers, normalized usage records, token buckets, reliability, and currency amounts. Domain code depends only on Foundation. |
+| `Tokenly/MenuBar` | Quota snapshots, local demo feed, indicator formats, and native quota panel. |
 | `Tokenly/Overview` | Overview metrics, interactive Swift Charts, and deterministic sample usage. |
 
 `Tokenly.xcodeproj` contains one native macOS app target and a shared scheme. The Command Line Tools build uses the same Swift sources and bundle metadata. Deployment target is macOS 14. Future app, menu bar, and WidgetKit surfaces will consume the same normalized definitions. Extract target-shared code when a second target needs it.
 
 Overview uses isolated Foundation fixtures with 90 days of sample history ending on the local day the view opens. Range totals and chart buckets come from the same entries. Today groups by hour, 7 and 30 days group by day, and All time groups in seven-day intervals. Trailing ranges include today. Spending and API-equivalent estimates follow the selected range. Credits show the current sample balance. These fixtures use their own entry type and stay outside normalized provider records.
+
+The app owns an in-memory quota snapshot shared by the status item and its panel. Refresh replaces the snapshot with local demo data. Native timer text displays countdowns and the panel updates at reset boundaries. The indicator format and selected provider use `AppStorage`. Panel actions set the shared sidebar selection and open the existing `main` window. Closing the last window keeps the app running for menu bar access.
 
 ## Planned storage and accounting
 
