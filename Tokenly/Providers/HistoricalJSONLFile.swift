@@ -40,6 +40,15 @@ struct HistoricalJSONLFile {
         return digest.finalize().description
     }
 
+    func readBytes(limit: UInt64) throws -> Data {
+        guard size > 0, size <= limit, let count = Int(exactly: size) else { throw CocoaError(.fileReadCorruptFile) }
+        try handle.seek(toOffset: 0)
+        guard let bytes = try handle.read(upToCount: count), bytes.count == count else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return bytes
+    }
+
     // A nil line is an oversized, newline-terminated record. An unterminated tail stays unread until a later import.
     func readLines(from resume: UInt64 = 0, _ consume: (Data?, UInt64) throws -> Bool) throws -> UInt64 {
         try handle.seek(toOffset: resume)

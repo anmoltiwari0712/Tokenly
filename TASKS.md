@@ -127,13 +127,13 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Add verified Gemini CLI usage.
 
-- [ ] Investigate supported records and implement the provider adapter.
-- [ ] Test accounting and workspace attribution.
+- [x] Verify the Gemini CLI JSONL session format and implement the read-only adapter.
+- [x] Validate token accounting, replay deduplication, and workspace attribution with fixtures and a local session audit.
 
 - **Dependencies** 5–6.
 - **Acceptance** Verified Gemini CLI records appear with tested accounting and project attribution.
-- **Sources** Future Gemini CLI adapter and integration fixtures.
-- **Blockers** The permitted source and schema require validation.
+- **Sources** `Tokenly/Providers/GeminiCLIImporter.swift`, Overview, and `Tests/TokenlyDataTests/GeminiCLIImporterTests.swift`.
+- **Known limits** Main-session JSONL is verified. Legacy JSON, nested subagent logs, provider quotas, and billing are outside this integration.
 
 ## 11. Project Analytics
 

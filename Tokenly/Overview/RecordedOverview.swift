@@ -90,6 +90,7 @@ final class UsageOverviewModel {
         case codex = "Codex"
         case claudeCode = "Claude Code"
         case antigravity = "Antigravity"
+        case geminiCLI = "Gemini CLI"
 
         var providerID: ProviderID? {
             switch self {
@@ -97,6 +98,7 @@ final class UsageOverviewModel {
             case .codex: .codex
             case .claudeCode: .claudeCode
             case .antigravity: .antigravity
+            case .geminiCLI: .geminiCLI
             }
         }
     }
@@ -134,7 +136,8 @@ final class UsageOverviewModel {
             let collectors: [Collector] = [
                 Collector(source: .codex, adapter: CodexImporter(), home: CodexImporter.defaultHome()),
                 Collector(source: .claudeCode, adapter: ClaudeCodeImporter(), home: ClaudeCodeImporter.defaultHome()),
-                Collector(source: .antigravity, adapter: AntigravityImporter(), home: AntigravityImporter.defaultHome())
+                Collector(source: .antigravity, adapter: AntigravityImporter(), home: AntigravityImporter.defaultHome()),
+                Collector(source: .geminiCLI, adapter: GeminiCLIImporter(), home: GeminiCLIImporter.defaultHome())
             ]
             while !Task.isCancelled, self != nil {
                 await self?.refresh(collectors)

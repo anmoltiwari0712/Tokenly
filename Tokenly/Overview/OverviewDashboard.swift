@@ -50,9 +50,7 @@ struct OverviewDashboard: View {
                 .id(range)
 
             if period.hasIncompleteUsage {
-                Text(usage.source == .antigravity
-                     ? "Totals include fresh input, cache reads, and reported output. Separate reasoning and cache-write counts are unavailable."
-                     : "Some cache counts are unavailable. Totals include the counts that were recorded.")
+                Text(incompleteUsageDescription)
                     .font(.caption)
                     .foregroundStyle(palette.mutedText)
             }
@@ -63,7 +61,7 @@ struct OverviewDashboard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Activity").font(.headline).accessibilityAddTraits(.isHeader)
                     OverviewMetric("Recorded responses", period.requests.formatted(), palette: palette)
-                    OverviewMetric("Active projects", usage.source == .antigravity ? "Unavailable" : period.projects.formatted(),
+                    OverviewMetric("Active projects", period.projects == 0 ? "Unavailable" : period.projects.formatted(),
                                    palette: palette)
                     OverviewMetric(usage.source == .antigravity ? "Top reported model" : "Most-used model",
                                    period.topModel ?? "Unavailable", palette: palette)
@@ -87,6 +85,17 @@ struct OverviewDashboard: View {
                 description: Text(emptyUsageDescription)
             )
             if usage.overview?.hasRecords == true { tokenTotals(palette: palette) }
+        }
+    }
+
+    private var incompleteUsageDescription: String {
+        switch usage.source {
+        case .antigravity:
+            "Totals include fresh input, cache reads, and reported output. Separate reasoning and cache-write counts are unavailable."
+        case .geminiCLI:
+            "Some separate reasoning counts are unavailable."
+        default:
+            "Some cache counts are unavailable. Totals include the counts that were recorded."
         }
     }
 
