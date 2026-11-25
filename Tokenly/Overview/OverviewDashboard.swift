@@ -3,6 +3,7 @@ import SwiftUI
 struct OverviewDashboard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Binding var range: OverviewRange
+    @Bindable var codex: CodexOverviewModel
     private let demo = OverviewDemoData()
 
     var body: some View {
@@ -13,38 +14,107 @@ struct OverviewDashboard: View {
             VStack(alignment: .leading, spacing: 16) {
                 controls(palette: palette)
 
-                OverviewUsageChart(
-                    range: range,
-                    buckets: demo.buckets(for: range),
-                    dateLabel: dateLabel,
-                    total: summary.tokens
-                )
-                .id(range)
-
-                tokenTotals(palette: palette)
-
-                Divider()
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 28) {
-                        activity(summary, palette: palette)
-                            .frame(minWidth: 220)
-                        costs(summary, palette: palette)
-                            .frame(minWidth: 220)
-                    }
-
-                    VStack(alignment: .leading, spacing: 16) {
-                        activity(summary, palette: palette)
-                        Divider()
-                        costs(summary, palette: palette)
-                    }
+                if codex.source == .codex {
+                    recordedUsage(palette: palette)
+                } else {
+                    demoUsage(summary, palette: palette)
                 }
+                importDetails(palette: palette)
             }
             .frame(maxWidth: 1080)
             .padding(22)
             .frame(maxWidth: .infinity)
         }
         .background(palette.background)
+        .task { await codex.load() }
+    }
+
+    private func demoUsage(_ summary: OverviewDemoData.Summary, palette: TokenlyPalette) -> some View {
+        Group {
+            OverviewUsageChart(range: range, buckets: demo.buckets(for: range), dateLabel: dateLabel, total: summary.tokens)
+                .id(range)
+            tokenTotals(palette: palette)
+            Divider()
+
+            metricColumns {
+                activity(summary, palette: palette)
+            } costs: {
+                costs(summary, palette: palette)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func recordedUsage(palette: TokenlyPalette) -> some View {
+        if let period = codex.overview?.periods[range], period.requests > 0 {
+            OverviewUsageChart(range: range, buckets: period.buckets, dateLabel: period.dateLabel, total: period.tokens)
+                .id(range)
+
+            tokenTotals(palette: palette)
+            Divider()
+            metricColumns {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Activity").font(.headline).accessibilityAddTraits(.isHeader)
+                    OverviewMetric("Recorded responses", period.requests.formatted(), palette: palette)
+                    OverviewMetric("Active projects", period.projects.formatted(), palette: palette)
+                    OverviewMetric("Most-used model", period.topModel ?? "Unavailable", palette: palette)
+                    OverviewMetric("Most-active project", period.topProject ?? "Unavailable", palette: palette)
+                }
+            } costs: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Costs and credits").font(.headline).accessibilityAddTraits(.isHeader)
+                    OverviewMetric("Estimated API-equivalent value", "Unavailable", palette: palette)
+                    OverviewMetric("Actual API spending", "Unavailable", palette: palette)
+                    OverviewMetric("Available API credits", "Unavailable", palette: palette)
+                }
+            }
+        } else {
+            ContentUnavailableView(
+                "No recorded Codex usage", systemImage: "chart.bar.xaxis",
+                description: Text(codex.overview?.hasRecords == true
+                                  ? "Choose a wider date range." : "Import Codex to read local session usage.")
+            )
+            if codex.overview?.hasRecords == true { tokenTotals(palette: palette) }
+        }
+    }
+
+    private func metricColumns<Activity: View, Costs: View>(
+        @ViewBuilder activity: () -> Activity, @ViewBuilder costs: () -> Costs
+    ) -> some View {
+        let activity = activity().accessibilityElement(children: .contain)
+        let costs = costs().accessibilityElement(children: .contain)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 28) {
+                activity.frame(minWidth: 220)
+                costs.frame(minWidth: 220)
+            }
+            VStack(alignment: .leading, spacing: 16) {
+                activity
+                Divider()
+                costs
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func importDetails(palette: TokenlyPalette) -> some View {
+        if let message = codex.message {
+            Text(message).font(.callout).foregroundStyle(palette.mutedText)
+        }
+        if let report = codex.report {
+            DisclosureGroup("Codex import · New responses \(report.inserted.formatted())") {
+                VStack(alignment: .leading, spacing: 5) {
+                    OverviewMetric("Rollouts checked", "\(report.filesChecked) of \(report.filesFound)", palette: palette)
+                    OverviewMetric("Unchanged rollouts", report.unchangedFiles.formatted(), palette: palette)
+                    OverviewMetric("Duplicate responses", report.duplicates.formatted(), palette: palette)
+                    OverviewMetric("Skipped records", report.invalidRecords.formatted(), palette: palette)
+                    OverviewMetric("Unsupported rollouts", report.unsupportedFiles.formatted(), palette: palette)
+                    OverviewMetric("Unreadable locations", report.unreadableLocations.formatted(), palette: palette)
+                    OverviewMetric("Rollouts with incomplete tails", report.incompleteFiles.formatted(), palette: palette)
+                }
+                .padding(.top, 6)
+            }
+        }
     }
 
     private var dateLabel: String {
@@ -56,22 +126,45 @@ struct OverviewDashboard: View {
     }
 
     private func controls(palette: TokenlyPalette) -> some View {
-        HStack(spacing: 12) {
-            Label("Demo data", systemImage: "flask")
-                .font(.callout.weight(.medium))
-                .foregroundStyle(palette.mutedText)
-                .help("All usage and costs shown are sample values.")
-
-            Spacer(minLength: 4)
-
-            Picker("Date range", selection: $range) {
-                ForEach(OverviewRange.allCases) { range in
-                    Text(range.rawValue).tag(range)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Picker("Usage source", selection: $codex.source) {
+                    ForEach(CodexOverviewModel.Source.allCases, id: \.self) { source in
+                        Text(source.rawValue).tag(source)
+                    }
+                }
+                .fixedSize()
+                Spacer()
+                if codex.isImporting {
+                    if let report = codex.report, report.filesFound > 0 {
+                        ProgressView(value: Double(report.filesChecked), total: Double(report.filesFound))
+                            .frame(width: 64)
+                            .accessibilityLabel("Codex import progress")
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                    Button("Cancel Import") { codex.cancelImport() }
+                } else {
+                    Button("Import Codex", systemImage: "square.and.arrow.down") { codex.startImport() }
+                        .help("Read usage metadata from local Codex session rollouts.")
                 }
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .fixedSize()
+
+            HStack(spacing: 12) {
+                Label(codex.source == .demo ? "Demo data" : "Local Codex usage",
+                      systemImage: codex.source == .demo ? "flask" : "internaldrive")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(palette.mutedText)
+                Spacer(minLength: 4)
+                Picker("Date range", selection: $range) {
+                    ForEach(OverviewRange.allCases) { range in
+                        Text(range.rawValue).tag(range)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .fixedSize()
+            }
         }
     }
 
@@ -100,7 +193,8 @@ struct OverviewDashboard: View {
                         .font(.caption)
                         .foregroundStyle(palette.mutedText)
 
-                    Text(demo.summary(for: range).tokens.formatted())
+                    Text(codex.source == .demo ? demo.summary(for: range).tokens.formatted()
+                         : codex.overview?.periods[range]?.tokens.formatted() ?? "—")
                         .font(.title3.weight(.semibold))
                         .monospacedDigit()
                 }
@@ -121,7 +215,6 @@ struct OverviewDashboard: View {
             OverviewMetric("Most-used model", summary.topModel ?? "Unavailable", palette: palette)
             OverviewMetric("Most-active project", summary.topProject ?? "Unavailable", palette: palette)
         }
-        .accessibilityElement(children: .contain)
     }
 
     private func costs(_ summary: OverviewDemoData.Summary, palette: TokenlyPalette) -> some View {
@@ -134,7 +227,6 @@ struct OverviewDashboard: View {
             OverviewMetric("Actual API spending", usd(summary.apiSpendingCents), palette: palette)
             OverviewMetric("Available API credits", usd(demo.availableCreditsCents), palette: palette)
         }
-        .accessibilityElement(children: .contain)
     }
 
     private func usd(_ cents: Int) -> String {

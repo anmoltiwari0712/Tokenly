@@ -10,6 +10,7 @@
 | `Tokenly/Design/TokenlyPalette.swift` | System-aware color palette. The branded green is the dark appearance accent. Light appearance uses a darker green for contrast and semantic system surfaces. |
 | `Tokenly/Domain` | Codable, Sendable provider identifiers, normalized usage records, token buckets, reliability, and currency amounts. Domain code depends only on Foundation. |
 | `Tokenly/Persistence` | SQLite migration, normalized records and queries, atomic imports, and checked token and cost totals. |
+| `Tokenly/Providers` | Historical usage adapter, bounded read-only Codex rollout reader, and per-response normalization. |
 | `Tokenly/MenuBar` | Quota snapshots, local demo feed, indicator formats, and native quota panel. |
 | `Tokenly/Overview` | Overview metrics, interactive Swift Charts, and deterministic sample usage. |
 | `Tokenly/App/WidgetSnapshotPublisher.swift` | Converts app-side demo usage and quotas to the extension’s display schema, writes it, then requests timelines. |
@@ -24,7 +25,7 @@ The app owns an in-memory quota snapshot shared by the status item and its panel
 
 ## Storage and accounting
 
-`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. The Overview still reads the demo fixtures until a provider is connected.
+`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. Overview can query persisted Codex history or display the separate demo fixtures.
 
 | Table | Contents |
 | --- | --- |
@@ -35,9 +36,13 @@ Timestamp indexes support half-open date queries with provider, project, and mod
 
 Collectors pass the checkpoint they read and the next position with each batch. Records and the checkpoint commit together. Concurrent imports with stale checkpoints must reread before proceeding. A retry ending at the stored checkpoint succeeds when all submitted requests are duplicates. A matched checkpoint with a changed source version supports source rotation. Empty batches can advance past skipped source rows. When a provider repeats a request across files, the first stored record wins. Collectors must scope request identifiers before ingestion when the source’s identifiers are local to a session or workspace. Project aliases and corrections are planned for Milestone 11.
 
-## Planned provider adapter
+## Provider adapters
 
-Define the Swift adapter protocol alongside the first real integration. The interface should identify the provider and declare supported capabilities, with cancellable asynchronous operations for historical ingestion and quota or billing snapshots where supported. Historical reads deliver normalized request records, an updated checkpoint, and diagnostics for discovered, parsed, skipped, duplicate, and unsupported records. Report connection state and data reliability. Capabilities describe historical tokens, quota percentages, exact remaining tokens, resets, models, sessions, workspaces, actual API spending, and promotional credits independently.
+`HistoricalUsageAdapter` imports local history asynchronously and reports diagnostics as files finish. The Codex adapter reads OpenAI rollouts in `sessions` and `archived_sessions` from the `0.171.0` CLI line. The installed `0.171.0-alpha.13.2` format was validated against local rollouts. It accepts only `token_usage_record` events with a valid response ID and matching thread ID. Session and turn counters are cumulative, so they do not contribute additional usage. [Codex response usage recording](https://github.com/openai/codex/blob/main/codex-rs/core/src/state/session.rs)
+
+Fresh input equals reported input minus cache reads and cache writes. The cache buckets are recorded separately, as are total output and its reasoning subset. The importer requires the reported total to match input plus output. Workspace attribution comes from the matching turn context or the rollout header’s explicit working directory. SQLite keeps the standardized local project path for identity, and Overview displays its folder name. Missing model metadata and unavailable billing fields stay nullable. [Codex response parsing](https://github.com/openai/codex/blob/main/codex-rs/codex-api/src/sse/responses.rs), [OpenAI usage accounting](https://developers.openai.com/api/docs/guides/agents-api/observability)
+
+Checkpoints store the byte offset of the last newline and a file identity and boundary fingerprint. Unchanged files skip parsing. Changed files recover earlier turn metadata before importing new lines. A replacement or failed fingerprint starts from the header again and relies on request deduplication. A final unterminated line waits for the next import. Discovery is restricted to rollout JSONL files in the Codex session directories. Prompt text and tool output are never written to Tokenly’s database.
 
 Local readers operate read-only and account for SQLite WAL, lock contention, incomplete records, unsupported versions, missing permissions, and retryable incremental imports. For Antigravity, validate whether `~/.gemini/antigravity/conversations/` and the candidate tables `trajectory_meta`, `steps`, `gen_metadata`, and `trajectory_metadata_blob` are present and permitted. Validate any Protobuf metadata encoding, field semantics, request identities, and workspace provenance against actual samples before enabling extraction.
 

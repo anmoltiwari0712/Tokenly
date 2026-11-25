@@ -247,7 +247,7 @@ private func storeError(_ operation: () async throws -> Void) async throws -> Us
     }
 }
 
-private func expectEqual<T: Equatable>(_ actual: T, _ expected: T, file: StaticString = #filePath, line: UInt = #line) {
+func expectEqual<T: Equatable>(_ actual: T, _ expected: T, file: StaticString = #filePath, line: UInt = #line) {
     #if canImport(XCTest)
     XCTAssertEqual(actual, expected, file: file, line: line)
     #else

@@ -1,6 +1,6 @@
 import Foundation
 
-enum OverviewRange: String, CaseIterable, Identifiable {
+enum OverviewRange: String, CaseIterable, Identifiable, Sendable {
     case today = "Today"
     case week = "7 days"
     case month = "30 days"
@@ -18,6 +18,15 @@ enum OverviewRange: String, CaseIterable, Identifiable {
     }
 }
 
+struct OverviewBucket: Identifiable, Sendable {
+    let id: Int
+    let start: Date
+    let end: Date
+    let tokens: Int
+
+    var midpoint: Date { start.addingTimeInterval(end.timeIntervalSince(start) / 2) }
+}
+
 struct OverviewDemoData {
     struct Summary {
         let tokens: Int
@@ -27,15 +36,6 @@ struct OverviewDemoData {
         let topProject: String?
         let estimatedValueCents: Int
         let apiSpendingCents: Int
-    }
-
-    struct Bucket: Identifiable {
-        let id: Int
-        let start: Date
-        let end: Date
-        let tokens: Int
-
-        var midpoint: Date { start.addingTimeInterval(end.timeIntervalSince(start) / 2) }
     }
 
     private struct Entry {
@@ -110,7 +110,7 @@ struct OverviewDemoData {
         )
     }
 
-    func buckets(for range: OverviewRange) -> [Bucket] {
+    func buckets(for range: OverviewRange) -> [OverviewBucket] {
         let start = startDate(for: range)
         guard let day = calendar.dateInterval(of: .day, for: today) else { return [] }
         let hourly = range == .today
@@ -131,7 +131,7 @@ struct OverviewDemoData {
             let tokens = entries.reduce(0) { total, entry in
                 entry.timestamp >= bucketStart && entry.timestamp < bucketEnd ? total + entry.tokens : total
             }
-            return Bucket(id: index, start: bucketStart, end: bucketEnd, tokens: tokens)
+            return OverviewBucket(id: index, start: bucketStart, end: bucketEnd, tokens: tokens)
         }
     }
 

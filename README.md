@@ -31,7 +31,9 @@ To install the local build, drag `Tokenly.app` into Applications. It then opens 
 
 Overview displays labeled demo usage, API spending, estimates, and credits. Click the gauge in the macOS menu bar for demo provider quotas, reset countdowns, and dashboard shortcuts. Use **Options → Indicator** to change what the gauge displays.
 
-Provider collection is planned to start with Codex, Claude Code, Antigravity, and Gemini CLI. Tokenly's design keeps conversation content and source code out of collected records and requires no account or backend.
+Choose **Import Codex** in Overview to import local usage. Tokenly checks `sessions` and `archived_sessions` under `~/.codex` or an absolute `CODEX_HOME` supplied to its process. The importer supports OpenAI `token_usage_record` rollouts from the Codex `0.171.0` line. It validates response IDs and counters, skips unsupported formats, and reports new responses and skipped records in the import disclosure.
+
+Use **Usage source** to switch between Codex and the demo. Codex totals reflect the supported local records imported so far. Costs and credits are unavailable in this source. Tokenly stores usage metadata locally and requires no account or backend.
 
 ## Data engine tests
 

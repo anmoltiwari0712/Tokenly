@@ -9,7 +9,7 @@ let package = Package(
             name: "TokenlyData",
             path: "Tokenly",
             exclude: ["App", "Design", "MenuBar", "Overview", "WidgetShared", "Widgets", "Info.plist", "Tokenly.entitlements"],
-            sources: ["Domain", "Persistence"]
+            sources: ["Domain", "Persistence", "Providers"]
         ),
         .testTarget(name: "TokenlyDataTests", dependencies: ["TokenlyData"])
     ],

@@ -1,16 +1,16 @@
 # Development handoff
 
-- **Current milestone** Milestone 5 is complete. Await an assignment for Milestone 6.
-- **Last completed milestone** Milestone 5 — Persistence and Data Engine.
-- **Implemented** Local SQLite storage with versioned migrations, half-open date queries, and checked token and currency totals. Imports deduplicate by provider and request ID, verify the expected checkpoint, and commit records and position together. Overview still uses demo data.
-- **Recently modified** `Tokenly/Persistence`, `Tests/TokenlyDataTests`, `Package.swift`, the Xcode project, the local build script, and project documentation.
-- **Build and test status** The Command Line Tools app build passed and launched to Overview. Seven tests passed using synthetic records and temporary SQLite files in Swift Testing. They covered reopening, filters, replays and source rotation, rollback and concurrent imports, migration failures, and accounting. The same test source uses XCTest with full Xcode.
-- **Outstanding verification** The XCTest runner and signed Xcode builds still require full Xcode. Milestone 3’s system status-item check and Milestone 4’s signed widget gallery checks remain open.
-- **Most recent relevant commit** `Add SQLite usage storage and accounting`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
+- **Current milestone** Milestone 6 is complete. Await an assignment for Milestone 7.
+- **Last completed milestone** Milestone 6 — First Real Provider, Codex.
+- **Implemented** A read-only incremental importer for validated per-response Codex `0.171.0` rollouts. It normalizes token buckets, attributes workspaces from explicit metadata, deduplicates by response ID, and reports progress and diagnostics. Overview shows persisted Codex history and offers a separate Demo source.
+- **Recently modified** `Tokenly/Providers`, `Tokenly/Overview`, `Tokenly/App/MainWindowView.swift`, the Codex importer tests, package and app build wiring, and project documentation.
+- **Build and test status** The Command Line Tools app build and 11 tests passed. A separate local check compared imported totals to every source response at the committed byte offsets. The macOS app imported real history, showed it in Overview, and picked up only newly appended responses on a second import.
+- **Outstanding verification** The XCTest runner and signed Xcode builds require full Xcode. Milestone 3’s system status-item check and Milestone 4’s signed widget gallery checks remain open. Codex versions outside the supported rollout format still need source validation.
+- **Most recent relevant commit** `Import local Codex usage into Overview`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
 
-## Start Milestone 6 when assigned
+## Start Milestone 7 when assigned
 
-1. Read the Codex integration in [TASKS.md](TASKS.md) and the provider and accounting contracts in [ARCHITECTURE.md](ARCHITECTURE.md).
-2. Confirm which Codex sources are permitted for read-only use. Verify source versions, per-request and cumulative counters, request identity, and workspace provenance before normalizing usage.
-3. Add a Codex adapter that produces `UsageRecord` batches with source versions and checkpoints. Use `UsageImportRepository` for atomic advancement. Add synthetic fixtures for accounting, identity, retries, and unsupported formats.
-4. Connect verified Codex totals to Overview using `UsageRepository`. Keep demo data labeled and isolated. Validate the build and collector tests, update the roadmap and handoff, commit, and push to private `origin`.
+1. Read the Claude Code milestone in [TASKS.md](TASKS.md), the provider and accounting contracts in [ARCHITECTURE.md](ARCHITECTURE.md), and `Tokenly/Providers/CodexImporter.swift` for the historical adapter interface.
+2. Verify permitted Claude Code records against the product’s source and accounting requirements. Establish the semantics of cache reads, cache writes, token counts, workspace metadata, and request identity independently of Codex.
+3. Add a read-only Claude Code adapter that uses the SQLite import repository. Test with synthetic fixtures and expose its activity distinctly from Codex. Keep unsupported formats and costs explicit.
+4. Build and verify the integration, update the roadmap and handoff, commit, and push to private `origin`.

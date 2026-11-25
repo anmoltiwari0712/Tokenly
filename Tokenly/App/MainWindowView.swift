@@ -4,6 +4,7 @@ struct MainWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Binding var selection: SidebarPage?
     @State private var overviewRange: OverviewRange = .week
+    @State private var codex = CodexOverviewModel()
 
     var body: some View {
         let palette = TokenlyPalette(colorScheme: colorScheme)
@@ -27,7 +28,7 @@ struct MainWindowView: View {
         } detail: {
             Group {
                 if page == .overview {
-                    OverviewDashboard(range: $overviewRange)
+                    OverviewDashboard(range: $overviewRange, codex: codex)
                 } else {
                     pagePlaceholder(for: page, palette: palette)
                 }

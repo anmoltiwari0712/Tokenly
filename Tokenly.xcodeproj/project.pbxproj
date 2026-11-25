@@ -88,6 +88,7 @@
 				A10000000000000000000023 /* MenuBar */,
 				A1000000000000000000001C /* Overview */,
 				A10000000000000000000056 /* Persistence */,
+				A10000000000000000000060 /* Providers */,
 				A1000000000000000000003B /* WidgetShared */,
 				A1000000000000000000003C /* Widgets */,
 				A10000000000000000000045 /* Tokenly.entitlements */,
@@ -125,6 +126,10 @@
 				A1000000000000000000005C /* UsageTotals.swift in Sources */,
 				A1000000000000000000005D /* SQLiteDatabase.swift in Sources */,
 				A1000000000000000000005E /* SQLiteUsageRepository.swift in Sources */,
+				A10000000000000000000065 /* CodexRolloutParser.swift in Sources */,
+				A10000000000000000000066 /* CodexRolloutFile.swift in Sources */,
+				A10000000000000000000067 /* CodexImporter.swift in Sources */,
+				A10000000000000000000068 /* CodexOverview.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,7 +188,7 @@
 		A1000000000000000000001B /* Usage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016; };
 		A1000000000000000000001C /* Overview */ = {
 			isa = PBXGroup;
-			children = (A1000000000000000000001D, A1000000000000000000001E, A1000000000000000000001F);
+			children = (A1000000000000000000001D, A1000000000000000000001E, A1000000000000000000001F, A10000000000000000000064);
 			path = Overview;
 			sourceTree = "<group>";
 		};
@@ -316,6 +321,15 @@
 		A1000000000000000000005D /* SQLiteDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000059; };
 		A1000000000000000000005A /* SQLiteUsageRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteUsageRepository.swift; sourceTree = "<group>"; };
 		A1000000000000000000005E /* SQLiteUsageRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000005A; };
+		A10000000000000000000060 /* Providers */ = {isa = PBXGroup; children = (A10000000000000000000061, A10000000000000000000062, A10000000000000000000063); path = Providers; sourceTree = "<group>"; };
+		A10000000000000000000061 /* CodexRolloutParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexRolloutParser.swift; sourceTree = "<group>"; };
+		A10000000000000000000065 /* CodexRolloutParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061; };
+		A10000000000000000000062 /* CodexRolloutFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexRolloutFile.swift; sourceTree = "<group>"; };
+		A10000000000000000000066 /* CodexRolloutFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000062; };
+		A10000000000000000000063 /* CodexImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexImporter.swift; sourceTree = "<group>"; };
+		A10000000000000000000067 /* CodexImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000063; };
+		A10000000000000000000064 /* CodexOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexOverview.swift; sourceTree = "<group>"; };
+		A10000000000000000000068 /* CodexOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000064; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

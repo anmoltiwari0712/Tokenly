@@ -27,6 +27,7 @@ xcrun --sdk macosx swiftc \
     "$root"/Tokenly/MenuBar/*.swift \
     "$root"/Tokenly/Overview/*.swift \
     "$root"/Tokenly/Persistence/*.swift \
+    "$root"/Tokenly/Providers/*.swift \
     "$root"/Tokenly/WidgetShared/*.swift \
     -o "$bundle/Contents/MacOS/Tokenly"
 

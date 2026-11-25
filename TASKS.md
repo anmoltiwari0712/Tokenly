@@ -74,14 +74,14 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Display genuine Codex historical usage.
 
-- [ ] Identify permitted usage data and verify token semantics and request IDs.
-- [ ] Build the read-only collector with workspace attribution, tests, and diagnostics.
-- [ ] Connect persisted usage to Overview.
+- [x] Identify permitted usage data and verify token semantics and request IDs.
+- [x] Build the read-only collector with workspace attribution, tests, and diagnostics.
+- [x] Connect persisted usage to Overview.
 
 - **Dependencies** 2 and 5.
 - **Acceptance** Verified historical Codex data appears in the dashboard with accurate totals.
-- **Sources** `Tokenly/Domain/Usage.swift`, future Codex adapter, storage, and Overview.
-- **Blockers** The permitted source and schema require validation.
+- **Sources** `Tokenly/Providers`, `Tokenly/Persistence`, `Tokenly/Overview/CodexOverview.swift`, and `Tests/TokenlyDataTests/CodexImporterTests.swift`.
+- **Blockers** None for the verified rollout format. Other CLI versions and session-total-only rollouts are skipped.
 
 ## 7. Second Provider — Claude Code
 

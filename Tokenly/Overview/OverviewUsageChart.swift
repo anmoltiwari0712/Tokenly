@@ -8,7 +8,7 @@ struct OverviewUsageChart: View {
     @State private var selectedDate: Date?
 
     let range: OverviewRange
-    let buckets: [OverviewDemoData.Bucket]
+    let buckets: [OverviewBucket]
     let dateLabel: String
     let total: Int
 
@@ -63,23 +63,23 @@ struct OverviewUsageChart: View {
         }
     }
 
-    private var selectedBucket: OverviewDemoData.Bucket? {
+    private var selectedBucket: OverviewBucket? {
         guard let selectedDate else { return nil }
         return buckets.first { $0.start <= selectedDate && selectedDate < $0.end }
     }
 
-    private var axisBuckets: [OverviewDemoData.Bucket] {
+    private var axisBuckets: [OverviewBucket] {
         let interval: Int
         switch range {
         case .today: interval = 4
         case .week: interval = 1
         case .month: interval = 5
-        case .allTime: interval = 3
+        case .allTime: interval = max(1, (buckets.count + 4) / 5)
         }
         return buckets.filter { $0.id.isMultiple(of: interval) }
     }
 
-    private func usageChart(palette: TokenlyPalette, selected: OverviewDemoData.Bucket?) -> some View {
+    private func usageChart(palette: TokenlyPalette, selected: OverviewBucket?) -> some View {
         let start = buckets.first?.start ?? Date.distantPast
         let end = buckets.last?.end ?? start.addingTimeInterval(3600)
 
@@ -166,7 +166,7 @@ struct OverviewUsageChart: View {
         }
     }
 
-    private func axisLabel(_ bucket: OverviewDemoData.Bucket) -> String {
+    private func axisLabel(_ bucket: OverviewBucket) -> String {
         switch range {
         case .today: bucket.start.formatted(.dateTime.hour())
         case .week: bucket.start.formatted(.dateTime.weekday(.abbreviated))
@@ -174,7 +174,7 @@ struct OverviewUsageChart: View {
         }
     }
 
-    private func bucketLabel(_ bucket: OverviewDemoData.Bucket) -> String {
+    private func bucketLabel(_ bucket: OverviewBucket) -> String {
         if range == .today {
             return bucket.start.formatted(.dateTime.hour().minute())
         }
