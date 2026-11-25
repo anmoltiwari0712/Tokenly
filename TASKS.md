@@ -76,7 +76,7 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 - [x] Identify permitted usage data and verify token semantics and request IDs.
 - [x] Build the read-only collector with workspace attribution, tests, and diagnostics.
-- [x] Connect persisted usage to Overview and import both supported providers automatically while Tokenly runs.
+- [x] Connect persisted usage to Overview and import supported providers automatically while Tokenly runs.
 
 - **Dependencies** 2 and 5.
 - **Acceptance** Verified historical Codex data appears in the dashboard with accurate totals.
@@ -114,14 +114,14 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Extract validated historical usage with transparent diagnostics.
 
-- [ ] Investigate permitted databases and metadata encoding.
-- [ ] Verify field meanings, deduplication, and workspace attribution.
-- [ ] Exercise validated mappings with tests before displaying totals.
+- [x] Inspect the conversation database schemas and compare the documented local transcript with the parallel full export.
+- [x] Validate metering fields and response identity against real transcripts. Document workspace coverage.
+- [x] Exercise accounting, duplicates, file updates, and count-free transcripts with fixtures. Verify the app against real totals.
 
 - **Dependencies** 5–6.
 - **Acceptance** Display validated history and diagnostics, or document why reliable extraction is unavailable.
-- **Sources** Future Antigravity adapter, synthetic fixtures, and diagnostics.
-- **Blockers** Database schema, encoding, and identifiers remain unverified.
+- **Sources** `Tokenly/Providers/AntigravityImporter.swift`, Overview, and `Tests/TokenlyDataTests/AntigravityImporterTests.swift`.
+- **Known limits** Count-free IDE transcripts are excluded. The imported transcript fields provide no verified workspace attribution or separate reasoning and cache-write counts.
 
 ## 10. Gemini CLI
 

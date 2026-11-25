@@ -50,7 +50,9 @@ struct OverviewDashboard: View {
                 .id(range)
 
             if period.hasIncompleteUsage {
-                Text("Some cache counts are unavailable. Totals include the counts that were recorded.")
+                Text(usage.source == .antigravity
+                     ? "Totals include fresh input, cache reads, and reported output. Separate reasoning and cache-write counts are unavailable."
+                     : "Some cache counts are unavailable. Totals include the counts that were recorded.")
                     .font(.caption)
                     .foregroundStyle(palette.mutedText)
             }
@@ -61,8 +63,10 @@ struct OverviewDashboard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Activity").font(.headline).accessibilityAddTraits(.isHeader)
                     OverviewMetric("Recorded responses", period.requests.formatted(), palette: palette)
-                    OverviewMetric("Active projects", period.projects.formatted(), palette: palette)
-                    OverviewMetric("Most-used model", period.topModel ?? "Unavailable", palette: palette)
+                    OverviewMetric("Active projects", usage.source == .antigravity ? "Unavailable" : period.projects.formatted(),
+                                   palette: palette)
+                    OverviewMetric(usage.source == .antigravity ? "Top reported model" : "Most-used model",
+                                   period.topModel ?? "Unavailable", palette: palette)
                     OverviewMetric("Most-active project", period.topProject ?? "Unavailable", palette: palette)
                 }
             } costs: {
@@ -88,8 +92,13 @@ struct OverviewDashboard: View {
 
     private var emptyUsageDescription: String {
         if usage.overview?.hasRecords == true { return "Choose a wider date range." }
-        if let report = usage.importStatus?.report, report.filesFound == 0, report.unreadableLocations == 0 {
-            return "No local transcripts found. Tokenly checks automatically."
+        if let report = usage.importStatus?.report {
+            if report.filesFound == 0, report.unreadableLocations == 0 {
+                return "No local transcripts found. Tokenly checks automatically."
+            }
+            if report.filesFound > 0, report.unsupportedFiles == report.filesFound {
+                return "These local transcripts lack supported token counts."
+            }
         }
         return "Tokenly checks for supported local usage automatically."
     }

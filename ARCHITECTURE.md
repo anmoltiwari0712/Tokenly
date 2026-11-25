@@ -10,7 +10,7 @@
 | `Tokenly/Design/TokenlyPalette.swift` | System-aware color palette. The branded green is the dark appearance accent. Light appearance uses a darker green for contrast and semantic system surfaces. |
 | `Tokenly/Domain` | Codable, Sendable provider identifiers, normalized usage records, token buckets, reliability, and currency amounts. Domain code depends only on Foundation. |
 | `Tokenly/Persistence` | SQLite migration, normalized records and queries, atomic imports, and checked token and cost totals. |
-| `Tokenly/Providers` | Historical usage adapters for Codex and Claude Code with a bounded, read-only JSONL reader. A Codex App Server client reads account quota. |
+| `Tokenly/Providers` | Historical usage adapters for Codex, Claude Code, and Antigravity with a bounded, read-only JSONL reader. A Codex App Server client reads account quota. |
 | `Tokenly/MenuBar` | Indicator formats and the native quota panel shared by the status item and Providers. |
 | `Tokenly/Overview` | Overview metrics, interactive Swift Charts, and deterministic sample usage. |
 | `Tokenly/App/WidgetSnapshotPublisher.swift` | Writes sanitized quota observations and requests widget timelines. |
@@ -31,7 +31,7 @@ The app delegate owns the quota monitor so it continues while the main window is
 
 ## Storage and accounting
 
-`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. Overview filters persisted records by selected provider and date range. Demo fixtures remain a separate source. The app delegate starts one import loop at launch, with approximately 30 seconds between checks. Both providers are checked regardless of the active Overview filters or window state. The overview caches each provider’s date-range summaries and reaggregates when the recorded response count, day, or calendar changes. A failed import is retried on the next check, and completed file transactions are available immediately.
+`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. Overview filters persisted records by selected provider and date range. Demo fixtures remain a separate source. The app delegate starts one import loop at launch, with approximately 30 seconds between checks. All supported providers are checked regardless of the active Overview filters or window state. The overview caches each provider’s date-range summaries and reaggregates when the recorded response count, day, or calendar changes. A failed import is retried on the next check, and completed file transactions are available immediately.
 
 | Table | Contents |
 | --- | --- |
@@ -54,7 +54,11 @@ The Claude Code adapter reads main-session transcripts in `projects/<project>/<s
 
 Claude reports fresh input, cache reads, and cache writes in disjoint fields. The adapter adds these input buckets to reported output. Missing cache counts stay nullable and make the reported total partial. The transcript supplies no separate reasoning count or billed total for this importer. [Claude prompt caching and token accounting](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
 
-Local readers operate read-only and account for SQLite WAL, lock contention, incomplete records, unsupported versions, missing permissions, and retryable incremental imports. For Antigravity, validate whether `~/.gemini/antigravity/conversations/` and the candidate tables `trajectory_meta`, `steps`, `gen_metadata`, and `trajectory_metadata_blob` are present and permitted. Validate any Protobuf metadata encoding, field semantics, request identities, and workspace provenance against actual samples before enabling extraction.
+The Antigravity adapter reads the documented `brain/<conversationId>/.system_generated/logs/transcript.jsonl` files under `~/.gemini/antigravity` and `~/.gemini/antigravity-ide`. It imports finalized model-generated planner responses with all three observed metering fields. The conversation UUID, step index, and UTC creation time identify a response. The creation time distinguishes reused indices, and the identity is the same for a conversation copied between the two roots. Parallel full exports, tool steps, checkpoints, and failed model responses are excluded. [Antigravity transcript locations](https://antigravity.google/docs/hooks)
+
+For the metered transcript shape observed locally, `input_tokens` is the fresh-input count, independent of `cache_read_tokens`. In Google’s documented streaming example, the cache-read count can exceed fresh input, and thinking is a subset of reported output. Tokenly adds the separately reported fresh input, cache reads, and output to its recorded total. Separate cache writes and reasoning are unavailable in the observed transcripts. The import keeps explicit model labels and leaves workspace empty because the transcript has no per-response workspace. The conversation SQLite databases contain trajectory and summary data, including binary generation metadata and some conversation-level workspace URIs. The importer uses the documented log path and leaves those database fields unconsumed. [Antigravity per-step usage examples](https://antigravity.google/docs/cli/headless/#streaming-json)
+
+Local readers operate read-only and account for SQLite WAL, lock contention, incomplete records, unsupported versions, missing permissions, and retryable incremental imports.
 
 ## Widget data flow
 

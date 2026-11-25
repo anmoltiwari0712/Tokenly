@@ -89,12 +89,14 @@ final class UsageOverviewModel {
         case demo = "Demo"
         case codex = "Codex"
         case claudeCode = "Claude Code"
+        case antigravity = "Antigravity"
 
         var providerID: ProviderID? {
             switch self {
             case .demo: nil
             case .codex: .codex
             case .claudeCode: .claudeCode
+            case .antigravity: .antigravity
             }
         }
     }
@@ -120,48 +122,53 @@ final class UsageOverviewModel {
     private var status: [ProviderID: ImportStatus] = [:]
     @ObservationIgnored private var monitoringTask: Task<Void, Never>?
 
+    private struct Collector {
+        let source: Source
+        let adapter: any HistoricalUsageAdapter
+        let home: URL
+    }
+
     func startMonitoring() {
         guard monitoringTask == nil else { return }
         monitoringTask = Task { [weak self] in
-            let codex = CodexImporter()
-            let claude = ClaudeCodeImporter()
+            let collectors: [Collector] = [
+                Collector(source: .codex, adapter: CodexImporter(), home: CodexImporter.defaultHome()),
+                Collector(source: .claudeCode, adapter: ClaudeCodeImporter(), home: ClaudeCodeImporter.defaultHome()),
+                Collector(source: .antigravity, adapter: AntigravityImporter(), home: AntigravityImporter.defaultHome())
+            ]
             while !Task.isCancelled, self != nil {
-                await self?.refresh(codex: codex, claude: claude)
+                await self?.refresh(collectors)
                 do { try await Task.sleep(for: .seconds(30)) }
                 catch { return }
             }
         }
     }
 
-    private func refresh(codex: CodexImporter, claude: ClaudeCodeImporter) async {
+    private func refresh(_ collectors: [Collector]) async {
         let repository: SQLiteUsageRepository
         do {
             repository = try await SQLiteUsageRepository.open()
         } catch {
-            for provider in [codex.providerID, claude.providerID] {
-                status[provider, default: ImportStatus()].message = "Could not open recorded usage."
+            for collector in collectors {
+                status[collector.adapter.providerID, default: ImportStatus()].message = "Could not open recorded usage."
             }
             return
         }
 
         // Show saved data while the first scan is still checking the transcripts.
-        await loadSavedUsageIfNeeded(.codex, from: repository)
-        await loadSavedUsageIfNeeded(.claudeCode, from: repository)
-        await refresh(codex, home: CodexImporter.defaultHome(), source: .codex, repository: repository)
-        await refresh(claude, home: ClaudeCodeImporter.defaultHome(), source: .claudeCode, repository: repository)
+        for collector in collectors where history[collector.adapter.providerID] == nil {
+            try? await reload(collector.source, provider: collector.adapter.providerID, from: repository)
+        }
+        for collector in collectors {
+            await refresh(collector, repository: repository)
+        }
     }
 
-    private func loadSavedUsageIfNeeded(_ source: Source, from repository: SQLiteUsageRepository) async {
-        guard let provider = source.providerID, history[provider] == nil else { return }
-        try? await reload(source, provider: provider, from: repository)
-    }
-
-    private func refresh(_ adapter: any HistoricalUsageAdapter, home: URL, source: Source,
-                         repository: SQLiteUsageRepository) async {
-        let provider = adapter.providerID
+    private func refresh(_ collector: Collector, repository: SQLiteUsageRepository) async {
+        let provider = collector.adapter.providerID
         var result = ImportStatus()
         do {
-            result.report = try await adapter.run(home: home, repository: repository, progress: { _ in })
+            result.report = try await collector.adapter.run(home: collector.home, repository: repository, progress: { _ in })
             result.checkedAt = .now
         } catch {
             result.message = "Could not finish checking local usage. Tokenly will retry automatically."
@@ -169,7 +176,7 @@ final class UsageOverviewModel {
 
         // Earlier file transactions can succeed even if a later file fails.
         do {
-            try await reload(source, provider: provider, from: repository)
+            try await reload(collector.source, provider: provider, from: repository)
         } catch {
             result.message = "Could not read recorded usage. Tokenly will retry automatically."
         }

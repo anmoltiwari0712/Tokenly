@@ -31,12 +31,14 @@ To install the local build, drag `Tokenly.app` into Applications. It then opens 
 
 Overview displays labeled demo usage, API spending, estimates, and credits. The **Providers** page and the menu bar gauge show live Codex account quota when an installed Codex CLI or ChatGPT-bundled CLI is signed in. Refresh runs at launch, every five minutes while Tokenly runs, and at a reported reset boundary when it falls between checks. A reading expires after 15 minutes. The menu bar and widgets use the window with the lowest reported remaining percentage. **Options → Indicator** changes the gauge, and **Options → Quota alerts** enables macOS alerts when observed remaining allowance crosses 20% or reaches zero. Other providers show unavailable quota. [Codex App Server rate limits](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 
-Tokenly checks local Codex and Claude Code usage at launch and about every 30 seconds while the app is running. The **Usage source** and **Date range** filters update Overview immediately. The selected provider’s import details below the chart show the last check, new responses, duplicates, and skipped records.
+Tokenly checks local Codex, Claude Code, and Antigravity usage at launch and about every 30 seconds while the app is running. The **Usage source** and **Date range** filters update Overview immediately. The selected provider’s import details below the chart show the last check, new responses, duplicates, and skipped records.
 
 - **Codex** reads OpenAI `token_usage_record` rollouts from the `0.171.0` line in `sessions` and `archived_sessions` under `~/.codex` or an absolute `CODEX_HOME` supplied to Tokenly.
 - **Claude Code** reads main-session `projects/<project>/<session>.jsonl` transcripts under `~/.claude` or an absolute `CLAUDE_CONFIG_DIR` supplied to Tokenly. The importer accepts the finalized usage fields from the Claude Code `2.1` line starting at `2.1.97`. [Claude Code transcript locations](https://code.claude.com/docs/en/claude-directory), [Claude Code 2.1.97 changelog](https://code.claude.com/docs/en/changelog#2-1-97)
 
-Use **Usage source** to select **Codex**, **Claude Code**, or **Demo**. Recorded totals reflect the supported local responses imported for that provider. Costs and credits are unavailable for these sources. Tokenly stores imported usage metadata locally. Live quota uses the existing Codex sign-in through its App Server.
+- **Antigravity** reads the App and IDE conversation transcripts with recorded token fields. Overview includes reported fresh input, cache reads, and output from completed model responses. Transcripts without token fields are flagged in import details. Separate reasoning, cache writes, and workspace attribution are unavailable. [Antigravity transcript locations](https://antigravity.google/docs/hooks)
+
+Use **Usage source** to select **Codex**, **Claude Code**, **Antigravity**, or **Demo**. Recorded totals reflect the supported local responses imported for that provider. Costs and credits are unavailable for these sources. Tokenly stores imported usage metadata locally. Live quota uses the existing Codex sign-in through its App Server.
 
 ## Data engine tests
 
