@@ -12,7 +12,8 @@ struct TokenlyApp: App {
 
     var body: some Scene {
         Window("Tokenly", id: Self.mainWindowID) {
-            MainWindowView(selection: $selection, quotaMonitor: appDelegate.quotaMonitor)
+            MainWindowView(selection: $selection, quotaMonitor: appDelegate.quotaMonitor,
+                           usage: appDelegate.usageOverview)
                 .frame(minWidth: 640, minHeight: 480)
                 .onOpenURL { url in
                     switch TokenlyWidgetLink(url: url) {
@@ -52,10 +53,12 @@ struct TokenlyApp: App {
 @MainActor
 private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let quotaMonitor = QuotaMonitor()
+    let usageOverview = UsageOverviewModel()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
         quotaMonitor.refresh()
+        usageOverview.startMonitoring()
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

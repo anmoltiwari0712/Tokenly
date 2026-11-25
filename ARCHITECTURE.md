@@ -31,7 +31,7 @@ The app delegate owns the quota monitor so it continues while the main window is
 
 ## Storage and accounting
 
-`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. Overview filters persisted records by selected provider and displays demo fixtures as a separate source.
+`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. Overview filters persisted records by selected provider and date range. Demo fixtures remain a separate source. The app delegate starts one import loop at launch, with approximately 30 seconds between checks. Both providers are checked regardless of the active Overview filters or window state. The overview caches each provider’s date-range summaries and reaggregates when the recorded response count, day, or calendar changes. A failed import is retried on the next check, and completed file transactions are available immediately.
 
 | Table | Contents |
 | --- | --- |

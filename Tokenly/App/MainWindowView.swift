@@ -4,8 +4,8 @@ struct MainWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Binding var selection: SidebarPage?
     let quotaMonitor: QuotaMonitor
+    let usage: UsageOverviewModel
     @State private var overviewRange: OverviewRange = .week
-    @State private var usage = UsageOverviewModel()
 
     var body: some View {
         let palette = TokenlyPalette(colorScheme: colorScheme)

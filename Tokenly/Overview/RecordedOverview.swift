@@ -99,86 +99,94 @@ final class UsageOverviewModel {
         }
     }
 
-    var source: Source = .demo
-    private var history: [ProviderID: RecordedOverview] = [:]
+    struct ImportStatus {
+        var report: HistoricalImportReport?
+        var checkedAt: Date?
+        var message: String?
+    }
+
+    private var selectedSource: Source?
+    private var sourceWithHistory: Source?
+    var source: Source {
+        get { selectedSource ?? sourceWithHistory ?? .codex }
+        set { selectedSource = newValue }
+    }
+
     var overview: RecordedOverview? { source.providerID.flatMap { history[$0] } }
-    private(set) var report: HistoricalImportReport?
-    private(set) var importSource: Source?
-    private(set) var message: String?
-    private(set) var isImporting = false
-    private var importTask: Task<Void, Never>?
-    private var started = false
+    var importStatus: ImportStatus? { source.providerID.flatMap { status[$0] } }
 
-    func load() async {
-        guard !started else { return }
-        started = true
-        do {
-            let repository = try await SQLiteUsageRepository.open()
-            let codex = try await RecordedOverview.load(from: repository, provider: .codex)
-            let claude = try await RecordedOverview.load(from: repository, provider: .claudeCode)
-            if history[.codex] == nil { history[.codex] = codex }
-            if history[.claudeCode] == nil { history[.claudeCode] = claude }
-            guard importSource == nil, source == .demo else { return }
-            if codex.hasRecords { source = .codex }
-            else if claude.hasRecords { source = .claudeCode }
-        } catch is CancellationError {
-            started = false
-        } catch {
-            if !isImporting { message = "Could not read recorded usage." }
-        }
-    }
+    private var history: [ProviderID: RecordedOverview] = [:]
+    private var calendars: [ProviderID: Calendar] = [:]
+    private var status: [ProviderID: ImportStatus] = [:]
+    @ObservationIgnored private var monitoringTask: Task<Void, Never>?
 
-    func startImport(_ choice: Source) {
-        guard !isImporting, let provider = choice.providerID else { return }
-        let adapter: any HistoricalUsageAdapter
-        let home: URL
-        switch choice {
-        case .codex:
-            adapter = CodexImporter()
-            home = CodexImporter.defaultHome()
-        case .claudeCode:
-            adapter = ClaudeCodeImporter()
-            home = ClaudeCodeImporter.defaultHome()
-        case .demo: return
-        }
-        isImporting = true
-        importSource = choice
-        report = nil
-        message = nil
-        importTask = Task {
-            defer {
-                isImporting = false
-                importTask = nil
-            }
-            do {
-                let repository = try await SQLiteUsageRepository.open()
-                let result = try await adapter.run(home: home, repository: repository) { report in
-                    await self.updateProgress(report)
-                }
-                report = result
-                await reload(choice, provider: provider)
-                if result.filesFound == 0 { message = "No readable \(choice.rawValue) transcripts found." }
-            } catch is CancellationError {
-                await Task { await reload(choice, provider: provider) }.value
-                message = "Import cancelled. Completed files are saved."
-            } catch {
-                await reload(choice, provider: provider)
-                message = "The \(choice.rawValue) import could not finish. Completed files are saved."
+    func startMonitoring() {
+        guard monitoringTask == nil else { return }
+        monitoringTask = Task { [weak self] in
+            let codex = CodexImporter()
+            let claude = ClaudeCodeImporter()
+            while !Task.isCancelled, self != nil {
+                await self?.refresh(codex: codex, claude: claude)
+                do { try await Task.sleep(for: .seconds(30)) }
+                catch { return }
             }
         }
     }
 
-    func cancelImport() { importTask?.cancel() }
-
-    private func updateProgress(_ update: HistoricalImportReport) { report = update }
-
-    private func reload(_ choice: Source, provider: ProviderID) async {
+    private func refresh(codex: CodexImporter, claude: ClaudeCodeImporter) async {
+        let repository: SQLiteUsageRepository
         do {
-            let repository = try await SQLiteUsageRepository.open()
-            history[provider] = try await RecordedOverview.load(from: repository, provider: provider)
-            source = choice
+            repository = try await SQLiteUsageRepository.open()
         } catch {
-            message = "Could not read recorded \(choice.rawValue) usage."
+            for provider in [codex.providerID, claude.providerID] {
+                status[provider, default: ImportStatus()].message = "Could not open recorded usage."
+            }
+            return
         }
+
+        // Show saved data while the first scan is still checking the transcripts.
+        await loadSavedUsageIfNeeded(.codex, from: repository)
+        await loadSavedUsageIfNeeded(.claudeCode, from: repository)
+        await refresh(codex, home: CodexImporter.defaultHome(), source: .codex, repository: repository)
+        await refresh(claude, home: ClaudeCodeImporter.defaultHome(), source: .claudeCode, repository: repository)
+    }
+
+    private func loadSavedUsageIfNeeded(_ source: Source, from repository: SQLiteUsageRepository) async {
+        guard let provider = source.providerID, history[provider] == nil else { return }
+        try? await reload(source, provider: provider, from: repository)
+    }
+
+    private func refresh(_ adapter: any HistoricalUsageAdapter, home: URL, source: Source,
+                         repository: SQLiteUsageRepository) async {
+        let provider = adapter.providerID
+        var result = ImportStatus()
+        do {
+            result.report = try await adapter.run(home: home, repository: repository, progress: { _ in })
+            result.checkedAt = .now
+        } catch {
+            result.message = "Could not finish checking local usage. Tokenly will retry automatically."
+        }
+
+        // Earlier file transactions can succeed even if a later file fails.
+        do {
+            try await reload(source, provider: provider, from: repository)
+        } catch {
+            result.message = "Could not read recorded usage. Tokenly will retry automatically."
+        }
+        status[provider] = result
+    }
+
+    private func reload(_ source: Source, provider: ProviderID, from repository: SQLiteUsageRepository) async throws {
+        let now = Date.now
+        let calendar = Calendar.current
+        let previous = history[provider]?.periods[.allTime]
+        let count = try await repository.recordCount(for: provider, through: now)
+        guard previous?.requests != count || previous?.today != calendar.startOfDay(for: now)
+                || calendars[provider] != calendar else { return }
+
+        let overview = try await RecordedOverview.load(from: repository, provider: provider, now: now, calendar: calendar)
+        history[provider] = overview
+        calendars[provider] = calendar
+        if sourceWithHistory == nil && overview.hasRecords { sourceWithHistory = source }
     }
 }

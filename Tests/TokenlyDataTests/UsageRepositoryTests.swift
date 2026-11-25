@@ -35,6 +35,10 @@ final class UsageRepositoryTests: UsageRepositoryTestCase {
             expectEqual(try await reader.records(matching: UsageQuery(projectID: "Other Workspace")), [last])
             expectEqual(try await reader.records(matching: UsageQuery(modelID: "Someone’s 'model'")), [])
             expectEqual(try await reader.records(matching: UsageQuery(providerID: .claudeCode)), [])
+            expectEqual(try await reopened.recordCount(for: .codex, through: first.timestamp.addingTimeInterval(-0.01)), 0)
+            expectEqual(try await reopened.recordCount(for: .codex, through: first.timestamp), 1)
+            expectEqual(try await reopened.recordCount(for: .codex, through: last.timestamp), 2)
+            expectEqual(try await reopened.recordCount(for: .claudeCode, through: last.timestamp), 0)
         }
     }
 

@@ -76,7 +76,7 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 - [x] Identify permitted usage data and verify token semantics and request IDs.
 - [x] Build the read-only collector with workspace attribution, tests, and diagnostics.
-- [x] Connect persisted usage to Overview.
+- [x] Connect persisted usage to Overview and import both supported providers automatically while Tokenly runs.
 
 - **Dependencies** 2 and 5.
 - **Acceptance** Verified historical Codex data appears in the dashboard with accurate totals.

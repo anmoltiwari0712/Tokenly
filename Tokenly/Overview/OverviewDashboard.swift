@@ -26,7 +26,6 @@ struct OverviewDashboard: View {
             .frame(maxWidth: .infinity)
         }
         .background(palette.background)
-        .task { await usage.load() }
     }
 
     private func demoUsage(_ summary: OverviewDemoData.Summary, palette: TokenlyPalette) -> some View {
@@ -74,14 +73,25 @@ struct OverviewDashboard: View {
                     OverviewMetric("Available API credits", "Unavailable", palette: palette)
                 }
             }
+        } else if usage.importStatus == nil, usage.overview?.hasRecords != true {
+            ProgressView("Checking local \(usage.source.rawValue) usage…")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 30)
         } else {
             ContentUnavailableView(
                 "No recorded \(usage.source.rawValue) usage", systemImage: "chart.bar.xaxis",
-                description: Text(usage.overview?.hasRecords == true
-                                  ? "Choose a wider date range." : "Choose this provider in Import usage to read local transcripts.")
+                description: Text(emptyUsageDescription)
             )
             if usage.overview?.hasRecords == true { tokenTotals(palette: palette) }
         }
+    }
+
+    private var emptyUsageDescription: String {
+        if usage.overview?.hasRecords == true { return "Choose a wider date range." }
+        if let report = usage.importStatus?.report, report.filesFound == 0, report.unreadableLocations == 0 {
+            return "No local transcripts found. Tokenly checks automatically."
+        }
+        return "Tokenly checks for supported local usage automatically."
     }
 
     private func metricColumns<Activity: View, Costs: View>(
@@ -104,12 +114,16 @@ struct OverviewDashboard: View {
 
     @ViewBuilder
     private func importDetails(palette: TokenlyPalette) -> some View {
-        if let message = usage.message {
+        if let message = usage.importStatus?.message {
             Text(message).font(.callout).foregroundStyle(palette.mutedText)
         }
-        if let report = usage.report, let provider = usage.importSource {
-            DisclosureGroup("\(provider.rawValue) import · New responses \(report.inserted.formatted())") {
+        if let status = usage.importStatus, let report = status.report {
+            DisclosureGroup("\(usage.source.rawValue) import details") {
                 VStack(alignment: .leading, spacing: 5) {
+                    if let checkedAt = status.checkedAt {
+                        OverviewMetric("Last checked", checkedAt.formatted(date: .abbreviated, time: .standard), palette: palette)
+                    }
+                    OverviewMetric("New responses", report.inserted.formatted(), palette: palette)
                     OverviewMetric("Transcripts checked", "\(report.filesChecked) of \(report.filesFound)", palette: palette)
                     OverviewMetric("Unchanged transcripts", report.unchangedFiles.formatted(), palette: palette)
                     OverviewMetric("Duplicate responses", report.duplicates.formatted(), palette: palette)
@@ -133,32 +147,12 @@ struct OverviewDashboard: View {
 
     private func controls(palette: TokenlyPalette) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Picker("Usage source", selection: $usage.source) {
-                    ForEach(UsageOverviewModel.Source.allCases, id: \.self) { source in
-                        Text(source.rawValue).tag(source)
-                    }
-                }
-                .fixedSize()
-                Spacer()
-                if usage.isImporting {
-                    if let report = usage.report, report.filesFound > 0 {
-                        ProgressView(value: Double(report.filesChecked), total: Double(report.filesFound))
-                            .frame(width: 64)
-                            .accessibilityLabel("Usage import progress")
-                    } else {
-                        ProgressView().controlSize(.small)
-                    }
-                    Button("Cancel Import") { usage.cancelImport() }
-                } else {
-                    Menu("Import usage", systemImage: "square.and.arrow.down") {
-                        Button("Codex") { usage.startImport(.codex) }
-                        Button("Claude Code") { usage.startImport(.claudeCode) }
-                    }
-                    .fixedSize()
-                    .help("Read usage metadata from local coding sessions.")
+            Picker("Usage source", selection: $usage.source) {
+                ForEach(UsageOverviewModel.Source.allCases, id: \.self) { source in
+                    Text(source.rawValue).tag(source)
                 }
             }
+            .fixedSize()
 
             HStack(spacing: 12) {
                 Label(usage.source == .demo ? "Demo data" : "Local \(usage.source.rawValue) usage",

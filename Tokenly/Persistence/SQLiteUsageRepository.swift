@@ -35,6 +35,18 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
         return records
     }
 
+    func recordCount(for provider: ProviderID, through date: Date) throws -> Int {
+        try Task.checkCancellation()
+        let statement = try database.prepare("""
+            SELECT COUNT(*) FROM usage_records WHERE provider_id = ? AND timestamp <= ?
+            """)
+        try statement.bind([.text(provider.rawValue), .real(date.timeIntervalSinceReferenceDate)])
+        guard try statement.step(), let count = statement.integer(0).flatMap(Int.init(exactly:)) else {
+            throw UsageStoreError.corruptData
+        }
+        return count
+    }
+
     func totals(matching query: UsageQuery) throws -> UsageTotals {
         var totals = UsageTotals()
         try scan(query, ordered: false) { try totals.add($0) }

@@ -6,7 +6,11 @@
 - **Recently modified** `Tokenly/Providers/CodexQuotaClient.swift`, `Tokenly/Domain/QuotaSnapshot.swift`, `Tokenly/App/QuotaMonitor.swift`, the quota panel, and widget timelines.
 - **Build and test status** The Command Line Tools build and all 20 tests passed. Widget sources type-checked for macOS 14. A live reference read matched Tokenly’s percentage, duration, and Unix reset timestamp. The Providers panel displayed the live weekly window in light and dark appearance and refreshed manually. A fixture checked two windows independently.
 - **Outstanding verification** This Mac has Command Line Tools and no valid signing identity. Signed widget gallery and Notification Center delivery remain unverified. The menu bar item with the main window closed and real Claude Code usage import remain pending. The installed Claude Code CLI has no saved local transcripts.
-- **Most recent relevant commit** `Add live Codex quota monitoring`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
+- **Most recent relevant commit** `Import recorded usage automatically`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
+
+## Overview follow-up
+
+Codex and Claude Code history now import at launch and on a 30-second cycle while Tokenly runs. The Overview button was removed. Source and date range select displayed usage, and the selected provider’s disclosure shows the latest check and diagnostics. The macOS local build and all 20 tests passed. An isolated app verified launch and periodic imports from synthetic transcripts, duplicate suppression, and provider and date filtering.
 
 ## Start Milestone 9 when assigned
 
