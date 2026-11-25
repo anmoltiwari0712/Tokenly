@@ -2,6 +2,7 @@ import Foundation
 
 actor AntigravityImporter: HistoricalUsageAdapter {
     nonisolated let providerID = ProviderID.antigravity
+    private static let folders = ["antigravity", "antigravity-ide", "antigravity-cli"]
 
     static func defaultHome() -> URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".gemini", isDirectory: true)
@@ -10,14 +11,17 @@ actor AntigravityImporter: HistoricalUsageAdapter {
     func run(home: URL, repository: any UsageImportRepository,
              progress: @Sendable (HistoricalImportReport) async -> Void = { _ in }) async throws -> HistoricalImportReport {
         var report = HistoricalImportReport()
-        let files = try ["antigravity", "antigravity-ide"].flatMap { folder in
+        let files = try Self.folders.flatMap { folder in
             let root = home.appendingPathComponent(folder, isDirectory: true)
             return try Self.transcripts(in: root, report: &report)
         }
-        return try await HistoricalJSONLImport.run(files: files, initialReport: report, provider: providerID,
+        var imported = try await HistoricalJSONLImport.run(files: files, initialReport: report, provider: providerID,
                                                   format: "antigravity-transcript-v1", repository: repository, progress: progress) { file, source, resume, report in
             try Self.parse(file, source: source, from: resume, report: &report)
         }
+        let sessions = try AntigravityProjectHistory.read(home: home, folders: Self.folders)
+        imported.projectMetadataChanged = try await repository.recordProjectSessions(sessions)
+        return imported
     }
 
     private static func transcripts(in root: URL, report: inout HistoricalImportReport) throws -> [URL] {

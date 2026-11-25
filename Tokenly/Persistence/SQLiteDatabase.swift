@@ -11,10 +11,13 @@ enum SQLiteValue {
 final class SQLiteDatabase {
     private let handle: OpaquePointer
 
-    init(file: URL) throws {
+    init(file: URL, immutable: Bool = false) throws {
         var connection: OpaquePointer?
-        let flags = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
-        let code = sqlite3_open_v2(file.path, &connection, flags, nil)
+        let flags = immutable
+            ? SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_FULLMUTEX
+            : SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
+        let path = immutable ? file.absoluteString + "?immutable=1" : file.path
+        let code = sqlite3_open_v2(path, &connection, flags, nil)
         guard code == SQLITE_OK, let connection else {
             let error = Self.error(connection, code: code)
             sqlite3_close(connection)

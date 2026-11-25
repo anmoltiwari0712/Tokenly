@@ -146,6 +146,8 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - [x] Implement project grouping, user corrections, and detail reports.
 - [x] Add model and provider splits, heatmaps, and session details.
 - [x] Add the project tracker widget.
+- [x] Open Projects on a recent-first directory with input, output, provider names, and a project detail view.
+- [x] Reconcile Antigravity workspace attribution with existing transcript counts by conversation ID.
 - [ ] Verify project selection, reload, and deep linking in a signed WidgetKit build.
 
 - **Dependencies** 4–6.

@@ -48,9 +48,9 @@ Use **Usage source** to select **Codex**, **Claude Code**, **Antigravity**, **Ge
 
 ## Project analytics
 
-Open **Projects** to view recorded tokens, request counts, session details, provider and model splits, and activity by day, week, or month. **All projects** compares workspace totals for the selected date range. **Unassigned** keeps usage with no verified workspace visible.
+Open **Projects** for a recent-first list with all-time input and output totals and the tools used for each project. Input includes the reported fresh, cached, and cache-creation buckets. Select a project to view its date filters, heatmap, provider and model splits, and sessions. **Unassigned** keeps recorded usage with no verified workspace visible. Projects with conversation history and no verified token counts show **Unavailable**.
 
-The **Manage projects** menu can add a workspace folder, rename a project, merge projects, or restore a merged project. Open a session and use **Correct project** to choose its workspace or return to the provider’s original attribution. Corrections also update the active-project metrics in Overview and the weekly Project Tracker widget. Tokenly keeps imported workspace metadata for future corrections.
+The **Manage projects** menu can add a workspace folder, rename a project, merge projects, or restore a merged project. Open a session and use **Correct project** to choose its project or return to the provider’s recorded attribution. Corrections also update the active-project metrics in Overview and the weekly Project Tracker widget.
 
 ## Data engine tests
 

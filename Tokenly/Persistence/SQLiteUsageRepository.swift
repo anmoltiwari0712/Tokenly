@@ -1,7 +1,7 @@
 import Foundation
 
 actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
-    private static let schemaVersion: Int32 = 2
+    private static let schemaVersion: Int32 = 3
     private static let locale = Locale(identifier: "en_US_POSIX")
     private let database: SQLiteDatabase
 
@@ -68,8 +68,33 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
             try scan(UsageQuery(), ordered: false, starting: start, through: now) { record in
                 try reports[catalog.selection(for: record), default: ProjectReport()].add(record, calendar: calendar)
             }
+            for (key, session) in catalog.providerSessions {
+                guard session.lastActivity <= now, start.map({ session.lastActivity >= $0 }) ?? true,
+                      let selection = catalog.selection(for: key, session: session) else { continue }
+                reports[selection, default: ProjectReport()].noteSession(key, at: session.lastActivity)
+            }
             return ProjectReports(catalog: catalog, reports: reports, today: calendar.startOfDay(for: now))
         }
+    }
+
+    func projectDirectory(through now: Date) throws -> [ProjectDirectoryEntry] {
+        try database.transaction(writing: false) {
+            let catalog = try SQLiteProjects(database: database).catalog()
+            var activity: [ProjectSelection: ProjectDirectoryActivity] = [:]
+            try scan(UsageQuery(), ordered: false, through: now) { record in
+                try activity[catalog.selection(for: record), default: ProjectDirectoryActivity()].add(record)
+            }
+            for (key, session) in catalog.providerSessions {
+                guard session.lastActivity <= now, let selection = catalog.selection(for: key, session: session) else { continue }
+                activity[selection, default: ProjectDirectoryActivity()].note(key.provider, at: session.lastActivity)
+            }
+            return ProjectDirectoryEntry.sorted(catalog: catalog, activity: activity)
+        }
+    }
+
+    func recordProjectSessions(_ sessions: [ProjectSessionKey: ProviderProjectSession]) throws -> Bool {
+        guard !sessions.isEmpty else { return false }
+        return try database.transaction { try SQLiteProjects(database: database).record(sessions) }
     }
 
     func createProject(at folder: URL) throws -> UUID {
@@ -287,10 +312,15 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
             case 0:
                 try database.execute(initialSchema)
                 try database.execute(SQLiteProjects.schema)
+                try database.execute(SQLiteProjects.providerSessionsSchema)
                 try database.execute("PRAGMA user_version = \(schemaVersion)")
             case 1:
                 try database.execute(SQLiteProjects.schema)
                 try SQLiteProjects(database: database).registerExistingWorkspaces()
+                try database.execute(SQLiteProjects.providerSessionsSchema)
+                try database.execute("PRAGMA user_version = \(schemaVersion)")
+            case 2:
+                try database.execute(SQLiteProjects.providerSessionsSchema)
                 try database.execute("PRAGMA user_version = \(schemaVersion)")
             case schemaVersion:
                 break

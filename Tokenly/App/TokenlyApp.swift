@@ -33,9 +33,7 @@ struct TokenlyApp: App {
                     case .overview: selection = .overview
                     case .providers: selection = .providers
                     case .project(let id):
-                        appDelegate.projects.selection = id.map(ProjectSelection.project)
-                        appDelegate.projects.range = .week
-                        appDelegate.projects.refresh()
+                        appDelegate.projects.open(id.map(ProjectSelection.project), range: .week)
                         selection = .projects
                     case nil: break
                     }

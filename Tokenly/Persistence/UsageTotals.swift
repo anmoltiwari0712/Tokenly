@@ -29,6 +29,11 @@ struct UsageTotals: Equatable, Sendable {
     private(set) var estimatedCosts: [String: CurrencyTotal] = [:]
     private(set) var actualCosts: [String: CurrencyTotal] = [:]
 
+    var knownInputTokens: Int64? {
+        guard freshInput.value != nil || cachedInput.value != nil || cacheCreation.value != nil else { return nil }
+        return knownTokens.map { $0 - (output.value ?? 0) }
+    }
+
     mutating func add(_ record: UsageRecord) throws {
         let counts = record.tokens
         try freshInput.add(counts.freshInput)

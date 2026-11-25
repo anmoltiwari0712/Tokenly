@@ -3,10 +3,11 @@ import Observation
 
 @MainActor @Observable
 final class ProjectAnalyticsModel {
-    var range: OverviewRange = .week {
+    var range: OverviewRange = .allTime {
         didSet { if range != oldValue { reports = nil; refresh() } }
     }
-    var selection: ProjectSelection?
+    private(set) var selection: ProjectSelection?
+    private(set) var directory: [ProjectDirectoryEntry]?
     private(set) var reports: ProjectReports?
     private(set) var issue: String?
     private(set) var isSaving = false
@@ -17,15 +18,22 @@ final class ProjectAnalyticsModel {
     @ObservationIgnored private var day: Date?
     @ObservationIgnored private var needsWidget = true
 
-    func historyDidUpdate(_ counts: [ProviderID: Int]) {
+    func historyDidUpdate(_ counts: [ProviderID: Int], attributionChanged: Bool) {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
-        guard history != counts || self.calendar != calendar || day != today
+        guard attributionChanged || history != counts || self.calendar != calendar || day != today
                 || (issue != nil && loadTask == nil && !isSaving) else { return }
         history = counts
         self.calendar = calendar
         day = today
         needsWidget = true
+        refresh()
+    }
+
+    func open(_ selection: ProjectSelection?, range: OverviewRange = .allTime) {
+        self.selection = selection
+        reports = nil
+        self.range = range
         refresh()
     }
 
@@ -41,29 +49,34 @@ final class ProjectAnalyticsModel {
                 let now = Date.now
                 let today = calendar.startOfDay(for: now)
                 let week = calendar.date(byAdding: .day, value: -6, to: today) ?? today
-                let start = range == .allTime ? nil : calendar.date(byAdding: .day, value: 1 - range.dayCount, to: today)
-                let report = try await repository.projectReports(starting: start, through: now, calendar: calendar)
-                try Task.checkCancellation()
-                reports = report
-                if case .project(let id) = selection {
-                    if let target = report.catalog.redirects[id] {
-                        selection = .project(target)
-                    } else if !report.catalog.projects.contains(where: { $0.id == id }) {
-                        selection = nil
-                    }
+                if updateWidget || directory == nil {
+                    let entries = try await repository.projectDirectory(through: now)
+                    try Task.checkCancellation()
+                    directory = entries
                 }
-                if selection == nil {
-                    let active = report.catalog.projects.filter { $0.mergedInto == nil }
-                    let first = active.max {
-                        let left = report.reports[.project($0.id)]?.usage.totals.knownTokens ?? 0
-                        let right = report.reports[.project($1.id)]?.usage.totals.knownTokens ?? 0
-                        return left < right
+
+                var report: ProjectReports?
+                if selection != nil {
+                    let start = range == .allTime ? nil : calendar.date(byAdding: .day, value: 1 - range.dayCount, to: today)
+                    let detail = try await repository.projectReports(starting: start, through: now, calendar: calendar)
+                    try Task.checkCancellation()
+                    if case .project(let id) = selection {
+                        if let target = detail.catalog.redirects[id] {
+                            selection = .project(target)
+                        } else if !detail.catalog.projects.contains(where: { $0.id == id }) {
+                            selection = nil
+                        }
                     }
-                    selection = first.map { .project($0.id) } ?? .unassigned
+                    reports = detail
+                    report = detail
                 }
                 if updateWidget {
-                    let weeklyReport = range == .week
-                        ? report : try await repository.projectReports(starting: week, through: now, calendar: calendar)
+                    let weeklyReport: ProjectReports
+                    if range == .week, let report {
+                        weeklyReport = report
+                    } else {
+                        weeklyReport = try await repository.projectReports(starting: week, through: now, calendar: calendar)
+                    }
                     try Task.checkCancellation()
                     if let snapshot = weeklyReport.widgetProjects(calendar: calendar) {
                         await WidgetSnapshotPublisher.shared.publishProjects(snapshot)

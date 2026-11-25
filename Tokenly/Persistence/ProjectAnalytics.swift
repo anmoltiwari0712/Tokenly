@@ -12,6 +12,11 @@ struct ProjectSessionKey: Hashable, Sendable {
     let session: String
 }
 
+struct ProviderProjectSession: Equatable, Sendable {
+    let workspace: String?
+    let lastActivity: Date
+}
+
 enum ProjectSelection: Hashable, Identifiable, Sendable {
     case project(UUID)
     case unassigned
@@ -24,13 +29,50 @@ struct ProjectCatalog: Sendable {
     let workspaces: [String: UUID]
     let corrections: [ProjectSessionKey: ProjectSelection]
     let redirects: [UUID: UUID]
+    let providerSessions: [ProjectSessionKey: ProviderProjectSession]
 
     func selection(for record: UsageRecord) -> ProjectSelection {
-        if let session = record.sessionID,
-           let correction = corrections[ProjectSessionKey(provider: record.providerID, session: session)] {
-            return correction
+        let key = record.sessionID.map { ProjectSessionKey(provider: record.providerID, session: $0) }
+        if let key, let correction = corrections[key] { return correction }
+        if let id = record.projectID.flatMap({ workspaces[$0] }) { return .project(id) }
+        return key.flatMap { selection(for: $0, session: providerSessions[$0]) } ?? .unassigned
+    }
+
+    func selection(for key: ProjectSessionKey, session: ProviderProjectSession?) -> ProjectSelection? {
+        corrections[key] ?? session?.workspace.flatMap { workspaces[$0] }.map(ProjectSelection.project)
+    }
+}
+
+struct ProjectDirectoryActivity: Sendable {
+    private(set) var lastActivity: Date?
+    private(set) var providers = Set<ProviderID>()
+    private(set) var totals = UsageTotals()
+
+    mutating func note(_ provider: ProviderID, at date: Date) {
+        lastActivity = max(date, lastActivity ?? date)
+        providers.insert(provider)
+    }
+
+    mutating func add(_ record: UsageRecord) throws {
+        try totals.add(record)
+        note(record.providerID, at: record.timestamp)
+    }
+}
+
+struct ProjectDirectoryEntry: Identifiable, Sendable {
+    let id: ProjectSelection
+    let name: String
+    let activity: ProjectDirectoryActivity
+
+    static func sorted(catalog: ProjectCatalog, activity: [ProjectSelection: ProjectDirectoryActivity]) -> [Self] {
+        var entries = catalog.projects.filter { $0.mergedInto == nil }.map { project in
+            let id = ProjectSelection.project(project.id)
+            return Self(id: id, name: project.name, activity: activity[id] ?? ProjectDirectoryActivity())
+        }.sorted { ($0.activity.lastActivity ?? .distantPast) > ($1.activity.lastActivity ?? .distantPast) }
+        if let unknown = activity[.unassigned] {
+            entries.append(Self(id: .unassigned, name: "Unassigned", activity: unknown))
         }
-        return record.projectID.flatMap { workspaces[$0] }.map(ProjectSelection.project) ?? .unassigned
+        return entries
     }
 }
 
@@ -57,7 +99,6 @@ struct ProjectSessionReport: Identifiable, Sendable {
     private(set) var last: Date
     private(set) var usage = ProjectUsage()
     private(set) var models: Set<String> = []
-    private(set) var workspaces: Set<String> = []
 
     init(id: ProjectSessionKey, timestamp: Date) {
         self.id = id
@@ -70,8 +111,9 @@ struct ProjectSessionReport: Identifiable, Sendable {
         first = min(first, record.timestamp)
         last = max(last, record.timestamp)
         if let model = record.modelID { models.insert(model) }
-        if let workspace = record.projectID { workspaces.insert(workspace) }
     }
+
+    mutating func noteActivity(_ date: Date) { last = max(last, date) }
 }
 
 struct ProjectReport: Sendable {
@@ -81,6 +123,11 @@ struct ProjectReport: Sendable {
     private(set) var days: [Date: ProjectUsage] = [:]
     private(set) var sessions: [ProjectSessionKey: ProjectSessionReport] = [:]
     private(set) var requestsWithoutSession = 0
+
+    mutating func noteSession(_ key: ProjectSessionKey, at date: Date) {
+        sessions[key, default: ProjectSessionReport(id: key, timestamp: date)].noteActivity(date)
+        if providers[key.provider] == nil { providers[key.provider] = ProjectUsage() }
+    }
 
     mutating func add(_ record: UsageRecord, calendar: Calendar) throws {
         try usage.add(record)

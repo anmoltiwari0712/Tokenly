@@ -37,6 +37,7 @@ protocol UsageRepository: Sendable {
 protocol UsageImportRepository: Sendable {
     func checkpoint(for source: ImportSource) async throws -> ImportCheckpoint?
     func ingest(_ batch: UsageImportBatch) async throws -> UsageImportResult
+    func recordProjectSessions(_ sessions: [ProjectSessionKey: ProviderProjectSession]) async throws -> Bool
 }
 
 enum UsageStoreError: LocalizedError, Equatable {

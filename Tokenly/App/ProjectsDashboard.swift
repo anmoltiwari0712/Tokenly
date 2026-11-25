@@ -6,7 +6,6 @@ struct ProjectsDashboard: View {
     @Bindable var model: ProjectAnalyticsModel
     let usage: UsageOverviewModel
     @State private var addingFolder = false
-    @State private var showingDirectory = false
     @State private var edit: ProjectEditor?
     @State private var sessionLimit = 20
 
@@ -22,28 +21,32 @@ struct ProjectsDashboard: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                controls
                 if let issue = model.issue {
                     HStack {
                         Label(issue, systemImage: "exclamationmark.circle")
                         Button("Retry", action: model.refresh)
                     }.font(.callout)
                 }
-                if let reports = model.reports, let selection = model.selection {
-                    directory(reports)
-                    let report = reports.reports[selection] ?? ProjectReport()
-                    summary(report)
-                    ProjectHeatmap(days: report.days, today: reports.today, range: model.range)
-                    breakdowns(report)
-                    sessions(report)
-                } else if model.issue == nil {
-                    ProgressView("Loading project usage…").padding(.vertical)
+                if let selection = model.selection {
+                    detailControls
+                    if let reports = model.reports {
+                        let report = reports.reports[selection] ?? ProjectReport()
+                        summary(report)
+                        ProjectHeatmap(days: report.days, today: reports.today, range: model.range)
+                        breakdowns(report)
+                        sessions(report)
+                    } else if model.issue == nil {
+                        ProgressView("Loading project usage…").padding(.vertical)
+                    }
+                } else {
+                    directory
                 }
             }
             .frame(maxWidth: 1000, alignment: .leading)
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .id(model.selection)
         .background(palette.background)
         .fileImporter(isPresented: $addingFolder, allowedContentTypes: [.folder]) { result in
             if case .success(let folder) = result { apply(.create(folder)) }
@@ -57,29 +60,28 @@ struct ProjectsDashboard: View {
         .onChange(of: model.range) { sessionLimit = 20 }
     }
 
-    private var controls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    projectPicker.frame(minWidth: 125)
-                    Spacer(minLength: 8)
-                    datePicker
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    projectPicker
-                    datePicker
-                }
+    private var detailControls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                backButton
+                Spacer(minLength: 12)
+                datePicker
+                managementMenu
             }
-            if let project = currentProject {
-                Text(project.root)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(project.root)
-                    .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    backButton
+                    Spacer()
+                    managementMenu
+                }
+                datePicker
             }
         }
+    }
+
+    private var backButton: some View {
+        Button("All projects", systemImage: "chevron.left") { model.open(nil) }
+            .fixedSize()
     }
 
     private var datePicker: some View {
@@ -91,76 +93,118 @@ struct ProjectsDashboard: View {
         .fixedSize()
     }
 
-    private var projectPicker: some View {
-        HStack {
-            Picker("Project", selection: $model.selection) {
-                if model.selection == nil { Text("Loading…").tag(nil as ProjectSelection?) }
-                ForEach(projects) { project in
-                    let duplicate = projects.filter { $0.name == project.name }.count > 1
-                    Text(duplicate ? "\(project.name) · \(project.root)" : project.name)
-                        .tag(ProjectSelection.project(project.id) as ProjectSelection?)
-                }
-                Text("Unassigned").tag(ProjectSelection.unassigned as ProjectSelection?)
+    private var managementMenu: some View {
+        Menu {
+            Button("Add workspace…", systemImage: "folder.badge.plus") { addingFolder = true }
+            if let currentProject {
+                Button("Rename…", systemImage: "pencil") { edit = .rename(currentProject) }
+                Button("Merge into another project…", systemImage: "arrow.triangle.merge") {
+                    edit = .merge(currentProject)
+                }.disabled(projects.count < 2)
             }
-            .labelsHidden()
-            .frame(maxWidth: 260)
-            Menu {
-                Button("Add workspace…", systemImage: "folder.badge.plus") { addingFolder = true }
-                if let currentProject {
-                    Button("Rename…", systemImage: "pencil") { edit = .rename(currentProject) }
-                    Button("Merge into another project…", systemImage: "arrow.triangle.merge") {
-                        edit = .merge(currentProject)
-                    }.disabled(projects.count < 2)
+            let merged = model.reports?.catalog.projects.filter { $0.mergedInto != nil } ?? []
+            if !merged.isEmpty {
+                Menu("Restore merged project") {
+                    ForEach(merged) { project in
+                        Button(project.name) { apply(.restore(project.id)) }
+                    }
                 }
-                let merged = model.reports?.catalog.projects.filter { $0.mergedInto != nil } ?? []
-                if !merged.isEmpty {
-                    Menu("Restore merged project") {
-                        ForEach(merged) { project in
-                            Button("\(project.name) · \(project.root)") { apply(.restore(project.id)) }
+            }
+        } label: {
+            Label("Manage projects", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+        }
+        .fixedSize()
+        .disabled(model.isSaving)
+    }
+
+    private var directory: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("All projects").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                managementMenu
+            }
+            if let entries = model.directory {
+                if entries.isEmpty {
+                    ContentUnavailableView("No projects yet", systemImage: "folder",
+                                           description: Text("Projects appear as Tokenly finds workspace activity."))
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(entries) { entry in
+                            if entry.id != entries.first?.id { Divider().padding(.horizontal, 14) }
+                            directoryRow(entry)
                         }
                     }
+                    .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
                 }
-            } label: {
-                Label("Manage projects", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+            } else if model.issue == nil {
+                ProgressView("Loading projects…").padding(.vertical)
             }
-            .fixedSize()
-            .disabled(model.isSaving)
         }
     }
 
-    private func directory(_ reports: ProjectReports) -> some View {
-        DisclosureGroup("All projects", isExpanded: $showingDirectory) {
-            VStack(alignment: .leading, spacing: 9) {
-                ForEach(projects) { project in
-                    directoryRow(.project(project.id), name: project.name, path: project.root,
-                                 report: reports.reports[.project(project.id)])
-                }
-                directoryRow(.unassigned, name: "Unassigned", path: nil, report: reports.reports[.unassigned])
-            }.padding(.top, 8)
-        }
-        .font(.callout)
-    }
-
-    private func directoryRow(_ selection: ProjectSelection, name: String, path: String?, report: ProjectReport?) -> some View {
-        Button { model.selection = selection } label: {
-            HStack {
-                Image(systemName: model.selection == selection ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(model.selection == selection ? palette.accent : palette.mutedText)
+    private func directoryRow(_ entry: ProjectDirectoryEntry) -> some View {
+        let activity = entry.activity
+        let providers = ProviderID.allCases.filter(activity.providers.contains)
+        return Button { model.open(entry.id) } label: {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: entry.id == .unassigned ? "tray" : "folder")
+                    .foregroundStyle(palette.accent)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading) {
-                    Text(name).fontWeight(.medium)
-                    if let path {
-                        Text(path).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) {
+                        directoryTitle(entry.name, providers: providers, lastActivity: activity.lastActivity)
+                            .frame(minWidth: 110, alignment: .leading)
+                        Spacer(minLength: 0)
+                        directoryMetrics(activity)
                     }
+                    VStack(alignment: .leading, spacing: 8) {
+                        directoryTitle(entry.name, providers: providers, lastActivity: activity.lastActivity)
+                        directoryMetrics(activity)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Spacer()
-                Text(report.map { tokenLabel($0.usage.totals.knownTokens) } ?? "0")
-                    .monospacedDigit().foregroundStyle(.secondary)
-            }.contentShape(Rectangle())
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(model.selection == selection ? .isSelected : [])
+    }
+
+    private func directoryTitle(_ name: String, providers: [ProviderID], lastActivity: Date?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(name).font(.headline).lineLimit(1)
+            if !providers.isEmpty {
+                Text(providers.map(\.quotaName).joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let lastActivity {
+                Text(lastActivity, format: .dateTime.day().month(.abbreviated).year())
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .accessibilityLabel("Last active \(lastActivity.formatted(date: .abbreviated, time: .omitted))")
+            }
+        }
+    }
+
+    private func directoryMetrics(_ activity: ProjectDirectoryActivity) -> some View {
+        HStack(spacing: 14) {
+            directoryMetric("Input tokens", value: activity.totals.knownInputTokens)
+            directoryMetric("Output tokens", value: activity.totals.output.value)
+        }
+    }
+
+    private func directoryMetric(_ title: String, value: Int64?) -> some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            Text(tokenLabel(value)).font(.callout.weight(.semibold)).monospacedDigit()
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(minWidth: 88, alignment: .trailing)
+        .accessibilityElement(children: .combine)
     }
 
     private func summary(_ report: ProjectReport) -> some View {
@@ -169,7 +213,7 @@ struct ProjectsDashboard: View {
             Text(currentProject?.name ?? "Unassigned")
                 .font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
             HStack(alignment: .top, spacing: 18) {
-                metric("Recorded tokens", totals.requestCount == 0 ? "0" : tokenLabel(totals.knownTokens))
+                metric("Recorded tokens", tokenLabel(totals.knownTokens))
                 metric("Model requests", totals.requestCount.formatted())
                 metric("Sessions", report.sessions.count.formatted())
             }
@@ -325,16 +369,13 @@ struct ProjectsDashboard: View {
                 if !session.models.isEmpty {
                     Text(session.models.sorted().joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
                 }
-                ForEach(session.workspaces.sorted(), id: \.self) { workspace in
-                    Text(workspace).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                }
                 tokenDetails(session.usage.totals)
                 Menu("Correct project") {
                     Button("Use recorded workspace") { apply(.assign(session.id, nil)) }
                     Button("Move to Unassigned") { apply(.assign(session.id, .unassigned)) }
                     if !projects.isEmpty { Divider() }
                     ForEach(projects) { project in
-                        Button("\(project.name) · \(project.root)") { apply(.assign(session.id, .project(project.id))) }
+                        Button(project.name) { apply(.assign(session.id, .project(project.id))) }
                     }
                 }.fixedSize().disabled(model.isSaving)
                 if model.reports?.catalog.corrections[session.id] != nil {
@@ -347,10 +388,12 @@ struct ProjectsDashboard: View {
                 Text(session.last, format: .dateTime.month(.abbreviated).day().hour().minute())
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("\(tokenLabel(session.usage.totals.knownTokens)) tokens")
+                Text(session.usage.totals.knownTokens.map { "\($0.formatted()) tokens" } ?? "Tokens unavailable")
                     .monospacedDigit()
-                Text(requestLabel(session.usage.totals.requestCount))
-                    .monospacedDigit().foregroundStyle(.secondary)
+                if session.usage.totals.requestCount > 0 {
+                    Text(requestLabel(session.usage.totals.requestCount))
+                        .monospacedDigit().foregroundStyle(.secondary)
+                }
             }.font(.callout).accessibilityElement(children: .combine)
         }
     }
@@ -421,7 +464,7 @@ private struct ProjectEditSheet: View {
                 Picker("Destination", selection: $target) {
                     Text("Choose a project").tag(nil as UUID?)
                     ForEach(projects.filter { $0.id != project.id }) { candidate in
-                        Text("\(candidate.name) · \(candidate.root)").tag(candidate.id as UUID?)
+                        Text(candidate.name).tag(candidate.id as UUID?)
                     }
                 }
                 HStack {

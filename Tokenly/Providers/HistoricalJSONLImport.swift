@@ -10,6 +10,7 @@ struct HistoricalImportReport: Equatable, Sendable {
     var invalidRecords = 0
     var inserted = 0
     var duplicates = 0
+    var projectMetadataChanged = false
 }
 
 protocol HistoricalUsageAdapter: Sendable {

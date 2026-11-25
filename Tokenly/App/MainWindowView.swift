@@ -54,6 +54,9 @@ struct MainWindowView: View {
             .navigationTitle(page.title)
         }
         .tint(palette.accent)
+        .onChange(of: selection) { previous, next in
+            if previous == .projects && next != .projects { projects.open(nil) }
+        }
     }
 
     private func usageDescription(for provider: ProviderID) -> ProviderRecordedUsage {

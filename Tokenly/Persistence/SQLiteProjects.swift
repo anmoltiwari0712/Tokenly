@@ -24,6 +24,42 @@ struct SQLiteProjects {
         ) STRICT, WITHOUT ROWID;
         """
 
+    static let providerSessionsSchema = """
+        CREATE TABLE provider_project_sessions (
+            provider_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            workspace TEXT REFERENCES project_workspaces(path),
+            last_activity REAL NOT NULL,
+            PRIMARY KEY (provider_id, session_id)
+        ) STRICT, WITHOUT ROWID;
+        """
+
+    func record(_ sessions: [ProjectSessionKey: ProviderProjectSession]) throws -> Bool {
+        let upsert = try database.prepare("""
+            INSERT INTO provider_project_sessions(provider_id, session_id, workspace, last_activity)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(provider_id, session_id) DO UPDATE SET
+                workspace = CASE WHEN excluded.last_activity = last_activity AND excluded.workspace IS NOT workspace
+                                 THEN NULL ELSE excluded.workspace END,
+                last_activity = excluded.last_activity
+            WHERE excluded.last_activity > last_activity
+                OR (excluded.last_activity = last_activity AND workspace IS NOT NULL AND excluded.workspace IS NOT workspace)
+            """)
+        for workspace in Set(sessions.values.compactMap(\.workspace)).sorted() {
+            try register(workspace: workspace)
+        }
+        var changed = false
+        for (key, session) in sessions {
+            try Task.checkCancellation()
+            try upsert.bind([.text(key.provider.rawValue), .text(key.session),
+                             session.workspace.map(SQLiteValue.text) ?? .null,
+                             .real(session.lastActivity.timeIntervalSinceReferenceDate)])
+            _ = try upsert.step()
+            changed = changed || database.changes > 0
+        }
+        return changed
+    }
+
     func registerExistingWorkspaces() throws {
         let rows = try database.prepare("SELECT DISTINCT project_id FROM usage_records WHERE project_id IS NOT NULL")
         while try rows.step() {
@@ -95,7 +131,18 @@ struct SQLiteProjects {
         }
         var redirects: [UUID: UUID] = [:]
         for project in projects where project.mergedInto != nil { redirects[project.id] = try resolve(project.id) }
-        return ProjectCatalog(projects: projects, workspaces: workspaces, corrections: corrections, redirects: redirects)
+        let providerRows = try database.prepare("SELECT provider_id, session_id, workspace, last_activity FROM provider_project_sessions")
+        var providerSessions: [ProjectSessionKey: ProviderProjectSession] = [:]
+        while try providerRows.step() {
+            guard let provider = providerRows.text(0).flatMap(ProviderID.init(rawValue:)),
+                  let session = providerRows.text(1), let lastActivity = providerRows.real(3), lastActivity.isFinite else {
+                throw UsageStoreError.corruptData
+            }
+            providerSessions[ProjectSessionKey(provider: provider, session: session)] =
+                ProviderProjectSession(workspace: providerRows.text(2), lastActivity: Date(timeIntervalSinceReferenceDate: lastActivity))
+        }
+        return ProjectCatalog(projects: projects, workspaces: workspaces, corrections: corrections, redirects: redirects,
+                              providerSessions: providerSessions)
     }
 
     func rename(_ id: UUID, to name: String) throws {

@@ -3,6 +3,60 @@ import Testing
 @testable import TokenlyData
 
 struct ProjectAnalyticsTests {
+    @Test func antigravityHistoryBackfillsProjectsWithoutReimportingTokens() async throws {
+        try await withProjectDatabase { file, folder in
+            let provider = folder.appendingPathComponent("antigravity")
+            try FileManager.default.createDirectory(at: provider, withIntermediateDirectories: true)
+            let working = folder.appendingPathComponent("Example App")
+            let olderIDEProject = folder.appendingPathComponent("Example Site")
+            let session = UUID().uuidString.lowercased()
+            let localOnly = UUID().uuidString.lowercased()
+            let ambiguous = UUID().uuidString.lowercased()
+            do {
+                let summaries = try SQLiteDatabase(file: provider.appendingPathComponent("conversation_summaries.db"))
+                try summaries.execute("CREATE TABLE conversation_summaries (conversation_id TEXT, workspace_uris TEXT, last_modified_time TEXT)")
+                let insert = try summaries.prepare("INSERT INTO conversation_summaries VALUES (?, ?, ?)")
+                let rows = [(session.uppercased(), [working.absoluteString], now.addingTimeInterval(-60)),
+                            (localOnly, [olderIDEProject.absoluteString], now.addingTimeInterval(-30)),
+                            (ambiguous, [working.absoluteString, olderIDEProject.absoluteString], now.addingTimeInterval(-120))]
+                for (id, uris, date) in rows {
+                    let json = try String(decoding: JSONEncoder().encode(uris), as: UTF8.self)
+                    try insert.bind([.text(id), .text(json), .text(date.ISO8601Format())])
+                    _ = try insert.step()
+                }
+            }
+            let repository = try await SQLiteUsageRepository.open(file: file)
+            try await ingest([request("metered", provider: .antigravity, project: nil, session: session,
+                                      timestamp: now.addingTimeInterval(-90), input: 20),
+                              request("ambiguous", provider: .antigravity, project: nil, session: ambiguous,
+                                      timestamp: now.addingTimeInterval(-120), input: 5)], into: repository)
+            let importer = AntigravityImporter()
+            let first = try await importer.run(home: folder, repository: repository)
+            #expect(first.projectMetadataChanged)
+            #expect(first.inserted == 0)
+            let unchanged = try await importer.run(home: folder, repository: repository)
+            #expect(!unchanged.projectMetadataChanged)
+
+            let directory = try await repository.projectDirectory(through: now)
+            #expect(directory.map(\.name) == ["Example Site", "Example App", "Unassigned"])
+            #expect(directory.first?.activity.providers == [.antigravity])
+            #expect(directory.first?.activity.totals.knownTokens == nil)
+            #expect(directory[1].activity.totals.knownInputTokens == 21)
+            #expect(directory[1].activity.totals.output.value == 3)
+            let detail = try await repository.projectReports(starting: nil, through: now, calendar: calendar)
+            #expect(detail.reports[directory[0].id]?.sessions.count == 1)
+            #expect(detail.reports[directory[1].id]?.usage.totals.knownTokens == 24)
+            #expect(detail.reports[.unassigned]?.usage.totals.knownTokens == 9)
+
+            let key = ProjectSessionKey(provider: .antigravity, session: session)
+            try await repository.correctProject(for: key, to: .unassigned)
+            let corrected = try await repository.projectDirectory(through: now)
+            #expect(corrected.last?.activity.totals.knownTokens == 33)
+            let originals = try await repository.records(matching: UsageQuery(providerID: .antigravity))
+            #expect(originals.allSatisfy { $0.projectID == nil })
+        }
+    }
+
     @Test func migratesSavedUsageAndGroupsVerifiedRepositorySubfolders() async throws {
         try await withProjectDatabase { file, folder in
             let first = folder.appendingPathComponent("work/App")
@@ -29,6 +83,7 @@ struct ProjectAnalyticsTests {
             // Reproduce a version-one database while retaining its records and checkpoint.
             let legacy = try SQLiteDatabase(file: file)
             try legacy.execute("""
+                DROP TABLE provider_project_sessions;
                 DROP TABLE project_session_assignments;
                 DROP TABLE project_workspaces;
                 DROP TABLE tracked_projects;
