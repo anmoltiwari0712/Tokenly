@@ -1,6 +1,6 @@
 import Foundation
 
-struct ProviderQuota: Identifiable {
+struct ProviderQuota: Identifiable, Sendable {
     let id: ProviderID
     let remainingPercent: Int?
     let window: String?
@@ -42,7 +42,7 @@ enum QuotaStatus: String {
     }
 }
 
-struct QuotaSnapshot {
+struct QuotaSnapshot: Sendable {
     let updatedAt: Date
     let providers: [ProviderQuota]
 
@@ -88,25 +88,5 @@ struct DemoQuotaFeed {
             sample(.antigravity, percent: 0, window: "5-hour window", duration: 18_000, firstResetAfter: 2_520),
             ProviderQuota(id: .geminiCLI, remainingPercent: nil, window: nil, resetsAt: nil)
         ])
-    }
-}
-
-extension ProviderID {
-    var quotaName: String {
-        switch self {
-        case .codex: "Codex"
-        case .claudeCode: "Claude Code"
-        case .antigravity: "Antigravity"
-        case .geminiCLI: "Gemini CLI"
-        }
-    }
-
-    var quotaSymbol: String {
-        switch self {
-        case .codex: "chevron.left.forwardslash.chevron.right"
-        case .claudeCode: "asterisk"
-        case .antigravity: "sparkles"
-        case .geminiCLI: "terminal"
-        }
     }
 }

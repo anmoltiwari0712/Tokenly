@@ -11,8 +11,11 @@
 | `Tokenly/Domain/Usage.swift` | Codable, Sendable provider identifiers, normalized usage records, token buckets, reliability, and currency amounts. Domain code depends only on Foundation. |
 | `Tokenly/MenuBar` | Quota snapshots, local demo feed, indicator formats, and native quota panel. |
 | `Tokenly/Overview` | Overview metrics, interactive Swift Charts, and deterministic sample usage. |
+| `Tokenly/App/WidgetSnapshotPublisher.swift` | Converts app-side demo usage and quotas to the extension’s display schema, writes it, then requests timelines. |
+| `Tokenly/WidgetShared` | Versioned snapshot, atomic file storage, widget kinds, and parsed app routes shared by both targets. |
+| `Tokenly/Widgets` | Sandboxed WidgetKit extension with provider configuration, timelines, and small, medium, and large layouts. |
 
-`Tokenly.xcodeproj` contains one native macOS app target and a shared scheme. The Command Line Tools build uses the same Swift sources and bundle metadata. Deployment target is macOS 14. Future app, menu bar, and WidgetKit surfaces will consume the same normalized definitions. Extract target-shared code when a second target needs it.
+The shared `Tokenly` scheme builds the app and embeds the `TokenlyWidgets` extension. Both target macOS 14. The Command Line Tools build uses the same app sources and supports local development of the standalone window and menu bar.
 
 Overview uses isolated Foundation fixtures with 90 days of sample history ending on the local day the view opens. Range totals and chart buckets come from the same entries. Today groups by hour, 7 and 30 days group by day, and All time groups in seven-day intervals. Trailing ranges include today. Spending and API-equivalent estimates follow the selected range. Credits show the current sample balance. These fixtures use their own entry type and stay outside normalized provider records.
 
@@ -36,6 +39,8 @@ Define the Swift adapter protocol alongside the first real integration. The inte
 
 Local readers operate read-only and account for SQLite WAL, lock contention, incomplete records, unsupported versions, missing permissions, and retryable incremental imports. For Antigravity, validate whether `~/.gemini/antigravity/conversations/` and the candidate tables `trajectory_meta`, `steps`, `gen_metadata`, and `trajectory_metadata_blob` are present and permitted. Validate any Protobuf metadata encoding, field semantics, request identities, and workspace provenance against actual samples before enabling extraction.
 
-## Planned widget data flow
+## Widget data flow
 
-The app publishes versioned, sanitized snapshots to an App Group container with atomic replacement. Snapshots include supported quota values, windows and reset times, aggregates, and timestamps for freshness. Exclude credentials, conversation content, and raw workspace paths. The WidgetKit extension reads snapshots, uses App Intents for selection, and renders stale or unavailable states as needed. It schedules timelines within WidgetKit's budget and uses deep links to open the relevant page in the app.
+On launch and manual quota refresh, the app's publisher writes `widget-snapshot.json` atomically to the configured App Group. The versioned schema carries only provider IDs, percentage allowances, reset times, the update time, and demo usage aggregates with a project display name. App Group membership uses the same `TOKENLY_APP_GROUP` setting in both signed targets.
+
+The extension reads the last valid snapshot and shows an unavailable state when the file is missing, unreadable, or from an unsupported version. Gallery previews have separate labeled sample data. Freshness expires after an hour, and allowances that reach their reset time show that a refresh is needed. Timeline entries group nearby transitions into five-minute intervals and wait for app-driven reloads after the last transition. The small and medium widgets configure providers through App Intents. The app routes `tokenly://providers` and `tokenly://overview` to the standalone window.

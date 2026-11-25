@@ -1,16 +1,16 @@
 # Development handoff
 
-- **Current milestone** Milestone 3 implementation is ready. The native status-item smoke check is pending.
-- **Last fully verified milestone** Milestone 2 — Overview Dashboard.
-- **Implemented** A native `MenuBarExtra` with labeled demo quotas, four provider states, reset countdowns, refresh, five saved indicator formats, and Dashboard, Providers, Settings, and Quit actions. The app stays running when its last window closes.
-- **Recently modified** `Tokenly/MenuBar`, `Tokenly/App/TokenlyApp.swift`, `Tokenly/App/MainWindowView.swift`, `Tokenly.xcodeproj`, `scripts/build-local.sh`, and the project documentation.
-- **Build and test status** The Command Line Tools build and signature verification passed. A deterministic quota check covered status classification, indicator formats, reset sorting, and rollover. On macOS 26.3, the release app stayed running after closing Overview. An isolated window using the production panel verified light and dark appearance, refresh, countdown display, indicator controls, Dashboard, Providers, Settings, and Quit.
-- **Outstanding verification** Computer control could inspect app windows but couldn't reach the macOS status item. On the regular app build, close Overview, click the menu bar gauge, verify the popover and indicator changes, and use Dashboard to reopen Overview. Full Xcode remains unavailable on this Mac.
-- **Most recent relevant commit** `Add the Tokenly menu bar companion`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
+- **Current milestone** Milestone 4 implementation is ready. Signed desktop widget verification is pending.
+- **Last fully verified milestone** Milestone 2 — Overview Dashboard. The Milestone 3 system status-item smoke check is also pending.
+- **Implemented** Small Provider Quota, medium Provider Quotas, and large Usage Overview widgets. The app shares a versioned demo snapshot with the extension through an App Group. The small and medium widgets support App Intents provider selection. Widgets show freshness and reset status and link to Providers or Overview.
+- **Recently modified** `Tokenly/Widgets`, `Tokenly/WidgetShared`, `Tokenly/App/TokenlyApp.swift`, `Tokenly/App/WidgetSnapshotPublisher.swift`, `Tokenly/Domain/ProviderID.swift`, both entitlements files, the Xcode project, and the build script.
+- **Build and test status** The app and extension sources compiled under the macOS 15.5 SDK for macOS 14. Local checks passed for snapshot round trips, corrupt and unsupported files, timeline transitions, provider configuration, project embedding, and matching entitlements. The layouts were inspected in isolated light and dark test windows. On macOS 26.3, the Providers URL launched the app and the Overview URL reopened a closed window.
+- **Outstanding verification** This Mac lacks full Xcode and a valid signing identity. Build both targets with the same team and provisioned App Group, then verify extension discovery, editing widget selections, shared snapshot reads, and widget taps in the desktop gallery. Follow [README.md](README.md).
+- **Most recent relevant commit** `Add native Tokenly widgets`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
 
-## Start Milestone 4 when assigned
+## Start Milestone 5 when assigned
 
-1. Read the Milestone 4 entry in [TASKS.md](TASKS.md), the widget requirements in [PRODUCT.md](PRODUCT.md), and the snapshot plan in [ARCHITECTURE.md](ARCHITECTURE.md).
-2. Check for full Xcode and the signing setup that can enable the same App Group on the app and the WidgetKit extension. Use a test build with matching entitlements for desktop widget gallery verification.
-3. Add the WidgetKit target, sanitized shared snapshots, App Intents configuration, and small, medium, and large widgets. Reuse `Tokenly/MenuBar/QuotaSnapshot.swift` as the app-side quota source and keep fixture data local.
-4. Add freshness and deep links to the standalone window. Verify widget insertion and links in the native widget gallery, update the roadmap and handoff, then commit and push to private `origin`.
+1. Read the Milestone 5 entry in [TASKS.md](TASKS.md), the storage plan in [ARCHITECTURE.md](ARCHITECTURE.md), and `Tokenly/Domain/Usage.swift`.
+2. Add local SQLite storage in Application Support with versioned migrations and repository interfaces for normalized usage records. Preserve nullable counts, disjoint input buckets, and separate actual and estimated monetary values.
+3. Make ingestion and checkpoint advancement transactional and deduplicate using provider plus validated request identity. Exercise persistence, retries, accounting, and migration behavior using synthetic XCTest fixtures.
+4. Register new sources in both build paths where relevant, validate the milestone, update the roadmap and handoff, then commit and push to private `origin`.

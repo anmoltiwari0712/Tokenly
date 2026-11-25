@@ -9,6 +9,9 @@ arch=$(uname -m)
 
 mkdir -p "$bundle/Contents/MacOS" "$build_dir/ModuleCache"
 cp "$root/Tokenly/Info.plist" "$bundle/Contents/Info.plist"
+plutil -replace CFBundleIdentifier -string com.tokenly.app "$bundle/Contents/Info.plist"
+plutil -replace CFBundleURLTypes.0.CFBundleURLName -string com.tokenly.app "$bundle/Contents/Info.plist"
+plutil -remove TokenlyAppGroup "$bundle/Contents/Info.plist"
 
 xcrun --sdk macosx swiftc \
     -sdk "$sdk" \
@@ -23,6 +26,7 @@ xcrun --sdk macosx swiftc \
     "$root"/Tokenly/Domain/*.swift \
     "$root"/Tokenly/MenuBar/*.swift \
     "$root"/Tokenly/Overview/*.swift \
+    "$root"/Tokenly/WidgetShared/*.swift \
     -o "$bundle/Contents/MacOS/Tokenly"
 
 codesign --force --sign - "$bundle"

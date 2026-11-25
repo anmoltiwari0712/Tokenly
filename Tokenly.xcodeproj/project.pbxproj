@@ -16,7 +16,7 @@
 			productRefGroup = A10000000000000000000004;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (A10000000000000000000005 /* Tokenly */);
+			targets = (A10000000000000000000005 /* Tokenly */, A10000000000000000000030 /* TokenlyWidgets */);
 		};
 		A10000000000000000000002 /* Project configurations */ = {
 			isa = XCConfigurationList;
@@ -26,21 +26,21 @@
 		};
 		A10000000000000000000003 /* Root group */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000008 /* Tokenly */, A10000000000000000000004 /* Products */);
+			children = (A10000000000000000000008 /* Tokenly */, A1000000000000000000003D /* Frameworks */, A10000000000000000000004 /* Products */);
 			sourceTree = "<group>";
 		};
 		A10000000000000000000004 /* Products */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000009 /* Tokenly.app */);
+			children = (A10000000000000000000009 /* Tokenly.app */, A10000000000000000000031 /* TokenlyWidgets.appex */);
 			name = Products;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000005 /* Tokenly */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A1000000000000000000000A;
-			buildPhases = (A1000000000000000000000B /* Sources */);
+			buildPhases = (A1000000000000000000000B /* Sources */, A10000000000000000000037 /* Embed App Extensions */);
 			buildRules = ();
-			dependencies = ();
+			dependencies = (A1000000000000000000003A /* Widget target dependency */);
 			name = Tokenly;
 			productName = Tokenly;
 			productReference = A10000000000000000000009 /* Tokenly.app */;
@@ -58,6 +58,8 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 5.0;
+				TOKENLY_APP_GROUP = group.com.tokenly.app;
+				TOKENLY_BUNDLE_ID = com.tokenly.app;
 			};
 			name = Debug;
 		};
@@ -72,6 +74,8 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 5.0;
+				TOKENLY_APP_GROUP = group.com.tokenly.app;
+				TOKENLY_BUNDLE_ID = com.tokenly.app;
 			};
 			name = Release;
 		};
@@ -83,6 +87,9 @@
 				A1000000000000000000000E /* Domain */,
 				A10000000000000000000023 /* MenuBar */,
 				A1000000000000000000001C /* Overview */,
+				A1000000000000000000003B /* WidgetShared */,
+				A1000000000000000000003C /* Widgets */,
+				A10000000000000000000045 /* Tokenly.entitlements */,
 				A1000000000000000000000F /* Info.plist */,
 			);
 			path = Tokenly;
@@ -110,12 +117,15 @@
 				A10000000000000000000027 /* QuotaSnapshot.swift in Sources */,
 				A10000000000000000000028 /* QuotaIndicator.swift in Sources */,
 				A10000000000000000000029 /* QuotaMenu.swift in Sources */,
+				A1000000000000000000004A /* ProviderID.swift in Sources */,
+				A1000000000000000000004C /* WidgetSnapshot.swift in Sources */,
+				A1000000000000000000004E /* WidgetSnapshotPublisher.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A1000000000000000000000C /* App */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000012, A10000000000000000000013, A10000000000000000000014);
+			children = (A10000000000000000000012, A10000000000000000000013, A10000000000000000000014, A10000000000000000000040);
 			path = App;
 			sourceTree = "<group>";
 		};
@@ -127,7 +137,7 @@
 		};
 		A1000000000000000000000E /* Domain */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000016);
+			children = (A10000000000000000000016, A1000000000000000000003E);
 			path = Domain;
 			sourceTree = "<group>";
 		};
@@ -135,11 +145,11 @@
 		A10000000000000000000010 /* Target Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_ENTITLEMENTS = Tokenly/Tokenly.entitlements;
+				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Tokenly/Info.plist;
-				PRODUCT_BUNDLE_IDENTIFIER = com.tokenly.app;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TOKENLY_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Debug;
@@ -147,11 +157,11 @@
 		A10000000000000000000011 /* Target Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_ENTITLEMENTS = Tokenly/Tokenly.entitlements;
+				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Tokenly/Info.plist;
-				PRODUCT_BUNDLE_IDENTIFIER = com.tokenly.app;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TOKENLY_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Release;
@@ -190,6 +200,103 @@
 		A10000000000000000000028 /* QuotaIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000025; };
 		A10000000000000000000026 /* QuotaMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaMenu.swift; sourceTree = "<group>"; };
 		A10000000000000000000029 /* QuotaMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000026; };
+		A10000000000000000000030 /* TokenlyWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000032;
+			buildPhases = (A10000000000000000000035, A10000000000000000000036);
+			buildRules = ();
+			dependencies = ();
+			name = TokenlyWidgets;
+			productName = TokenlyWidgets;
+			productReference = A10000000000000000000031;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A10000000000000000000031 /* TokenlyWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TokenlyWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000032 /* Widget configurations */ = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000033, A10000000000000000000034); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000033 /* Widget Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Tokenly/Widgets/TokenlyWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Tokenly/Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TOKENLY_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		A10000000000000000000034 /* Widget Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Tokenly/Widgets/TokenlyWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Tokenly/Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks");
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TOKENLY_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		A10000000000000000000035 /* Widget Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000004B /* ProviderID.swift in Widget Sources */,
+				A1000000000000000000004D /* WidgetSnapshot.swift in Widget Sources */,
+				A10000000000000000000053 /* TokenlyPalette.swift in Widget Sources */,
+				A1000000000000000000004F /* WidgetConfiguration.swift in Sources */,
+				A10000000000000000000050 /* WidgetTimeline.swift in Sources */,
+				A10000000000000000000051 /* TokenlyWidgets.swift in Sources */,
+				A10000000000000000000052 /* TokenlyWidgetView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000036 /* Widget Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000054, A10000000000000000000055); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000037 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (A10000000000000000000038 /* TokenlyWidgets.appex in Embed App Extensions */);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000038 /* TokenlyWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000031; settings = {ATTRIBUTES = (RemoveHeadersOnCopy); }; };
+		A10000000000000000000039 /* Widget target proxy */ = {isa = PBXContainerItemProxy; containerPortal = A10000000000000000000001; proxyType = 1; remoteGlobalIDString = A10000000000000000000030; remoteInfo = TokenlyWidgets; };
+		A1000000000000000000003A /* Widget target dependency */ = {isa = PBXTargetDependency; target = A10000000000000000000030; targetProxy = A10000000000000000000039; };
+		A1000000000000000000003B /* WidgetShared */ = {isa = PBXGroup; children = (A1000000000000000000003F); path = WidgetShared; sourceTree = "<group>"; };
+		A1000000000000000000003C /* Widgets */ = {isa = PBXGroup; children = (A10000000000000000000041, A10000000000000000000042, A10000000000000000000043, A10000000000000000000044, A10000000000000000000047, A10000000000000000000046); path = Widgets; sourceTree = "<group>"; };
+		A1000000000000000000003D /* Frameworks */ = {isa = PBXGroup; children = (A10000000000000000000048, A10000000000000000000049); name = Frameworks; sourceTree = "<group>"; };
+		A1000000000000000000003E /* ProviderID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderID.swift; sourceTree = "<group>"; };
+		A1000000000000000000003F /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
+		A10000000000000000000040 /* WidgetSnapshotPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotPublisher.swift; sourceTree = "<group>"; };
+		A10000000000000000000041 /* WidgetConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetConfiguration.swift; sourceTree = "<group>"; };
+		A10000000000000000000042 /* WidgetTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetTimeline.swift; sourceTree = "<group>"; };
+		A10000000000000000000043 /* TokenlyWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenlyWidgets.swift; sourceTree = "<group>"; };
+		A10000000000000000000044 /* TokenlyWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenlyWidgetView.swift; sourceTree = "<group>"; };
+		A10000000000000000000045 /* Tokenly.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Tokenly.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000046 /* TokenlyWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TokenlyWidgets.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000047 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A10000000000000000000048 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
+		A10000000000000000000049 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		A1000000000000000000004A /* ProviderID.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003E; };
+		A1000000000000000000004B /* ProviderID.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003E; };
+		A1000000000000000000004C /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003F; };
+		A1000000000000000000004D /* WidgetSnapshot.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003F; };
+		A1000000000000000000004E /* WidgetSnapshotPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000040; };
+		A1000000000000000000004F /* WidgetConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000041; };
+		A10000000000000000000050 /* WidgetTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000042; };
+		A10000000000000000000051 /* TokenlyWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000043; };
+		A10000000000000000000052 /* TokenlyWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000044; };
+		A10000000000000000000053 /* TokenlyPalette.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000015; };
+		A10000000000000000000054 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000048; };
+		A10000000000000000000055 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000049; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

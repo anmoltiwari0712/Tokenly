@@ -48,14 +48,15 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Make native Tokenly widgets available in the macOS gallery.
 
-- [ ] Add a WidgetKit target, App Group entitlements, and shared snapshots.
-- [ ] Implement small, medium, and large widgets with App Intents provider selection.
-- [ ] Add freshness, deep links, and gallery verification.
+- [x] Add and embed a WidgetKit target, App Group entitlements, and shared snapshots.
+- [x] Implement small, medium, and large widgets with App Intents provider selection.
+- [x] Add freshness, reset transitions, and deep links.
+- [ ] Verify the signed build in the macOS desktop widget gallery, including provider editing and App Group reads.
 
 - **Dependencies** 1–3 and matching signing with App Group capability.
 - **Acceptance** The small, medium, and large widgets can be added from the desktop widget gallery in a signed build.
-- **Sources** `Tokenly.xcodeproj`, future widget extension, shared snapshots, and entitlements.
-- **Blockers** Requires a signing setup and full Xcode.
+- **Sources** `Tokenly.xcodeproj`, `Tokenly/Widgets`, `Tokenly/WidgetShared`, `Tokenly/App/WidgetSnapshotPublisher.swift`, and both entitlements files.
+- **Blockers** This Mac has Command Line Tools and no valid signing identity. Gallery verification requires full Xcode and a team that can provision the same App Group on both targets.
 
 ## 5. Persistence and Data Engine
 

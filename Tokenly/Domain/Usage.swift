@@ -1,12 +1,5 @@
 import Foundation
 
-enum ProviderID: String, Codable, Hashable, Sendable {
-    case codex
-    case claudeCode = "claude-code"
-    case antigravity
-    case geminiCLI = "gemini-cli"
-}
-
 enum UsageReliability: String, Codable, Sendable {
     case verified
     case estimated

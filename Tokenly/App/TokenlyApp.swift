@@ -6,14 +6,27 @@ struct TokenlyApp: App {
 
     @NSApplicationDelegateAdaptor(TokenlyAppDelegate.self) private var appDelegate
     @State private var selection: SidebarPage? = .overview
-    @State private var quotaFeed = DemoQuotaFeed()
+    @State private var quotaFeed: DemoQuotaFeed
     @AppStorage("quotaIndicator") private var indicator: QuotaIndicator = .icon
     @AppStorage("quotaIndicatorProvider") private var indicatorProvider: ProviderID = .codex
+
+    init() {
+        let feed = DemoQuotaFeed()
+        _quotaFeed = State(initialValue: feed)
+        publishWidgetSnapshot(feed.snapshot)
+    }
 
     var body: some Scene {
         Window("Tokenly", id: Self.mainWindowID) {
             MainWindowView(selection: $selection)
                 .frame(minWidth: 640, minHeight: 480)
+                .onOpenURL { url in
+                    switch TokenlyWidgetLink(url: url) {
+                    case .overview: selection = .overview
+                    case .providers: selection = .providers
+                    case nil: break
+                    }
+                }
         }
         .defaultSize(width: 1000, height: 700)
         .windowResizability(.contentMinSize)
@@ -23,7 +36,10 @@ struct TokenlyApp: App {
                 snapshot: quotaFeed.snapshot,
                 indicator: $indicator,
                 indicatorProvider: $indicatorProvider,
-                refresh: { quotaFeed.refresh() },
+                refresh: {
+                    quotaFeed.refresh()
+                    publishWidgetSnapshot(quotaFeed.snapshot)
+                },
                 selectPage: { selection = $0 }
             )
         } label: {
@@ -39,6 +55,10 @@ struct TokenlyApp: App {
             .accessibilityLabel(title.map { "Tokenly demo quotas, \($0)" } ?? "Tokenly demo quotas")
         }
         .menuBarExtraStyle(.window)
+    }
+
+    private func publishWidgetSnapshot(_ snapshot: QuotaSnapshot) {
+        Task { await WidgetSnapshotPublisher.shared.publish(snapshot) }
     }
 }
 
