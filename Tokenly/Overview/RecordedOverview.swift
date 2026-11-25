@@ -119,6 +119,20 @@ final class UsageOverviewModel {
     var overview: RecordedOverview? { source.providerID.flatMap { history[$0] } }
     var importStatus: ImportStatus? { source.providerID.flatMap { status[$0] } }
 
+    func recordedUsage(for provider: ProviderID) -> RecordedOverview.Period? {
+        history[provider]?.periods[.allTime]
+    }
+
+    func importStatus(for provider: ProviderID) -> ImportStatus? {
+        status[provider]
+    }
+
+    func selectProvider(_ provider: ProviderID) {
+        if let source = Source.allCases.first(where: { $0.providerID == provider }) {
+            self.source = source
+        }
+    }
+
     private var history: [ProviderID: RecordedOverview] = [:]
     private var calendars: [ProviderID: Calendar] = [:]
     private var status: [ProviderID: ImportStatus] = [:]

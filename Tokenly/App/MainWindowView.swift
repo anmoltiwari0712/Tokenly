@@ -32,7 +32,13 @@ struct MainWindowView: View {
                     OverviewDashboard(range: $overviewRange, usage: usage)
                 } else if page == .providers {
                     ScrollView {
-                        QuotaPanel(monitor: quotaMonitor)
+                        QuotaPanel(monitor: quotaMonitor) { provider in
+                            usage.selectProvider(provider)
+                            overviewRange = .allTime
+                            selection = .overview
+                        } history: { provider in
+                            usageDescription(for: provider)
+                        }
                             .frame(maxWidth: 480)
                             .padding(24)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,6 +51,15 @@ struct MainWindowView: View {
             .navigationTitle(page.title)
         }
         .tint(palette.accent)
+    }
+
+    private func usageDescription(for provider: ProviderID) -> ProviderRecordedUsage {
+        if let period = usage.recordedUsage(for: provider), period.requests > 0 {
+            return .recorded(period.tokens)
+        }
+        guard let status = usage.importStatus(for: provider) else { return .checking }
+        if status.message != nil || (status.report?.unreadableLocations ?? 0) > 0 { return .unreadable }
+        return .empty
     }
 
     private func pagePlaceholder(for page: SidebarPage, palette: TokenlyPalette) -> some View {

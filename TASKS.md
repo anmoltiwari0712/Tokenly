@@ -103,6 +103,7 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - [x] Confirm the documented Codex App Server quota interface against the locally signed-in CLI.
 - [x] Surface reported allowance windows, reset times, and stale states.
 - [x] Connect quotas to the menu bar and widget snapshots and add opt-in notifications.
+- [x] Identify the live quota feed on Providers and link each provider’s recorded history and quota guide.
 - [ ] Verify WidgetKit and App Group delivery in a signed build.
 
 - **Dependencies** 3–4 and the provider adapter from 6.
