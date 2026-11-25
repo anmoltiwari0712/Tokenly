@@ -1,0 +1,195 @@
+# Milestone roadmap
+
+Complete only the milestone assigned for the current session. Dependencies refer to milestone numbers.
+
+## 1. Project Foundation
+
+**Objective** Establish Tokenly as a standalone native macOS application.
+
+- [x] Inspect the workspace and tools, initialize Git, and create project documentation.
+- [x] Create the Xcode app target and shared scheme.
+- [x] Add shared usage models and the system-aware design palette.
+- [x] Create a resizable window and native sidebar with placeholder navigation.
+- [x] Build and verify launch.
+
+- **Dependencies** macOS, a macOS SDK, and Swift.
+- **Acceptance** Tokenly builds and launches as a standalone macOS application.
+- **Sources** `Tokenly.xcodeproj`, `Tokenly/App`, `Tokenly/Design`, `Tokenly/Domain`, `scripts/build-local.sh`.
+- **Blockers** Full Xcode is unavailable on the development Mac. The installed SDK and Command Line Tools provide the local bundle build.
+
+## 2. Overview Dashboard
+
+**Objective** Deliver a polished dashboard using isolated demo data.
+
+- [ ] Build Overview and reusable metric components.
+- [ ] Add Swift Charts and date-range filtering with visibly labeled demo data.
+- [ ] Verify light and dark appearance and resizing.
+
+- **Dependencies** 1.
+- **Acceptance** Chart and metrics respond to the date range and demo status is visible.
+- **Sources** `Tokenly/App/MainWindowView.swift`, `Tokenly/Design`, future Overview views and demo fixtures.
+- **Blockers** None known.
+
+## 3. Menu Bar
+
+**Objective** Make quota monitoring available independently of the dashboard.
+
+- [ ] Add a native MenuBarExtra and provider quota popover.
+- [ ] Show exhausted and approaching-limit states and reset countdowns.
+- [ ] Route actions to the app and keep the popover usable with the window closed.
+
+- **Dependencies** 1–2.
+- **Acceptance** Menu bar monitoring is usable with the main window closed.
+- **Sources** `Tokenly/App/TokenlyApp.swift`, future menu bar views.
+- **Blockers** Live provider quotas arrive in milestone 8.
+
+## 4. Native Widgets
+
+**Objective** Make native Tokenly widgets available in the macOS gallery.
+
+- [ ] Add a WidgetKit target, App Group entitlements, and shared snapshots.
+- [ ] Implement small, medium, and large widgets with App Intents provider selection.
+- [ ] Add freshness, deep links, and gallery verification.
+
+- **Dependencies** 1–3 and matching signing with App Group capability.
+- **Acceptance** The small, medium, and large widgets can be added from the desktop widget gallery in a signed build.
+- **Sources** `Tokenly.xcodeproj`, future widget extension, shared snapshots, and entitlements.
+- **Blockers** Requires a signing setup and full Xcode.
+
+## 5. Persistence and Data Engine
+
+**Objective** Persist and query normalized usage with accurate aggregation.
+
+- [ ] Add SQLite storage, migrations, and repositories for normalized records.
+- [ ] Add incremental ingestion, request deduplication, and accounting tests.
+
+- **Dependencies** 1 and Foundation usage models.
+- **Acceptance** Records survive reopening and can be queried and aggregated accurately, including repeated imports.
+- **Sources** `Tokenly/Domain/Usage.swift`, future persistence and accounting tests.
+- **Blockers** None known.
+
+## 6. First Real Provider — Codex
+
+**Objective** Display genuine Codex historical usage.
+
+- [ ] Identify permitted usage data and verify token semantics and request IDs.
+- [ ] Build the read-only collector with workspace attribution, tests, and diagnostics.
+- [ ] Connect persisted usage to Overview.
+
+- **Dependencies** 2 and 5.
+- **Acceptance** Verified historical Codex data appears in the dashboard with accurate totals.
+- **Sources** `Tokenly/Domain/Usage.swift`, future Codex adapter, storage, and Overview.
+- **Blockers** The permitted source and schema require validation.
+
+## 7. Second Provider — Claude Code
+
+**Objective** Track Claude Code independently of Codex.
+
+- [ ] Investigate supported usage data and implement a read-only collector.
+- [ ] Validate accounting and integrate provider analytics.
+
+- **Dependencies** 5–6.
+- **Acceptance** Codex and Claude Code usage remain attributable to the correct provider.
+- **Sources** Future Claude Code adapter, ingestion tests, and provider analytics.
+- **Blockers** The permitted source and schema require validation.
+
+## 8. Live Quota Monitoring
+
+**Objective** Present genuine allowance and reset information.
+
+- [ ] Investigate officially supported quota interfaces.
+- [ ] Surface available allowance values, reset times, and stale states.
+- [ ] Connect quotas to the menu bar and widgets and add notifications.
+
+- **Dependencies** 3–4 and the provider adapter from 6.
+- **Acceptance** At least one supported provider supplies genuine quota data through Tokenly.
+- **Sources** Future provider adapters, menu bar, widget snapshots, and notifications.
+- **Blockers** A supported quota interface must be confirmed.
+
+## 9. Antigravity Integration
+
+**Objective** Extract validated historical usage with transparent diagnostics.
+
+- [ ] Investigate permitted databases and metadata encoding.
+- [ ] Verify field meanings, deduplication, and workspace attribution.
+- [ ] Exercise validated mappings with tests before displaying totals.
+
+- **Dependencies** 5–6.
+- **Acceptance** Display validated history and diagnostics, or document why reliable extraction is unavailable.
+- **Sources** Future Antigravity adapter, synthetic fixtures, and diagnostics.
+- **Blockers** Database schema, encoding, and identifiers remain unverified.
+
+## 10. Gemini CLI
+
+**Objective** Add verified Gemini CLI usage.
+
+- [ ] Investigate supported records and implement the provider adapter.
+- [ ] Test accounting and workspace attribution.
+
+- **Dependencies** 5–6.
+- **Acceptance** Verified Gemini CLI records appear with tested accounting and project attribution.
+- **Sources** Future Gemini CLI adapter and integration fixtures.
+- **Blockers** The permitted source and schema require validation.
+
+## 11. Project Analytics
+
+**Objective** Show how usage is distributed across workspaces.
+
+- [ ] Implement project grouping, user corrections, and detail reports.
+- [ ] Add model and provider splits, heatmaps, and session details.
+- [ ] Add the project tracker widget.
+
+- **Dependencies** 4–6.
+- **Acceptance** Corrected projects have distinct, consistent totals and session details across reports and widgets.
+- **Sources** Future project views, storage, and project widget.
+- **Blockers** None known.
+
+## 12. Costs and Subscriptions
+
+**Objective** Explain AI spending and usage value accurately.
+
+- [ ] Add versioned pricing, API-equivalent calculations, and currency preferences.
+- [ ] Add manual subscription management and supported actual expenditure.
+
+- **Dependencies** 5–7.
+- **Acceptance** Actual API costs, subscription costs, and estimates are labeled separately with currency.
+- **Sources** `Tokenly/Domain/Usage.swift`, future pricing, billing adapters, and cost and subscription views.
+- **Blockers** Actual billing availability varies by provider.
+
+## 13. Reports and Insights
+
+**Objective** Make historical usage interpretable and portable.
+
+- [ ] Add historical reports, comparisons, CSV and JSON exports, and printable reports.
+- [ ] Add deterministic usage insights.
+
+- **Dependencies** 5–6 and 11–12.
+- **Acceptance** Date-range exports agree with in-app totals and insights work locally.
+- **Sources** Future reports, export, and insights code.
+- **Blockers** None known.
+
+## 14. Onboarding and Settings
+
+**Objective** Let users connect sources and manage local behavior and data.
+
+- [ ] Add provider onboarding, folder permissions, and widget guidance.
+- [ ] Add notification and launch-at-login settings.
+- [ ] Add privacy controls, data deletion, and diagnostics.
+
+- **Dependencies** 4, 6, and 8.
+- **Acceptance** Users can grant or revoke needed access and control data, notifications, and launch behavior.
+- **Sources** Future onboarding, settings, permissions, and diagnostics.
+- **Blockers** None known.
+
+## 15. Production Readiness
+
+**Objective** Prepare a distributable release.
+
+- [ ] Audit security, privacy, and accounting. Optimize performance.
+- [ ] Verify accessibility and the app and widget lifecycle.
+- [ ] Create the app icon and document signing, notarization, and release steps.
+
+- **Dependencies** 1–14 and release signing credentials.
+- **Acceptance** Release checks pass and a signed distributable app is ready.
+- **Sources** `Tokenly.xcodeproj`, future app and widget assets and tests, `README.md`.
+- **Blockers** Requires release signing and notarization access.

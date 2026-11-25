@@ -1,0 +1,35 @@
+# Architecture
+
+## Implemented foundation
+
+| Source | Responsibility |
+| --- | --- |
+| `Tokenly/App/TokenlyApp.swift` | App entry point and standalone resizable window. |
+| `Tokenly/App/MainWindowView.swift` | Native split view, selection state, and placeholder details. |
+| `Tokenly/App/SidebarPage.swift` | Sidebar destinations, labels, and SF Symbols. |
+| `Tokenly/Design/TokenlyPalette.swift` | System-aware color palette. The branded green is the dark appearance accent. Light appearance uses a darker green for contrast and semantic system surfaces. |
+| `Tokenly/Domain/Usage.swift` | Codable, Sendable provider identifiers, normalized usage records, token buckets, reliability, and currency amounts. Domain code depends only on Foundation. |
+
+`Tokenly.xcodeproj` contains one native macOS app target and a shared scheme. The Command Line Tools build uses the same Swift sources and bundle metadata. Deployment target is macOS 14. Future app, menu bar, and WidgetKit surfaces will consume the same normalized definitions. Extract target-shared code when a second target needs it.
+
+## Planned storage and accounting
+
+Milestone 5 will create a versioned SQLite database in Application Support. The preliminary schema tracks the following data. Use a migration once the columns and constraints are validated against ingestion needs.
+
+| Table | Intended contents |
+| --- | --- |
+| `usage_records` | Provider, validated request ID, model, project, session, timestamp, source, and reliability. Nullable fresh input, cached input, cache creation, output, and reasoning counts. Separate optional estimated and actual amounts with currency codes. |
+| `import_checkpoints` | Provider and source identity, source version or fingerprint, and committed ingestion position. Advance with the matching usage writes in one transaction. |
+| `projects` | Stable identity, canonical workspace metadata, and user corrections or merges once project management is introduced. |
+
+Use the provider plus validated request identity as the uniqueness boundary. Normalize source-local request identifiers with a verified scope when required. Conversation and generation-group IDs alone are insufficient. Establish query indexes for timestamp and project or provider time ranges as needed. Use integer token counts and lossless decimal values for money. Unknown values stay nullable. Fresh, cached, and cache-creation input counts are disjoint when known. Reasoning is a subset of normalized output and is excluded from an additional sum. Add provider-specific tests before exposing totals.
+
+## Planned provider adapter
+
+Define the Swift adapter protocol alongside the first real integration. The interface should identify the provider and declare supported capabilities, with cancellable asynchronous operations for historical ingestion and quota or billing snapshots where supported. Historical reads deliver normalized request records, an updated checkpoint, and diagnostics for discovered, parsed, skipped, duplicate, and unsupported records. Report connection state and data reliability. Capabilities describe historical tokens, quota percentages, exact remaining tokens, resets, models, sessions, workspaces, actual API spending, and promotional credits independently.
+
+Local readers operate read-only and account for SQLite WAL, lock contention, incomplete records, unsupported versions, missing permissions, and retryable incremental imports. For Antigravity, validate whether `~/.gemini/antigravity/conversations/` and the candidate tables `trajectory_meta`, `steps`, `gen_metadata`, and `trajectory_metadata_blob` are present and permitted. Validate any Protobuf metadata encoding, field semantics, request identities, and workspace provenance against actual samples before enabling extraction.
+
+## Planned widget data flow
+
+The app publishes versioned, sanitized snapshots to an App Group container with atomic replacement. Snapshots include supported quota values, windows and reset times, aggregates, and timestamps for freshness. Exclude credentials, conversation content, and raw workspace paths. The WidgetKit extension reads snapshots, uses App Intents for selection, and renders stale or unavailable states as needed. It schedules timelines within WidgetKit's budget and uses deep links to open the relevant page in the app.

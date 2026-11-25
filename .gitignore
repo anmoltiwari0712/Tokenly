@@ -1,0 +1,13 @@
+/.build/
+/build/
+/DerivedData/
+.DS_Store
+xcuserdata/
+*.xcuserstate
+
+# Local usage records and credentials
+.env
+.env.*
+*.sqlite*
+*.db*
+*.jsonl
