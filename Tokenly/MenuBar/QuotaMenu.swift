@@ -90,6 +90,7 @@ enum ProviderRecordedUsage {
 struct QuotaPanel: View {
     @Environment(\.colorScheme) private var colorScheme
     let monitor: QuotaMonitor
+    var dashboard = false
     var showUsage: ((ProviderID) -> Void)? = nil
     var history: ((ProviderID) -> ProviderRecordedUsage)? = nil
     @State private var copiedClaudeSetup = false
@@ -104,10 +105,24 @@ struct QuotaPanel: View {
             let now = max(Date.now, timeline.date)
             VStack(alignment: .leading, spacing: 12) {
                 header(palette: palette)
-                Divider()
-                ForEach(ProviderID.allCases, id: \.self) { provider in
-                    quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
-                    if provider != ProviderID.allCases.last { Divider() }
+                if dashboard {
+                    ViewThatFits(in: .horizontal) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 340), spacing: 16, alignment: .top),
+                                                 count: 2), spacing: 16) {
+                            providerCards(snapshot: snapshot, now: now, palette: palette)
+                        }
+                        .frame(minWidth: 696)
+
+                        VStack(spacing: 12) {
+                            providerCards(snapshot: snapshot, now: now, palette: palette)
+                        }
+                    }
+                } else {
+                    Divider()
+                    ForEach(ProviderID.allCases, id: \.self) { provider in
+                        quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
+                        if provider != ProviderID.allCases.last { Divider() }
+                    }
                 }
                 let resets = snapshot.upcomingResets(after: now)
                 if !resets.isEmpty {
@@ -135,6 +150,14 @@ struct QuotaPanel: View {
                     }
                 }
             }
+        }
+    }
+
+    private func providerCards(snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
+        ForEach(ProviderID.allCases, id: \.self) { provider in
+            quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
+                .padding(14)
+                .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
         }
     }
 

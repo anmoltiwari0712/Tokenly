@@ -3,6 +3,41 @@ import Testing
 @testable import TokenlyData
 
 struct ProjectAnalyticsTests {
+    @Test func antigravityReadsNewProjectFromCommittedWALWithoutWaitingForCheckpoint() async throws {
+        try await withProjectDatabase { file, folder in
+            let provider = folder.appendingPathComponent("antigravity")
+            try FileManager.default.createDirectory(at: provider, withIntermediateDirectories: true)
+            let index = provider.appendingPathComponent("conversation_summaries.db")
+            let writer = try SQLiteDatabase(file: index)
+            try writer.execute("PRAGMA journal_mode = WAL")
+            try writer.execute("PRAGMA wal_autocheckpoint = 0")
+            try writer.execute("CREATE TABLE conversation_summaries (conversation_id TEXT, workspace_uris TEXT, last_modified_time TEXT)")
+            let repository = try await SQLiteUsageRepository.open(file: file)
+            let importer = AntigravityImporter()
+            let project = folder.appendingPathComponent("Live Workspace")
+            let insert = try writer.prepare("INSERT INTO conversation_summaries VALUES (?, ?, ?)")
+            try insert.bind([.text(UUID().uuidString), .text("[\"\(project.absoluteString)\"]"), .text(now.ISO8601Format())])
+
+            try writer.execute("BEGIN IMMEDIATE")
+            _ = try insert.step()
+            let beforeCommit = try await importer.run(home: folder, repository: repository)
+            #expect(!beforeCommit.projectMetadataChanged)
+            try writer.execute("COMMIT")
+
+            let wal = URL(fileURLWithPath: index.path + "-wal")
+            let databaseBefore = try Data(contentsOf: index)
+            let walBefore = try Data(contentsOf: wal)
+            let afterCommit = try await importer.run(home: folder, repository: repository)
+            #expect(afterCommit.projectMetadataChanged)
+            #expect(afterCommit.inserted == 0)
+            let directory = try await repository.projectDirectory(through: now)
+            #expect(directory.map(\.name) == ["Live Workspace"])
+            #expect(directory.first?.activity.providers == [.antigravity])
+            #expect(try Data(contentsOf: index) == databaseBefore)
+            #expect(try Data(contentsOf: wal) == walBefore)
+        }
+    }
+
     @Test func antigravityHistoryBackfillsProjectsWithoutReimportingTokens() async throws {
         try await withProjectDatabase { file, folder in
             let provider = folder.appendingPathComponent("antigravity")

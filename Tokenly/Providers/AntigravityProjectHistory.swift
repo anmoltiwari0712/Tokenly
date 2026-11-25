@@ -10,8 +10,21 @@ enum AntigravityProjectHistory {
             guard let kind = try? directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
                   kind.isDirectory == true, kind.isSymbolicLink != true else { continue }
             let file = directory.appendingPathComponent("conversation_summaries.db")
-            guard let before = fingerprint(file), before.size <= 128 * 1024 * 1024, hasNoPendingWAL(file),
-                  let rows = try? read(file), fingerprint(file) == before, hasNoPendingWAL(file) else { continue }
+            guard let before = fingerprint(file), before.size <= 128 * 1024 * 1024 else { continue }
+            let wal = URL(fileURLWithPath: file.path + "-wal")
+            let sharedMemory = URL(fileURLWithPath: file.path + "-shm")
+            let rows: [ProjectSessionKey: ProviderProjectSession]
+            if fingerprint(wal) != nil, let memory = fingerprint(sharedMemory), memory.size > 0 {
+                // SQLite selects the latest committed snapshot while the provider is running.
+                guard let live = try? read(file, access: .readOnly) else { continue }
+                rows = live
+            } else {
+                let journal = URL(fileURLWithPath: file.path + "-journal")
+                guard isAbsentOrEmpty(wal), isAbsentOrEmpty(journal),
+                      let saved = try? read(file, access: .immutable),
+                      fingerprint(file) == before, isAbsentOrEmpty(wal), isAbsentOrEmpty(journal) else { continue }
+                rows = saved
+            }
             for (key, candidate) in rows {
                 if let current = sessions[key] {
                     if candidate.lastActivity < current.lastActivity { continue }
@@ -26,8 +39,8 @@ enum AntigravityProjectHistory {
         return sessions
     }
 
-    private static func read(_ file: URL) throws -> [ProjectSessionKey: ProviderProjectSession] {
-        let source = try SQLiteDatabase(file: file, immutable: true)
+    private static func read(_ file: URL, access: SQLiteDatabase.Access) throws -> [ProjectSessionKey: ProviderProjectSession] {
+        let source = try SQLiteDatabase(file: file, access: access)
         let rows = try source.prepare("""
             SELECT conversation_id,
                    CASE WHEN length(workspace_uris) <= 65536 THEN workspace_uris END,
@@ -73,10 +86,10 @@ enum AntigravityProjectHistory {
         return Fingerprint(size: size, modifiedAt: date, identity: identity)
     }
 
-    private static func hasNoPendingWAL(_ file: URL) -> Bool {
-        let wal = URL(fileURLWithPath: file.path + "-wal")
+    private static func isAbsentOrEmpty(_ file: URL) -> Bool {
         do {
-            let values = try wal.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            let freshURL = URL(fileURLWithPath: file.path)
+            let values = try freshURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             return values.isRegularFile == true && values.isSymbolicLink != true && values.fileSize == 0
         } catch let error as CocoaError {
             return error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile

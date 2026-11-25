@@ -3,9 +3,7 @@ import Observation
 
 @MainActor @Observable
 final class ProjectAnalyticsModel {
-    var range: OverviewRange = .allTime {
-        didSet { if range != oldValue { reports = nil; refresh() } }
-    }
+    private(set) var range: OverviewRange = .allTime
     private(set) var selection: ProjectSelection?
     private(set) var directory: [ProjectDirectoryEntry]?
     private(set) var reports: ProjectReports?
@@ -13,21 +11,26 @@ final class ProjectAnalyticsModel {
     private(set) var isSaving = false
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
-    @ObservationIgnored private var history: [ProviderID: Int]?
+    @ObservationIgnored private var recordCounts: [ProviderID: Int] = [:]
     @ObservationIgnored private var calendar: Calendar?
     @ObservationIgnored private var day: Date?
     @ObservationIgnored private var needsWidget = true
 
-    func historyDidUpdate(_ counts: [ProviderID: Int], attributionChanged: Bool) {
+    func historyDidUpdate(provider: ProviderID, count: Int?, attributionChanged: Bool) {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
-        guard attributionChanged || history != counts || self.calendar != calendar || day != today
+        let usageChanged = count.map { recordCounts.updateValue($0, forKey: provider) != $0 } ?? false
+        guard attributionChanged || usageChanged || self.calendar != calendar || day != today
                 || (issue != nil && loadTask == nil && !isSaving) else { return }
-        history = counts
         self.calendar = calendar
         day = today
         needsWidget = true
         refresh()
+    }
+
+    func selectRange(_ range: OverviewRange) {
+        guard range != self.range else { return }
+        open(selection, range: range)
     }
 
     func open(_ selection: ProjectSelection?, range: OverviewRange = .allTime) {

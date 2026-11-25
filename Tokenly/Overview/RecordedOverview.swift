@@ -159,9 +159,7 @@ final class UsageOverviewModel {
                 Collector(source: .geminiCLI, adapter: GeminiCLIImporter(), home: GeminiCLIImporter.defaultHome())
             ]
             while !Task.isCancelled, self != nil {
-                let changed = await self?.refresh(collectors) ?? false
-                projects.historyDidUpdate(self?.history.mapValues { $0.periods[.allTime]?.requests ?? 0 } ?? [:],
-                                          attributionChanged: changed)
+                await self?.refresh(collectors, projects: projects)
                 do { try await Task.sleep(for: .seconds(30)) }
                 catch { return }
             }
@@ -178,7 +176,7 @@ final class UsageOverviewModel {
         }
     }
 
-    private func refresh(_ collectors: [Collector]) async -> Bool {
+    private func refresh(_ collectors: [Collector], projects: ProjectAnalyticsModel) async {
         let repository: SQLiteUsageRepository
         do {
             repository = try await SQLiteUsageRepository.open()
@@ -186,7 +184,7 @@ final class UsageOverviewModel {
             for collector in collectors {
                 status[collector.adapter.providerID, default: ImportStatus()].message = "Could not open recorded usage."
             }
-            return false
+            return
         }
 
         // Show saved data while the first scan is still checking the transcripts.
@@ -194,12 +192,11 @@ final class UsageOverviewModel {
             try? await reload(collector.source, provider: collector.adapter.providerID, from: repository)
         }
         for collector in collectors {
-            await refresh(collector, repository: repository)
+            await refresh(collector, repository: repository, projects: projects)
         }
-        return status.values.contains { $0.report?.projectMetadataChanged == true }
     }
 
-    private func refresh(_ collector: Collector, repository: SQLiteUsageRepository) async {
+    private func refresh(_ collector: Collector, repository: SQLiteUsageRepository, projects: ProjectAnalyticsModel) async {
         let provider = collector.adapter.providerID
         var result = ImportStatus()
         do {
@@ -210,22 +207,27 @@ final class UsageOverviewModel {
         }
 
         // Earlier file transactions can succeed even if a later file fails.
+        let now = Date.now
+        let count = try? await repository.recordCount(for: provider, through: now)
+        let attributionChanged = result.report?.projectMetadataChanged == true
+        projects.historyDidUpdate(provider: provider, count: count, attributionChanged: attributionChanged)
         do {
             try await reload(collector.source, provider: provider, from: repository,
-                             force: result.report?.projectMetadataChanged == true)
+                             now: now, count: count, force: attributionChanged)
         } catch {
             result.message = "Could not read recorded usage. Tokenly will retry automatically."
         }
         status[provider] = result
     }
 
-    private func reload(_ source: Source, provider: ProviderID, from repository: SQLiteUsageRepository, force: Bool = false) async throws {
+    private func reload(_ source: Source, provider: ProviderID, from repository: SQLiteUsageRepository,
+                        now: Date = .now, count: Int? = nil, force: Bool = false) async throws {
         let revision = projectRevision
-        let now = Date.now
         let calendar = Calendar.current
         let previous = history[provider]?.periods[.allTime]
-        let count = try await repository.recordCount(for: provider, through: now)
-        guard force || previous?.requests != count || previous?.today != calendar.startOfDay(for: now)
+        let total: Int
+        if let count { total = count } else { total = try await repository.recordCount(for: provider, through: now) }
+        guard force || previous?.requests != total || previous?.today != calendar.startOfDay(for: now)
                 || calendars[provider] != calendar else { return }
 
         let overview = try await RecordedOverview.load(from: repository, provider: provider, now: now, calendar: calendar)

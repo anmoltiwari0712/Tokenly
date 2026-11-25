@@ -42,9 +42,8 @@ struct ProjectsDashboard: View {
                     directory
                 }
             }
-            .frame(maxWidth: 1000, alignment: .leading)
-            .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
         }
         .id(model.selection)
         .background(palette.background)
@@ -85,7 +84,7 @@ struct ProjectsDashboard: View {
     }
 
     private var datePicker: some View {
-        Picker("Date range", selection: $model.range) {
+        Picker("Date range", selection: Binding(get: { model.range }, set: { model.selectRange($0) })) {
             ForEach(OverviewRange.allCases) { Text($0.rawValue).tag($0) }
         }
         .labelsHidden()

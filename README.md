@@ -50,6 +50,8 @@ Use **Usage source** to select **Codex**, **Claude Code**, **Antigravity**, **Ge
 
 Open **Projects** for a recent-first list with all-time input and output totals and the tools used for each project. Input includes the reported fresh, cached, and cache-creation buckets. Select a project to view its date filters, heatmap, provider and model splits, and sessions. **Unassigned** keeps recorded usage with no verified workspace visible. Projects with conversation history and no verified token counts show **Unavailable**.
 
+The project list and open report update automatically when Tokenly imports new usage or workspace attribution. The local import runs at launch and about every 30 seconds while Tokenly is running.
+
 The **Manage projects** menu can add a workspace folder, rename a project, merge projects, or restore a merged project. Open a session and use **Correct project** to choose its project or return to the provider’s recorded attribution. Corrections also update the active-project metrics in Overview and the weekly Project Tracker widget.
 
 ## Data engine tests

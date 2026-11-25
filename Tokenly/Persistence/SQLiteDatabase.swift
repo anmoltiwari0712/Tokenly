@@ -9,22 +9,37 @@ enum SQLiteValue {
 }
 
 final class SQLiteDatabase {
+    enum Access {
+        case readWrite
+        case readOnly
+        case immutable
+    }
+
     private let handle: OpaquePointer
 
-    init(file: URL, immutable: Bool = false) throws {
+    init(file: URL, access: Access = .readWrite) throws {
         var connection: OpaquePointer?
-        let flags = immutable
-            ? SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_FULLMUTEX
-            : SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
-        let path = immutable ? file.absoluteString + "?immutable=1" : file.path
-        let code = sqlite3_open_v2(path, &connection, flags, nil)
+        let flags: Int32
+        let path: String
+        switch access {
+        case .readWrite:
+            flags = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE
+            path = file.path
+        case .readOnly:
+            flags = SQLITE_OPEN_READONLY
+            path = file.path
+        case .immutable:
+            flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_URI
+            path = file.absoluteString + "?immutable=1"
+        }
+        let code = sqlite3_open_v2(path, &connection, flags | SQLITE_OPEN_FULLMUTEX, nil)
         guard code == SQLITE_OK, let connection else {
             let error = Self.error(connection, code: code)
             sqlite3_close(connection)
             throw error
         }
         handle = connection
-        try check(sqlite3_busy_timeout(connection, 5_000))
+        try check(sqlite3_busy_timeout(connection, access == .readWrite ? 5_000 : 250))
     }
 
     deinit { sqlite3_close_v2(handle) }

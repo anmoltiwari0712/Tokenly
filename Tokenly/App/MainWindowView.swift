@@ -33,16 +33,15 @@ struct MainWindowView: View {
                     OverviewDashboard(range: $overviewRange, usage: usage)
                 } else if page == .providers {
                     ScrollView {
-                        QuotaPanel(monitor: quotaMonitor) { provider in
+                        QuotaPanel(monitor: quotaMonitor, dashboard: true) { provider in
                             usage.selectProvider(provider)
                             overviewRange = .allTime
                             selection = .overview
                         } history: { provider in
                             usageDescription(for: provider)
                         }
-                            .frame(maxWidth: 480)
-                            .padding(24)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(24)
                     }
                     .background(palette.background)
                 } else if page == .projects {

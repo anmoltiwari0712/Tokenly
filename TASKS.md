@@ -148,6 +148,7 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - [x] Add the project tracker widget.
 - [x] Open Projects on a recent-first directory with input, output, provider names, and a project detail view.
 - [x] Reconcile Antigravity workspace attribution with existing transcript counts by conversation ID.
+- [x] Adapt the Projects and Providers layouts to full screen and refresh project usage and attribution automatically.
 - [ ] Verify project selection, reload, and deep linking in a signed WidgetKit build.
 
 - **Dependencies** 4–6.
