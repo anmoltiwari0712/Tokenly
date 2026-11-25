@@ -87,6 +87,7 @@
 				A1000000000000000000000E /* Domain */,
 				A10000000000000000000023 /* MenuBar */,
 				A1000000000000000000001C /* Overview */,
+				A10000000000000000000056 /* Persistence */,
 				A1000000000000000000003B /* WidgetShared */,
 				A1000000000000000000003C /* Widgets */,
 				A10000000000000000000045 /* Tokenly.entitlements */,
@@ -120,6 +121,10 @@
 				A1000000000000000000004A /* ProviderID.swift in Sources */,
 				A1000000000000000000004C /* WidgetSnapshot.swift in Sources */,
 				A1000000000000000000004E /* WidgetSnapshotPublisher.swift in Sources */,
+				A1000000000000000000005B /* UsageRepository.swift in Sources */,
+				A1000000000000000000005C /* UsageTotals.swift in Sources */,
+				A1000000000000000000005D /* SQLiteDatabase.swift in Sources */,
+				A1000000000000000000005E /* SQLiteUsageRepository.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -297,6 +302,20 @@
 		A10000000000000000000053 /* TokenlyPalette.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000015; };
 		A10000000000000000000054 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000048; };
 		A10000000000000000000055 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000049; };
+		A10000000000000000000056 /* Persistence */ = {
+			isa = PBXGroup;
+			children = (A10000000000000000000057, A10000000000000000000058, A10000000000000000000059, A1000000000000000000005A);
+			path = Persistence;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000057 /* UsageRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageRepository.swift; sourceTree = "<group>"; };
+		A1000000000000000000005B /* UsageRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000057; };
+		A10000000000000000000058 /* UsageTotals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageTotals.swift; sourceTree = "<group>"; };
+		A1000000000000000000005C /* UsageTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000058; };
+		A10000000000000000000059 /* SQLiteDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteDatabase.swift; sourceTree = "<group>"; };
+		A1000000000000000000005D /* SQLiteDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000059; };
+		A1000000000000000000005A /* SQLiteUsageRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteUsageRepository.swift; sourceTree = "<group>"; };
+		A1000000000000000000005E /* SQLiteUsageRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000005A; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

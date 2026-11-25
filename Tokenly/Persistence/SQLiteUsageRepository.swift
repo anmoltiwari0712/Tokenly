@@ -1,0 +1,263 @@
+import Foundation
+
+actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
+    private static let schemaVersion: Int32 = 1
+    private static let locale = Locale(identifier: "en_US_POSIX")
+    private let database: SQLiteDatabase
+
+    static func open(file: URL? = nil) async throws -> SQLiteUsageRepository {
+        try Task.checkCancellation()
+        return try SQLiteUsageRepository(file: file ?? applicationSupportFile())
+    }
+
+    private init(file: URL) throws {
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(),
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let database = try SQLiteDatabase(file: file)
+        try Self.migrate(database)
+        try database.execute("PRAGMA journal_mode = WAL")
+        self.database = database
+    }
+
+    private static func applicationSupportFile() throws -> URL {
+        let support = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        )
+        return support.appendingPathComponent("Tokenly", isDirectory: true).appendingPathComponent("usage.sqlite")
+    }
+
+    func records(matching query: UsageQuery) throws -> [UsageRecord] {
+        var records: [UsageRecord] = []
+        try scan(query, ordered: true) { records.append($0) }
+        return records
+    }
+
+    func totals(matching query: UsageQuery) throws -> UsageTotals {
+        var totals = UsageTotals()
+        try scan(query, ordered: false) { try totals.add($0) }
+        return totals
+    }
+
+    func checkpoint(for source: ImportSource) throws -> ImportCheckpoint? {
+        let statement = try database.prepare("""
+            SELECT source_version, position FROM import_checkpoints WHERE provider_id = ? AND source_id = ?
+            """)
+        try statement.bind([.text(source.providerID.rawValue), .text(source.sourceID)])
+        guard try statement.step() else { return nil }
+        guard let version = statement.text(0), let position = statement.integer(1) else {
+            throw UsageStoreError.corruptData
+        }
+        return ImportCheckpoint(sourceVersion: version, position: position)
+    }
+
+    func ingest(_ batch: UsageImportBatch) throws -> UsageImportResult {
+        try Task.checkCancellation()
+        let next = batch.nextCheckpoint
+        guard Self.isIdentifier(batch.source.sourceID), Self.isIdentifier(next.sourceVersion), next.position >= 0 else {
+            throw UsageStoreError.invalidCheckpoint
+        }
+
+        return try database.transaction {
+            let current = try checkpoint(for: batch.source)
+            let replay = current == next
+            guard replay || current == batch.expectedCheckpoint else {
+                throw UsageStoreError.checkpointConflict(current: current)
+            }
+            if let current, current.sourceVersion == next.sourceVersion, next.position < current.position {
+                throw UsageStoreError.invalidCheckpoint
+            }
+
+            let insert = try database.prepare("""
+                INSERT INTO usage_records (\(Self.recordColumns))
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(provider_id, request_id) DO NOTHING
+                """)
+            var inserted = 0
+            for record in batch.records {
+                try Task.checkCancellation()
+                try insert.bind(Self.values(for: record, source: batch.source))
+                _ = try insert.step()
+                inserted += database.changes
+            }
+
+            try Task.checkCancellation()
+            if replay {
+                guard inserted == 0 else { throw UsageStoreError.checkpointConflict(current: current) }
+            } else {
+                try save(next, for: batch.source)
+            }
+            return UsageImportResult(inserted: inserted, duplicates: batch.records.count - inserted)
+        }
+    }
+
+    private func save(_ checkpoint: ImportCheckpoint, for source: ImportSource) throws {
+        let statement = try database.prepare("""
+            INSERT INTO import_checkpoints (provider_id, source_id, source_version, position) VALUES (?, ?, ?, ?)
+            ON CONFLICT(provider_id, source_id) DO UPDATE SET
+                source_version = excluded.source_version, position = excluded.position
+            """)
+        try statement.bind([
+            .text(source.providerID.rawValue), .text(source.sourceID),
+            .text(checkpoint.sourceVersion), .integer(checkpoint.position)
+        ])
+        _ = try statement.step()
+    }
+
+    private func scan(_ query: UsageQuery, ordered: Bool, forEach: (UsageRecord) throws -> Void) throws {
+        try Task.checkCancellation()
+        var conditions: [String] = []
+        var values: [SQLiteValue] = []
+        if let interval = query.interval {
+            conditions += ["timestamp >= ?", "timestamp < ?"]
+            values += [.real(interval.start.timeIntervalSinceReferenceDate), .real(interval.end.timeIntervalSinceReferenceDate)]
+        }
+        if let provider = query.providerID {
+            conditions.append("provider_id = ?")
+            values.append(.text(provider.rawValue))
+        }
+        if let project = query.projectID {
+            conditions.append("project_id = ?")
+            values.append(.text(project))
+        }
+        if let model = query.modelID {
+            conditions.append("model_id = ?")
+            values.append(.text(model))
+        }
+
+        var sql = "SELECT \(Self.recordColumns) FROM usage_records"
+        if !conditions.isEmpty { sql += " WHERE " + conditions.joined(separator: " AND ") }
+        if ordered { sql += " ORDER BY timestamp, provider_id, request_id" }
+        let statement = try database.prepare(sql)
+        try statement.bind(values)
+        while try statement.step() {
+            try Task.checkCancellation()
+            try forEach(Self.readRecord(statement))
+        }
+    }
+
+    private static let recordColumns = """
+        provider_id, request_id, model_id, project_id, session_id, timestamp, source_id, reliability,
+        fresh_input, cached_input, cache_creation, output, reasoning,
+        estimated_amount, estimated_currency, actual_amount, actual_currency
+        """
+
+    private static func values(for record: UsageRecord, source: ImportSource) throws -> [SQLiteValue] {
+        let counts = record.tokens
+        let tokenValues = [counts.freshInput, counts.cachedInput, counts.cacheCreation, counts.output, counts.reasoning]
+        let timestamp = record.timestamp.timeIntervalSinceReferenceDate
+
+        guard record.providerID == source.providerID, record.sourceID.utf8.elementsEqual(source.sourceID.utf8),
+              isIdentifier(record.requestID), timestamp.isFinite,
+              tokenValues.compactMap({ $0 }).allSatisfy({ $0 >= 0 }) else { throw UsageStoreError.invalidRecord }
+        if let reasoning = counts.reasoning, let output = counts.output, reasoning > output {
+            throw UsageStoreError.invalidRecord
+        }
+
+        let metadata: [SQLiteValue] = [
+            .text(record.providerID.rawValue), .text(record.requestID), record.modelID.map(SQLiteValue.text) ?? .null,
+            record.projectID.map(SQLiteValue.text) ?? .null, record.sessionID.map(SQLiteValue.text) ?? .null,
+            .real(timestamp), .text(record.sourceID), .text(record.reliability.rawValue)
+        ]
+        let tokens = tokenValues.map { $0.map(SQLiteValue.integer) ?? .null }
+        return try metadata + tokens + costValues(record.estimatedCost) + costValues(record.actualCost)
+    }
+
+    private static func costValues(_ cost: UsageCost?) throws -> [SQLiteValue] {
+        guard let cost else { return [.null, .null] }
+        let currency = cost.currencyCode.utf8
+        guard !cost.amount.isNaN, currency.count == 3, currency.allSatisfy({ (65...90).contains($0) }) else {
+            throw UsageStoreError.invalidRecord
+        }
+        var amount = cost.amount
+        return [.text(NSDecimalString(&amount, locale)), .text(cost.currencyCode)]
+    }
+
+    private static func readRecord(_ row: SQLiteStatement) throws -> UsageRecord {
+        guard let provider = row.text(0).flatMap(ProviderID.init(rawValue:)), let request = row.text(1),
+              let timestamp = row.real(5), timestamp.isFinite, let source = row.text(6),
+              let reliability = row.text(7).flatMap(UsageReliability.init(rawValue:)) else {
+            throw UsageStoreError.corruptData
+        }
+        return UsageRecord(
+            providerID: provider, modelID: row.text(2), projectID: row.text(3), sessionID: row.text(4),
+            requestID: request, timestamp: Date(timeIntervalSinceReferenceDate: timestamp),
+            tokens: TokenCounts(freshInput: row.integer(8), cachedInput: row.integer(9), cacheCreation: row.integer(10),
+                                output: row.integer(11), reasoning: row.integer(12)),
+            estimatedCost: try readCost(row, amountColumn: 13), actualCost: try readCost(row, amountColumn: 15),
+            sourceID: source, reliability: reliability
+        )
+    }
+
+    private static func readCost(_ row: SQLiteStatement, amountColumn: Int32) throws -> UsageCost? {
+        let amount = row.text(amountColumn)
+        let currency = row.text(amountColumn + 1)
+        if amount == nil && currency == nil { return nil }
+        guard let amount, var value = Decimal(string: amount, locale: locale), !value.isNaN,
+              let currency, NSDecimalString(&value, locale) == amount else {
+            throw UsageStoreError.corruptData
+        }
+        return UsageCost(amount: value, currencyCode: currency)
+    }
+
+    private static func isIdentifier(_ value: String) -> Bool {
+        !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !value.utf8.contains(0)
+    }
+
+    private static func migrate(_ database: SQLiteDatabase) throws {
+        try database.transaction {
+            let statement = try database.prepare("PRAGMA user_version")
+            guard try statement.step(), let version = statement.integer(0).flatMap(Int32.init(exactly:)) else {
+                throw UsageStoreError.corruptData
+            }
+            switch version {
+            case 0:
+                try database.execute(initialSchema)
+                try database.execute("PRAGMA user_version = \(schemaVersion)")
+            case schemaVersion:
+                break
+            default:
+                throw UsageStoreError.unsupportedSchema(version)
+            }
+        }
+    }
+
+    private static let initialSchema = """
+        CREATE TABLE usage_records (
+            provider_id TEXT NOT NULL,
+            request_id TEXT NOT NULL,
+            model_id TEXT,
+            project_id TEXT,
+            session_id TEXT,
+            timestamp REAL NOT NULL,
+            source_id TEXT NOT NULL,
+            reliability TEXT NOT NULL,
+            fresh_input INTEGER CHECK (fresh_input >= 0),
+            cached_input INTEGER CHECK (cached_input >= 0),
+            cache_creation INTEGER CHECK (cache_creation >= 0),
+            output INTEGER CHECK (output >= 0),
+            reasoning INTEGER CHECK (reasoning >= 0 AND reasoning <= output),
+            estimated_amount TEXT,
+            estimated_currency TEXT,
+            actual_amount TEXT,
+            actual_currency TEXT,
+            PRIMARY KEY (provider_id, request_id),
+            CHECK ((estimated_amount IS NULL) = (estimated_currency IS NULL)),
+            CHECK ((actual_amount IS NULL) = (actual_currency IS NULL))
+        ) STRICT, WITHOUT ROWID;
+
+        CREATE INDEX usage_by_time ON usage_records(timestamp);
+        CREATE INDEX usage_by_project_time ON usage_records(project_id, timestamp);
+        CREATE INDEX usage_by_provider_time ON usage_records(provider_id, timestamp);
+
+        CREATE TABLE import_checkpoints (
+            provider_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            source_version TEXT NOT NULL,
+            position INTEGER NOT NULL CHECK (position >= 0),
+            PRIMARY KEY (provider_id, source_id)
+        ) STRICT, WITHOUT ROWID;
+        """
+}

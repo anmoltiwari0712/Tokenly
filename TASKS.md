@@ -62,12 +62,12 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Persist and query normalized usage with accurate aggregation.
 
-- [ ] Add SQLite storage, migrations, and repositories for normalized records.
-- [ ] Add incremental ingestion, request deduplication, and accounting tests.
+- [x] Add SQLite storage, migrations, and repositories for normalized records.
+- [x] Add incremental ingestion, request deduplication, and accounting tests.
 
 - **Dependencies** 1 and Foundation usage models.
 - **Acceptance** Records survive reopening and can be queried and aggregated accurately, including repeated imports.
-- **Sources** `Tokenly/Domain/Usage.swift`, future persistence and accounting tests.
+- **Sources** `Tokenly/Domain/Usage.swift`, `Tokenly/Persistence`, and `Tests/TokenlyDataTests`.
 - **Blockers** None known.
 
 ## 6. First Real Provider — Codex

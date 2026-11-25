@@ -8,7 +8,8 @@
 | `Tokenly/App/MainWindowView.swift` | Native split view, sidebar selection binding, and Overview range state. |
 | `Tokenly/App/SidebarPage.swift` | Sidebar destinations, labels, and SF Symbols. |
 | `Tokenly/Design/TokenlyPalette.swift` | System-aware color palette. The branded green is the dark appearance accent. Light appearance uses a darker green for contrast and semantic system surfaces. |
-| `Tokenly/Domain/Usage.swift` | Codable, Sendable provider identifiers, normalized usage records, token buckets, reliability, and currency amounts. Domain code depends only on Foundation. |
+| `Tokenly/Domain` | Codable, Sendable provider identifiers, normalized usage records, token buckets, reliability, and currency amounts. Domain code depends only on Foundation. |
+| `Tokenly/Persistence` | SQLite migration, normalized records and queries, atomic imports, and checked token and cost totals. |
 | `Tokenly/MenuBar` | Quota snapshots, local demo feed, indicator formats, and native quota panel. |
 | `Tokenly/Overview` | Overview metrics, interactive Swift Charts, and deterministic sample usage. |
 | `Tokenly/App/WidgetSnapshotPublisher.swift` | Converts app-side demo usage and quotas to the extension’s display schema, writes it, then requests timelines. |
@@ -21,17 +22,18 @@ Overview uses isolated Foundation fixtures with 90 days of sample history ending
 
 The app owns an in-memory quota snapshot shared by the status item and its panel. Refresh replaces the snapshot with local demo data. Native timer text displays countdowns and the panel updates at reset boundaries. The indicator format and selected provider use `AppStorage`. Panel actions set the shared sidebar selection and open the existing `main` window. Closing the last window keeps the app running for menu bar access.
 
-## Planned storage and accounting
+## Storage and accounting
 
-Milestone 5 will create a versioned SQLite database in Application Support. The preliminary schema tracks the following data. Use a migration once the columns and constraints are validated against ingestion needs.
+`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. The Overview still reads the demo fixtures until a provider is connected.
 
-| Table | Intended contents |
+| Table | Contents |
 | --- | --- |
-| `usage_records` | Provider, validated request ID, model, project, session, timestamp, source, and reliability. Nullable fresh input, cached input, cache creation, output, and reasoning counts. Separate optional estimated and actual amounts with currency codes. |
-| `import_checkpoints` | Provider and source identity, source version or fingerprint, and committed ingestion position. Advance with the matching usage writes in one transaction. |
-| `projects` | Stable identity, canonical workspace metadata, and user corrections or merges once project management is introduced. |
+| `usage_records` | One row per provider and validated request ID. Stores model, project, session, timestamp, source, reliability, nullable token buckets, and separate decimal-text cost and currency pairs. |
+| `import_checkpoints` | One row per provider and source. Stores source version or fingerprint and committed position. |
 
-Use the provider plus validated request identity as the uniqueness boundary. Normalize source-local request identifiers with a verified scope when required. Conversation and generation-group IDs alone are insufficient. Establish query indexes for timestamp and project or provider time ranges as needed. Use integer token counts and lossless decimal values for money. Unknown values stay nullable. Fresh, cached, and cache-creation input counts are disjoint when known. Reasoning is a subset of normalized output and is excluded from an additional sum. Add provider-specific tests before exposing totals.
+Timestamp indexes support half-open date queries with provider, project, and model filters. `REAL` timestamps store Foundation reference-date seconds. Token totals track how many records reported each bucket. `knownTokens` sums the reported fresh input, cached input, cache creation, and output. Reasoning is reported separately as a subset of output. Costs are totalled exactly per currency and kept separate by type. Unavailable fields remain nullable, and numeric overflow returns an error.
+
+Collectors pass the checkpoint they read and the next position with each batch. Records and the checkpoint commit together. Concurrent imports with stale checkpoints must reread before proceeding. A retry ending at the stored checkpoint succeeds when all submitted requests are duplicates. A matched checkpoint with a changed source version supports source rotation. Empty batches can advance past skipped source rows. When a provider repeats a request across files, the first stored record wins. Collectors must scope request identifiers before ingestion when the source’s identifiers are local to a session or workspace. Project aliases and corrections are planned for Milestone 11.
 
 ## Planned provider adapter
 

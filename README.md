@@ -33,6 +33,14 @@ Overview displays labeled demo usage, API spending, estimates, and credits. Clic
 
 Provider collection is planned to start with Codex, Claude Code, Antigravity, and Gemini CLI. Tokenly's design keeps conversation content and source code out of collected records and requires no account or backend.
 
+## Data engine tests
+
+The test suite uses temporary SQLite files and synthetic usage records. With full Xcode selected, run `swift test --disable-swift-testing`. With Xcode Command Line Tools, run the same cases through Swift Testing.
+
+```sh
+xcrun swift test --disable-xctest --enable-swift-testing
+```
+
 ## Distribution
 
 The Command Line Tools build uses an ad-hoc signature for development on this Mac. For external distribution, the production milestone will document Developer ID signing, hardened runtime, notarization and stapling, release packaging, and App Group provisioning.
