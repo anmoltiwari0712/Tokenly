@@ -80,20 +80,21 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 - **Dependencies** 2 and 5.
 - **Acceptance** Verified historical Codex data appears in the dashboard with accurate totals.
-- **Sources** `Tokenly/Providers`, `Tokenly/Persistence`, `Tokenly/Overview/CodexOverview.swift`, and `Tests/TokenlyDataTests/CodexImporterTests.swift`.
+- **Sources** `Tokenly/Providers`, `Tokenly/Persistence`, `Tokenly/Overview/RecordedOverview.swift`, and `Tests/TokenlyDataTests/CodexImporterTests.swift`.
 - **Blockers** None for the verified rollout format. Other CLI versions and session-total-only rollouts are skipped.
 
 ## 7. Second Provider — Claude Code
 
 **Objective** Track Claude Code independently of Codex.
 
-- [ ] Investigate supported usage data and implement a read-only collector.
-- [ ] Validate accounting and integrate provider analytics.
+- [x] Investigate supported usage data and implement a read-only collector.
+- [x] Validate accounting and independent provider analytics with synthetic transcripts.
+- [ ] Smoke-test against saved Claude Code transcripts when available.
 
 - **Dependencies** 5–6.
 - **Acceptance** Codex and Claude Code usage remain attributable to the correct provider.
-- **Sources** Future Claude Code adapter, ingestion tests, and provider analytics.
-- **Blockers** The permitted source and schema require validation.
+- **Sources** `Tokenly/Providers/ClaudeCodeImporter.swift`, the shared JSONL reader, `Tokenly/Overview/RecordedOverview.swift`, and `Tests/TokenlyDataTests/ClaudeCodeImporterTests.swift`.
+- **Blockers** The installed Claude Code CLI has no saved local transcripts on this Mac. The app and fixture suite verify both providers’ separate totals.
 
 ## 8. Live Quota Monitoring
 

@@ -82,10 +82,10 @@ struct CodexRolloutParser {
             guard importUsage else { return .ignored }
             guard let response = payload(Response.self, from: data), response.threadId == session.id,
                   Self.isResponseID(response.responseId), let tokens = response.usage.normalize(),
-                  let timestamp = line.timestamp.flatMap(Self.timestamp) else { return .invalid }
+                  let timestamp = line.timestamp.flatMap(HistoricalJSONLImport.timestamp) else { return .invalid }
 
             let turn = turns[response.turnId]
-            let workspace = Self.workspace(turn?.cwd) ?? Self.workspace(session.cwd)
+            let workspace = HistoricalJSONLImport.workspace(turn?.cwd) ?? HistoricalJSONLImport.workspace(session.cwd)
             return .usage(UsageRecord(providerID: .codex, modelID: turn?.model, projectID: workspace,
                                       sessionID: session.id.uuidString.lowercased(), requestID: response.responseId,
                                       timestamp: timestamp, tokens: tokens, estimatedCost: nil, actualCost: nil,
@@ -103,15 +103,5 @@ struct CodexRolloutParser {
         value.hasPrefix("resp_") && value.utf8.count > 5 && value.utf8.count <= 256 && value.utf8.allSatisfy {
             (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 95 || $0 == 45
         }
-    }
-
-    private static func timestamp(_ value: String) -> Date? {
-        return (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value))
-            ?? (try? Date.ISO8601FormatStyle().parse(value))
-    }
-
-    private static func workspace(_ path: String?) -> String? {
-        guard let path, path.hasPrefix("/"), !path.utf8.contains(0) else { return nil }
-        return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path
     }
 }

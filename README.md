@@ -31,9 +31,12 @@ To install the local build, drag `Tokenly.app` into Applications. It then opens 
 
 Overview displays labeled demo usage, API spending, estimates, and credits. Click the gauge in the macOS menu bar for demo provider quotas, reset countdowns, and dashboard shortcuts. Use **Options → Indicator** to change what the gauge displays.
 
-Choose **Import Codex** in Overview to import local usage. Tokenly checks `sessions` and `archived_sessions` under `~/.codex` or an absolute `CODEX_HOME` supplied to its process. The importer supports OpenAI `token_usage_record` rollouts from the Codex `0.171.0` line. It validates response IDs and counters, skips unsupported formats, and reports new responses and skipped records in the import disclosure.
+In Overview, choose **Import usage**, then **Codex** or **Claude Code**. Tokenly shows new responses, duplicates, skipped records, and other import diagnostics in the disclosure below the chart.
 
-Use **Usage source** to switch between Codex and the demo. Codex totals reflect the supported local records imported so far. Costs and credits are unavailable in this source. Tokenly stores usage metadata locally and requires no account or backend.
+- **Codex** reads OpenAI `token_usage_record` rollouts from the `0.171.0` line in `sessions` and `archived_sessions` under `~/.codex` or an absolute `CODEX_HOME` supplied to Tokenly.
+- **Claude Code** reads main-session `projects/<project>/<session>.jsonl` transcripts under `~/.claude` or an absolute `CLAUDE_CONFIG_DIR` supplied to Tokenly. The importer accepts the finalized usage fields from the Claude Code `2.1` line starting at `2.1.97`. [Claude Code transcript locations](https://code.claude.com/docs/en/claude-directory), [Claude Code 2.1.97 changelog](https://code.claude.com/docs/en/changelog#2-1-97)
+
+Use **Usage source** to select **Codex**, **Claude Code**, or **Demo**. Recorded totals reflect the supported local responses imported for that provider. Costs and credits are unavailable for these sources. Tokenly stores usage metadata locally and requires no account or backend.
 
 ## Data engine tests
 

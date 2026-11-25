@@ -50,7 +50,7 @@ final class CodexImporterTests: UsageRepositoryTestCase {
             let next = usage("resp_next") + "\n"
             try Data((prefix + String(next.prefix(22))).utf8).write(to: path)
             let importer = CodexImporter()
-            let source = ImportSource(providerID: .codex, sourceID: CodexRolloutFile.sourceID(for: path))
+            let source = ImportSource(providerID: .codex, sourceID: HistoricalJSONLFile.sourceID(for: path))
 
             let first = try await importer.run(home: home, repository: store)
             expectEqual(first.inserted, 1)

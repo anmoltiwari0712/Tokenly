@@ -10,7 +10,7 @@
 | `Tokenly/Design/TokenlyPalette.swift` | System-aware color palette. The branded green is the dark appearance accent. Light appearance uses a darker green for contrast and semantic system surfaces. |
 | `Tokenly/Domain` | Codable, Sendable provider identifiers, normalized usage records, token buckets, reliability, and currency amounts. Domain code depends only on Foundation. |
 | `Tokenly/Persistence` | SQLite migration, normalized records and queries, atomic imports, and checked token and cost totals. |
-| `Tokenly/Providers` | Historical usage adapter, bounded read-only Codex rollout reader, and per-response normalization. |
+| `Tokenly/Providers` | Historical usage adapters for Codex and Claude Code with a bounded, read-only JSONL reader. |
 | `Tokenly/MenuBar` | Quota snapshots, local demo feed, indicator formats, and native quota panel. |
 | `Tokenly/Overview` | Overview metrics, interactive Swift Charts, and deterministic sample usage. |
 | `Tokenly/App/WidgetSnapshotPublisher.swift` | Converts app-side demo usage and quotas to the extension’s display schema, writes it, then requests timelines. |
@@ -25,7 +25,7 @@ The app owns an in-memory quota snapshot shared by the status item and its panel
 
 ## Storage and accounting
 
-`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. Overview can query persisted Codex history or display the separate demo fixtures.
+`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. Overview filters persisted records by selected provider and displays demo fixtures as a separate source.
 
 | Table | Contents |
 | --- | --- |
@@ -43,6 +43,10 @@ Collectors pass the checkpoint they read and the next position with each batch. 
 Fresh input equals reported input minus cache reads and cache writes. The cache buckets are recorded separately, as are total output and its reasoning subset. The importer requires the reported total to match input plus output. Workspace attribution comes from the matching turn context or the rollout header’s explicit working directory. SQLite keeps the standardized local project path for identity, and Overview displays its folder name. Missing model metadata and unavailable billing fields stay nullable. [Codex response parsing](https://github.com/openai/codex/blob/main/codex-rs/codex-api/src/sse/responses.rs), [OpenAI usage accounting](https://developers.openai.com/api/docs/guides/agents-api/observability)
 
 Checkpoints store the byte offset of the last newline and a file identity and boundary fingerprint. Unchanged files skip parsing. Changed files recover earlier turn metadata before importing new lines. A replacement or failed fingerprint starts from the header again and relies on request deduplication. A final unterminated line waits for the next import. Discovery is restricted to rollout JSONL files in the Codex session directories. Prompt text and tool output are never written to Tokenly’s database.
+
+The Claude Code adapter reads main-session transcripts in `projects/<project>/<session>.jsonl`. It accepts assistant messages from `2.1.97` onward in the `2.1` line, checks the session against the filename, and counts each API message ID once. Repeated blocks with conflicting counts in the same import batch are skipped. The importer resumes directly at the shared JSONL reader’s saved offset and uses the assistant row’s explicit `cwd` for workspace attribution. [Claude Code directory guide](https://code.claude.com/docs/en/claude-directory), [Claude Code changelog](https://code.claude.com/docs/en/changelog#2-1-97), [Claude Code usage tracking](https://code.claude.com/docs/en/agent-sdk/cost-tracking)
+
+Claude reports fresh input, cache reads, and cache writes in disjoint fields. The adapter adds these input buckets to reported output. Missing cache counts stay nullable and make the reported total partial. The transcript supplies no separate reasoning count or billed total for this importer. [Claude prompt caching and token accounting](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
 
 Local readers operate read-only and account for SQLite WAL, lock contention, incomplete records, unsupported versions, missing permissions, and retryable incremental imports. For Antigravity, validate whether `~/.gemini/antigravity/conversations/` and the candidate tables `trajectory_meta`, `steps`, `gen_metadata`, and `trajectory_metadata_blob` are present and permitted. Validate any Protobuf metadata encoding, field semantics, request identities, and workspace provenance against actual samples before enabling extraction.
 

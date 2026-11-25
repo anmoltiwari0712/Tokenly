@@ -3,7 +3,7 @@ import SwiftUI
 struct OverviewDashboard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Binding var range: OverviewRange
-    @Bindable var codex: CodexOverviewModel
+    @Bindable var usage: UsageOverviewModel
     private let demo = OverviewDemoData()
 
     var body: some View {
@@ -14,7 +14,7 @@ struct OverviewDashboard: View {
             VStack(alignment: .leading, spacing: 16) {
                 controls(palette: palette)
 
-                if codex.source == .codex {
+                if usage.source != .demo {
                     recordedUsage(palette: palette)
                 } else {
                     demoUsage(summary, palette: palette)
@@ -26,7 +26,7 @@ struct OverviewDashboard: View {
             .frame(maxWidth: .infinity)
         }
         .background(palette.background)
-        .task { await codex.load() }
+        .task { await usage.load() }
     }
 
     private func demoUsage(_ summary: OverviewDemoData.Summary, palette: TokenlyPalette) -> some View {
@@ -46,9 +46,15 @@ struct OverviewDashboard: View {
 
     @ViewBuilder
     private func recordedUsage(palette: TokenlyPalette) -> some View {
-        if let period = codex.overview?.periods[range], period.requests > 0 {
+        if let period = usage.overview?.periods[range], period.requests > 0 {
             OverviewUsageChart(range: range, buckets: period.buckets, dateLabel: period.dateLabel, total: period.tokens)
                 .id(range)
+
+            if period.hasIncompleteUsage {
+                Text("Some cache counts are unavailable. Totals include the counts that were recorded.")
+                    .font(.caption)
+                    .foregroundStyle(palette.mutedText)
+            }
 
             tokenTotals(palette: palette)
             Divider()
@@ -70,11 +76,11 @@ struct OverviewDashboard: View {
             }
         } else {
             ContentUnavailableView(
-                "No recorded Codex usage", systemImage: "chart.bar.xaxis",
-                description: Text(codex.overview?.hasRecords == true
-                                  ? "Choose a wider date range." : "Import Codex to read local session usage.")
+                "No recorded \(usage.source.rawValue) usage", systemImage: "chart.bar.xaxis",
+                description: Text(usage.overview?.hasRecords == true
+                                  ? "Choose a wider date range." : "Choose this provider in Import usage to read local transcripts.")
             )
-            if codex.overview?.hasRecords == true { tokenTotals(palette: palette) }
+            if usage.overview?.hasRecords == true { tokenTotals(palette: palette) }
         }
     }
 
@@ -98,19 +104,19 @@ struct OverviewDashboard: View {
 
     @ViewBuilder
     private func importDetails(palette: TokenlyPalette) -> some View {
-        if let message = codex.message {
+        if let message = usage.message {
             Text(message).font(.callout).foregroundStyle(palette.mutedText)
         }
-        if let report = codex.report {
-            DisclosureGroup("Codex import · New responses \(report.inserted.formatted())") {
+        if let report = usage.report, let provider = usage.importSource {
+            DisclosureGroup("\(provider.rawValue) import · New responses \(report.inserted.formatted())") {
                 VStack(alignment: .leading, spacing: 5) {
-                    OverviewMetric("Rollouts checked", "\(report.filesChecked) of \(report.filesFound)", palette: palette)
-                    OverviewMetric("Unchanged rollouts", report.unchangedFiles.formatted(), palette: palette)
+                    OverviewMetric("Transcripts checked", "\(report.filesChecked) of \(report.filesFound)", palette: palette)
+                    OverviewMetric("Unchanged transcripts", report.unchangedFiles.formatted(), palette: palette)
                     OverviewMetric("Duplicate responses", report.duplicates.formatted(), palette: palette)
                     OverviewMetric("Skipped records", report.invalidRecords.formatted(), palette: palette)
-                    OverviewMetric("Unsupported rollouts", report.unsupportedFiles.formatted(), palette: palette)
+                    OverviewMetric("Unsupported transcripts", report.unsupportedFiles.formatted(), palette: palette)
                     OverviewMetric("Unreadable locations", report.unreadableLocations.formatted(), palette: palette)
-                    OverviewMetric("Rollouts with incomplete tails", report.incompleteFiles.formatted(), palette: palette)
+                    OverviewMetric("Transcripts with incomplete tails", report.incompleteFiles.formatted(), palette: palette)
                 }
                 .padding(.top, 6)
             }
@@ -128,31 +134,35 @@ struct OverviewDashboard: View {
     private func controls(palette: TokenlyPalette) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Picker("Usage source", selection: $codex.source) {
-                    ForEach(CodexOverviewModel.Source.allCases, id: \.self) { source in
+                Picker("Usage source", selection: $usage.source) {
+                    ForEach(UsageOverviewModel.Source.allCases, id: \.self) { source in
                         Text(source.rawValue).tag(source)
                     }
                 }
                 .fixedSize()
                 Spacer()
-                if codex.isImporting {
-                    if let report = codex.report, report.filesFound > 0 {
+                if usage.isImporting {
+                    if let report = usage.report, report.filesFound > 0 {
                         ProgressView(value: Double(report.filesChecked), total: Double(report.filesFound))
                             .frame(width: 64)
-                            .accessibilityLabel("Codex import progress")
+                            .accessibilityLabel("Usage import progress")
                     } else {
                         ProgressView().controlSize(.small)
                     }
-                    Button("Cancel Import") { codex.cancelImport() }
+                    Button("Cancel Import") { usage.cancelImport() }
                 } else {
-                    Button("Import Codex", systemImage: "square.and.arrow.down") { codex.startImport() }
-                        .help("Read usage metadata from local Codex session rollouts.")
+                    Menu("Import usage", systemImage: "square.and.arrow.down") {
+                        Button("Codex") { usage.startImport(.codex) }
+                        Button("Claude Code") { usage.startImport(.claudeCode) }
+                    }
+                    .fixedSize()
+                    .help("Read usage metadata from local coding sessions.")
                 }
             }
 
             HStack(spacing: 12) {
-                Label(codex.source == .demo ? "Demo data" : "Local Codex usage",
-                      systemImage: codex.source == .demo ? "flask" : "internaldrive")
+                Label(usage.source == .demo ? "Demo data" : "Local \(usage.source.rawValue) usage",
+                      systemImage: usage.source == .demo ? "flask" : "internaldrive")
                     .font(.callout.weight(.medium))
                     .foregroundStyle(palette.mutedText)
                 Spacer(minLength: 4)
@@ -170,7 +180,7 @@ struct OverviewDashboard: View {
 
     private func tokenTotals(palette: TokenlyPalette) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Token totals")
+            Text(usage.source == .demo ? "Token totals" : "Recorded token totals")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
@@ -193,8 +203,8 @@ struct OverviewDashboard: View {
                         .font(.caption)
                         .foregroundStyle(palette.mutedText)
 
-                    Text(codex.source == .demo ? demo.summary(for: range).tokens.formatted()
-                         : codex.overview?.periods[range]?.tokens.formatted() ?? "—")
+                    Text(usage.source == .demo ? demo.summary(for: range).tokens.formatted()
+                         : usage.overview?.periods[range]?.tokens.formatted() ?? "—")
                         .font(.title3.weight(.semibold))
                         .monospacedDigit()
                 }

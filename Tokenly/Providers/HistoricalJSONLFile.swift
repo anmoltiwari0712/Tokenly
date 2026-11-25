@@ -2,12 +2,13 @@ import CryptoKit
 import Darwin
 import Foundation
 
-struct CodexRolloutFile {
+struct HistoricalJSONLFile {
     private let handle: FileHandle
     private let identity: String
+    let url: URL
     let size: UInt64
 
-    init(url: URL) throws {
+    init(url: URL, format: String) throws {
         let descriptor = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard descriptor >= 0 else { throw CocoaError(.fileReadUnknown) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
@@ -16,8 +17,9 @@ struct CodexRolloutFile {
             throw CocoaError(.fileReadUnknown)
         }
         self.handle = handle
+        self.url = url
         size = UInt64(info.st_size)
-        identity = "codex-rollout-v1:\(info.st_dev):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)"
+        identity = "\(format):\(info.st_dev):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)"
     }
 
     static func sourceID(for url: URL) -> String {
@@ -39,13 +41,13 @@ struct CodexRolloutFile {
     }
 
     // A nil line is an oversized, newline-terminated record. An unterminated tail stays unread until a later import.
-    func readLines(_ consume: (Data?, UInt64) throws -> Bool) throws -> UInt64 {
-        try handle.seek(toOffset: 0)
+    func readLines(from resume: UInt64 = 0, _ consume: (Data?, UInt64) throws -> Bool) throws -> UInt64 {
+        try handle.seek(toOffset: resume)
         let lineLimit = 2 * 1_024 * 1_024
         var line = Data()
         var oversized = false
-        var offset: UInt64 = 0
-        var lastComplete: UInt64 = 0
+        var offset = resume
+        var lastComplete = resume
 
         while offset < size {
             try Task.checkCancellation()

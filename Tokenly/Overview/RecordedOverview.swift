@@ -1,10 +1,11 @@
 import Foundation
 import Observation
 
-struct CodexOverview: Sendable {
+struct RecordedOverview: Sendable {
     struct Period: Sendable {
         let tokens: Int
         let requests: Int
+        let hasIncompleteUsage: Bool
         let projects: Int
         let topModel: String?
         let topProject: String?
@@ -21,8 +22,9 @@ struct CodexOverview: Sendable {
     let periods: [OverviewRange: Period]
     var hasRecords: Bool { (periods[.allTime]?.requests ?? 0) > 0 }
 
-    static func load(from repository: any UsageRepository, now: Date = .now, calendar: Calendar = .current) async throws -> Self {
-        let records = try await repository.records(matching: UsageQuery(providerID: .codex)).filter { $0.timestamp <= now }
+    static func load(from repository: any UsageRepository, provider: ProviderID,
+                     now: Date = .now, calendar: Calendar = .current) async throws -> Self {
+        let records = try await repository.records(matching: UsageQuery(providerID: provider)).filter { $0.timestamp <= now }
         let today = calendar.startOfDay(for: now)
         let end = calendar.dateInterval(of: .day, for: now)?.end ?? today
         var periods: [OverviewRange: Period] = [:]
@@ -35,6 +37,7 @@ struct CodexOverview: Sendable {
             var bucketCounts = Array(repeating: 0, count: max(0, boundaries.count - 1))
             var bucket = 0
             var totals = UsageTotals()
+            var hasIncompleteUsage = false
             var models: [String: Int] = [:]
             var projects: [String: Int] = [:]
             for record in records where record.timestamp >= start {
@@ -42,6 +45,7 @@ struct CodexOverview: Sendable {
                 var usage = UsageTotals()
                 try usage.add(record)
                 try totals.add(record)
+                if record.reliability == .incomplete { hasIncompleteUsage = true }
                 let count = Int(usage.knownTokens ?? 0)
                 if let model = record.modelID { models[model, default: 0] += count }
                 if let project = record.projectID { projects[project, default: 0] += count }
@@ -52,6 +56,7 @@ struct CodexOverview: Sendable {
                 OverviewBucket(id: $0, start: boundaries[$0], end: boundaries[$0 + 1], tokens: bucketCounts[$0])
             }
             periods[range] = Period(tokens: Int(totals.knownTokens ?? 0), requests: totals.requestCount,
+                                    hasIncompleteUsage: hasIncompleteUsage,
                                     projects: projects.count, topModel: top(models),
                                     topProject: top(projects).map { URL(fileURLWithPath: $0).lastPathComponent },
                                     buckets: buckets, start: start, today: today)
@@ -79,12 +84,26 @@ struct CodexOverview: Sendable {
 }
 
 @MainActor @Observable
-final class CodexOverviewModel {
-    enum Source: String, CaseIterable { case demo = "Demo", codex = "Codex" }
+final class UsageOverviewModel {
+    enum Source: String, CaseIterable {
+        case demo = "Demo"
+        case codex = "Codex"
+        case claudeCode = "Claude Code"
+
+        var providerID: ProviderID? {
+            switch self {
+            case .demo: nil
+            case .codex: .codex
+            case .claudeCode: .claudeCode
+            }
+        }
+    }
 
     var source: Source = .demo
-    private(set) var overview: CodexOverview?
+    private var history: [ProviderID: RecordedOverview] = [:]
+    var overview: RecordedOverview? { source.providerID.flatMap { history[$0] } }
     private(set) var report: HistoricalImportReport?
+    private(set) var importSource: Source?
     private(set) var message: String?
     private(set) var isImporting = false
     private var importTask: Task<Void, Never>?
@@ -95,20 +114,35 @@ final class CodexOverviewModel {
         started = true
         do {
             let repository = try await SQLiteUsageRepository.open()
-            let saved = try await CodexOverview.load(from: repository)
-            guard !isImporting else { return }
-            overview = saved
-            if saved.hasRecords { source = .codex }
+            let codex = try await RecordedOverview.load(from: repository, provider: .codex)
+            let claude = try await RecordedOverview.load(from: repository, provider: .claudeCode)
+            if history[.codex] == nil { history[.codex] = codex }
+            if history[.claudeCode] == nil { history[.claudeCode] = claude }
+            guard importSource == nil, source == .demo else { return }
+            if codex.hasRecords { source = .codex }
+            else if claude.hasRecords { source = .claudeCode }
         } catch is CancellationError {
             started = false
         } catch {
-            if !isImporting { message = "Could not read recorded Codex usage." }
+            if !isImporting { message = "Could not read recorded usage." }
         }
     }
 
-    func startImport() {
-        guard !isImporting else { return }
+    func startImport(_ choice: Source) {
+        guard !isImporting, let provider = choice.providerID else { return }
+        let adapter: any HistoricalUsageAdapter
+        let home: URL
+        switch choice {
+        case .codex:
+            adapter = CodexImporter()
+            home = CodexImporter.defaultHome()
+        case .claudeCode:
+            adapter = ClaudeCodeImporter()
+            home = ClaudeCodeImporter.defaultHome()
+        case .demo: return
+        }
         isImporting = true
+        importSource = choice
         report = nil
         message = nil
         importTask = Task {
@@ -118,18 +152,18 @@ final class CodexOverviewModel {
             }
             do {
                 let repository = try await SQLiteUsageRepository.open()
-                let result = try await CodexImporter().run(home: CodexImporter.defaultHome(), repository: repository) { report in
+                let result = try await adapter.run(home: home, repository: repository) { report in
                     await self.updateProgress(report)
                 }
                 report = result
-                await reload()
-                if result.filesFound == 0 { message = "No readable Codex session rollouts found." }
+                await reload(choice, provider: provider)
+                if result.filesFound == 0 { message = "No readable \(choice.rawValue) transcripts found." }
             } catch is CancellationError {
-                await Task { await reload() }.value
+                await Task { await reload(choice, provider: provider) }.value
                 message = "Import cancelled. Completed files are saved."
             } catch {
-                await reload()
-                message = "The Codex import could not finish. Completed files are saved."
+                await reload(choice, provider: provider)
+                message = "The \(choice.rawValue) import could not finish. Completed files are saved."
             }
         }
     }
@@ -138,14 +172,13 @@ final class CodexOverviewModel {
 
     private func updateProgress(_ update: HistoricalImportReport) { report = update }
 
-    private func reload() async {
+    private func reload(_ choice: Source, provider: ProviderID) async {
         do {
             let repository = try await SQLiteUsageRepository.open()
-            let saved = try await CodexOverview.load(from: repository)
-            overview = saved
-            source = .codex
+            history[provider] = try await RecordedOverview.load(from: repository, provider: provider)
+            source = choice
         } catch {
-            message = "Could not read recorded Codex usage."
+            message = "Could not read recorded \(choice.rawValue) usage."
         }
     }
 }
