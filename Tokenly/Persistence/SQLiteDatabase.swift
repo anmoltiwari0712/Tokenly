@@ -39,8 +39,8 @@ final class SQLiteDatabase {
         return SQLiteStatement(handle: statement, database: self)
     }
 
-    func transaction<T>(_ perform: () throws -> T) throws -> T {
-        try execute("BEGIN IMMEDIATE")
+    func transaction<T>(writing: Bool = true, _ perform: () throws -> T) throws -> T {
+        try execute(writing ? "BEGIN IMMEDIATE" : "BEGIN")
         do {
             let result = try perform()
             try execute("COMMIT")

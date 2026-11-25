@@ -7,6 +7,7 @@ struct TokenlyWidgets: WidgetBundle {
         SingleProviderWidget()
         MultipleProvidersWidget()
         UsageOverviewWidget()
+        ProjectTrackerWidget()
     }
 }
 

@@ -5,6 +5,7 @@ struct MainWindowView: View {
     @Binding var selection: SidebarPage?
     let quotaMonitor: QuotaMonitor
     let usage: UsageOverviewModel
+    let projects: ProjectAnalyticsModel
     @State private var overviewRange: OverviewRange = .week
 
     var body: some View {
@@ -44,6 +45,8 @@ struct MainWindowView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .background(palette.background)
+                } else if page == .projects {
+                    ProjectsDashboard(model: projects, usage: usage)
                 } else {
                     pagePlaceholder(for: page, palette: palette)
                 }

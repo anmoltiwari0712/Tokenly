@@ -143,14 +143,15 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Show how usage is distributed across workspaces.
 
-- [ ] Implement project grouping, user corrections, and detail reports.
-- [ ] Add model and provider splits, heatmaps, and session details.
-- [ ] Add the project tracker widget.
+- [x] Implement project grouping, user corrections, and detail reports.
+- [x] Add model and provider splits, heatmaps, and session details.
+- [x] Add the project tracker widget.
+- [ ] Verify project selection, reload, and deep linking in a signed WidgetKit build.
 
 - **Dependencies** 4–6.
 - **Acceptance** Corrected projects have distinct, consistent totals and session details across reports and widgets.
-- **Sources** Future project views, storage, and project widget.
-- **Blockers** None known.
+- **Sources** `Tokenly/App/ProjectsDashboard.swift`, `Tokenly/Persistence/SQLiteProjects.swift`, `Tokenly/Persistence/ProjectAnalytics.swift`, and `Tokenly/Widgets/ProjectTrackerWidget.swift`.
+- **Blockers** The project widget compiles and uses the verified report aggregation. Displaying the installed widget requires full Xcode and a signing identity with the shared App Group.
 
 ## 12. Costs and Subscriptions
 

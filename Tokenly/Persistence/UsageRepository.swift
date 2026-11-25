@@ -47,6 +47,7 @@ enum UsageStoreError: LocalizedError, Equatable {
     case checkpointConflict(current: ImportCheckpoint?)
     case corruptData
     case numericOverflow
+    case invalidProjectChange
 
     var errorDescription: String? {
         switch self {
@@ -57,6 +58,7 @@ enum UsageStoreError: LocalizedError, Equatable {
         case .checkpointConflict: "The import checkpoint changed. Read it again before retrying the import."
         case .corruptData: "The usage database contains an unreadable value."
         case .numericOverflow: "The usage total cannot be represented exactly."
+        case .invalidProjectChange: "This project change couldn’t be applied."
         }
     }
 }

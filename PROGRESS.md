@@ -1,21 +1,12 @@
 # Development handoff
 
-- **Current milestone** Milestone 10 implementation and local verification are complete. Milestone 11 remains queued after the Providers follow-up.
-- **Last completed implementation** Milestone 10 — Gemini CLI.
-- **Implemented** Gemini CLI history imports automatically from supported main-session JSONL. Overview keeps this source independent of Antigravity. The adapter validates response totals, deduplicates by message UUID, and verifies workspace markers against the recorded project hash.
-- **Recently modified** `Tokenly/Providers/GeminiCLIImporter.swift`, the shared read-only reader, the Overview monitor and dashboard, the Xcode target, and importer tests.
-- **Build and test status** The Command Line Tools build and all 26 tests passed. An isolated audit reconciled the imported Gemini CLI response IDs, token buckets, timestamps, models, and workspace attribution against the local logs. A repeat scan inserted zero rows. The regular app displayed the same all-time results and duplicate diagnostics.
-- **Outstanding verification** Gemini CLI legacy JSON and nested subagent logs are outside the verified format. Antigravity workspace attribution and separate cache-write and reasoning counts are unavailable in the verified transcript format. Signed widgets, Notification Center delivery, the menu bar item with the main window closed, and real Claude Code usage import remain pending. This Mac has Command Line Tools, no signing identity, and no saved Claude Code transcripts.
-- **Most recent relevant commit** `Connect Antigravity and Claude Code quota sources`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
+- **Current milestone** Milestone 11 — Project Analytics. Implementation and local verification are complete. Signed WidgetKit delivery remains pending.
+- **Implemented** Projects groups verified workspace paths by local checkout. Users can add workspaces, rename projects, merge and restore projects, and correct individual sessions. Projects includes date filters, token and request totals, provider and model splits, a heatmap, usage by day, week, or month, and session details.
+- **Widget** Project Tracker uses the same seven-day aggregation as Projects. It shares aggregate usage and project labels through the App Group and follows merge redirects. It opens the selected project from its widget link.
+- **Verification** The Command Line Tools app built, the widget target sources typechecked, and all 32 tests passed. A local audit reconciled Projects plus Unassigned with the usage database for Today, 7 days, and All time. Native checks covered date filtering, the heatmap, light and dark appearance, and a narrow window. In an isolated database, the app preserved totals through a keyboard rename, merged project sessions, and updated both project and Unassigned totals after a session correction.
+- **Outstanding verification** Signed app and widget delivery, Notification Center delivery, and the menu bar item with the main window closed. Claude Code is signed out and has no saved local transcripts. Antigravity historical usage lacks verified workspace attribution and separate cache-write and reasoning counts. Gemini CLI history supports the verified main-session JSONL format. The verified Gemini CLI headless output carries session statistics.
+- **Most recent relevant commit** `Add project analytics and tracker widget`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
 
-## Providers follow-up
+## Start Milestone 12 when assigned
 
-Providers now displays live Codex and Antigravity windows, each provider’s observation time, and upcoming resets. The local app displayed live resets for Codex and both Antigravity model groups. All four parsed Antigravity allowance windows matched the official CLI response. Historical token totals and Overview shortcuts remain available separately.
-
-Claude Code status-line capture is implemented and verified with synthetic subscription windows. This Mac’s Claude Code CLI is signed out. Gemini CLI keeps local usage and a link to its supported interactive quota command. The Command Line Tools app build, widget source typecheck, and all 30 tests passed.
-
-## Start Milestone 11 when assigned
-
-1. Read the Project Analytics milestone in [TASKS.md](TASKS.md) and the workspace and accounting contracts in [ARCHITECTURE.md](ARCHITECTURE.md).
-2. Define grouping and user corrections for verified workspace paths and for unassigned usage.
-3. Build and verify project analytics and snapshot sharing. Update the roadmap and handoff, commit, and push to private `origin`.
+Read Costs and Subscriptions in [TASKS.md](TASKS.md) and the accounting contracts in [ARCHITECTURE.md](ARCHITECTURE.md). Keep estimated API-equivalent value, observed API spending, and subscription cost distinct.

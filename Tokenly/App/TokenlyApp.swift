@@ -26,12 +26,17 @@ struct TokenlyApp: App {
     var body: some Scene {
         Window("Tokenly", id: Self.mainWindowID) {
             MainWindowView(selection: $selection, quotaMonitor: appDelegate.quotaMonitor,
-                           usage: appDelegate.usageOverview)
+                               usage: appDelegate.usageOverview, projects: appDelegate.projects)
                 .frame(minWidth: 640, minHeight: 480)
                 .onOpenURL { url in
                     switch TokenlyWidgetLink(url: url) {
                     case .overview: selection = .overview
                     case .providers: selection = .providers
+                    case .project(let id):
+                        appDelegate.projects.selection = id.map(ProjectSelection.project)
+                        appDelegate.projects.range = .week
+                        appDelegate.projects.refresh()
+                        selection = .projects
                     case nil: break
                     }
                 }
@@ -67,11 +72,13 @@ struct TokenlyApp: App {
 private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let quotaMonitor = QuotaMonitor()
     let usageOverview = UsageOverviewModel()
+    let projects = ProjectAnalyticsModel()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
         quotaMonitor.refresh()
-        usageOverview.startMonitoring()
+        projects.refresh()
+        usageOverview.startMonitoring(projects: projects)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

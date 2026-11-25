@@ -1,7 +1,7 @@
 import Foundation
 
 actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
-    private static let schemaVersion: Int32 = 1
+    private static let schemaVersion: Int32 = 2
     private static let locale = Locale(identifier: "en_US_POSIX")
     private let database: SQLiteDatabase
 
@@ -17,6 +17,7 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
             attributes: [.posixPermissions: 0o700]
         )
         let database = try SQLiteDatabase(file: file)
+        try database.execute("PRAGMA foreign_keys = ON")
         try Self.migrate(database)
         try database.execute("PRAGMA journal_mode = WAL")
         self.database = database
@@ -51,6 +52,47 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
         var totals = UsageTotals()
         try scan(query, ordered: false) { try totals.add($0) }
         return totals
+    }
+
+    func projectHistory(for provider: ProviderID) throws -> (catalog: ProjectCatalog, records: [UsageRecord]) {
+        try database.transaction(writing: false) {
+            let catalog = try SQLiteProjects(database: database).catalog()
+            return (catalog, try records(matching: UsageQuery(providerID: provider)))
+        }
+    }
+
+    func projectReports(starting start: Date?, through now: Date, calendar: Calendar) throws -> ProjectReports {
+        try database.transaction(writing: false) {
+            let catalog = try SQLiteProjects(database: database).catalog()
+            var reports: [ProjectSelection: ProjectReport] = [:]
+            try scan(UsageQuery(), ordered: false, starting: start, through: now) { record in
+                try reports[catalog.selection(for: record), default: ProjectReport()].add(record, calendar: calendar)
+            }
+            return ProjectReports(catalog: catalog, reports: reports, today: calendar.startOfDay(for: now))
+        }
+    }
+
+    func createProject(at folder: URL) throws -> UUID {
+        guard folder.isFileURL, let root = SQLiteProjects.fileURL(folder.path) else {
+            throw UsageStoreError.invalidProjectChange
+        }
+        return try database.transaction { try SQLiteProjects(database: database).project(for: root) }
+    }
+
+    func renameProject(_ id: UUID, to name: String) throws {
+        try SQLiteProjects(database: database).rename(id, to: name)
+    }
+
+    func mergeProject(_ source: UUID, into target: UUID) throws {
+        try SQLiteProjects(database: database).merge(source, into: target)
+    }
+
+    func restoreProject(_ id: UUID) throws {
+        try SQLiteProjects(database: database).restore(id)
+    }
+
+    func correctProject(for session: ProjectSessionKey, to selection: ProjectSelection?) throws {
+        try database.transaction { try SQLiteProjects(database: database).assign(session, to: selection) }
     }
 
     func checkpoint(for source: ImportSource) throws -> ImportCheckpoint? {
@@ -88,17 +130,25 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
                 ON CONFLICT(provider_id, request_id) DO NOTHING
                 """)
             var inserted = 0
+            var newWorkspaces = Set<String>()
             for record in batch.records {
                 try Task.checkCancellation()
                 try insert.bind(Self.values(for: record, source: batch.source))
                 _ = try insert.step()
                 inserted += database.changes
+                if database.changes > 0, let workspace = record.projectID {
+                    newWorkspaces.insert(workspace)
+                }
             }
 
             try Task.checkCancellation()
             if replay {
                 guard inserted == 0 else { throw UsageStoreError.checkpointConflict(current: current) }
             } else {
+                let projects = SQLiteProjects(database: database)
+                for workspace in newWorkspaces.sorted() {
+                    try projects.register(workspace: workspace)
+                }
                 try save(next, for: batch.source)
             }
             return UsageImportResult(inserted: inserted, duplicates: batch.records.count - inserted)
@@ -118,13 +168,22 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
         _ = try statement.step()
     }
 
-    private func scan(_ query: UsageQuery, ordered: Bool, forEach: (UsageRecord) throws -> Void) throws {
+    private func scan(_ query: UsageQuery, ordered: Bool, starting start: Date? = nil, through end: Date? = nil,
+                      forEach: (UsageRecord) throws -> Void) throws {
         try Task.checkCancellation()
         var conditions: [String] = []
         var values: [SQLiteValue] = []
         if let interval = query.interval {
             conditions += ["timestamp >= ?", "timestamp < ?"]
             values += [.real(interval.start.timeIntervalSinceReferenceDate), .real(interval.end.timeIntervalSinceReferenceDate)]
+        }
+        if let start {
+            conditions.append("timestamp >= ?")
+            values.append(.real(start.timeIntervalSinceReferenceDate))
+        }
+        if let end {
+            conditions.append("timestamp <= ?")
+            values.append(.real(end.timeIntervalSinceReferenceDate))
         }
         if let provider = query.providerID {
             conditions.append("provider_id = ?")
@@ -227,6 +286,11 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
             switch version {
             case 0:
                 try database.execute(initialSchema)
+                try database.execute(SQLiteProjects.schema)
+                try database.execute("PRAGMA user_version = \(schemaVersion)")
+            case 1:
+                try database.execute(SQLiteProjects.schema)
+                try SQLiteProjects(database: database).registerExistingWorkspaces()
                 try database.execute("PRAGMA user_version = \(schemaVersion)")
             case schemaVersion:
                 break

@@ -22,9 +22,11 @@ struct RecordedOverview: Sendable {
     let periods: [OverviewRange: Period]
     var hasRecords: Bool { (periods[.allTime]?.requests ?? 0) > 0 }
 
-    static func load(from repository: any UsageRepository, provider: ProviderID,
+    static func load(from repository: SQLiteUsageRepository, provider: ProviderID,
                      now: Date = .now, calendar: Calendar = .current) async throws -> Self {
-        let records = try await repository.records(matching: UsageQuery(providerID: provider)).filter { $0.timestamp <= now }
+        let history = try await repository.projectHistory(for: provider)
+        let records = history.records.filter { $0.timestamp <= now }
+        let names = Dictionary(uniqueKeysWithValues: history.catalog.projects.map { ($0.id.uuidString, $0.name) })
         let today = calendar.startOfDay(for: now)
         let end = calendar.dateInterval(of: .day, for: now)?.end ?? today
         var periods: [OverviewRange: Period] = [:]
@@ -48,7 +50,9 @@ struct RecordedOverview: Sendable {
                 if record.reliability == .incomplete { hasIncompleteUsage = true }
                 let count = Int(usage.knownTokens ?? 0)
                 if let model = record.modelID { models[model, default: 0] += count }
-                if let project = record.projectID { projects[project, default: 0] += count }
+                if case .project(let id) = history.catalog.selection(for: record) {
+                    projects[id.uuidString, default: 0] += count
+                }
                 while bucket + 1 < boundaries.count && boundaries[bucket + 1] <= record.timestamp { bucket += 1 }
                 if bucket < bucketCounts.count { bucketCounts[bucket] += count }
             }
@@ -58,7 +62,7 @@ struct RecordedOverview: Sendable {
             periods[range] = Period(tokens: Int(totals.knownTokens ?? 0), requests: totals.requestCount,
                                     hasIncompleteUsage: hasIncompleteUsage,
                                     projects: projects.count, topModel: top(models),
-                                    topProject: top(projects).map { URL(fileURLWithPath: $0).lastPathComponent },
+                                    topProject: top(projects).flatMap { names[$0] },
                                     buckets: buckets, start: start, today: today)
         }
         return Self(periods: periods)
@@ -137,6 +141,7 @@ final class UsageOverviewModel {
     private var calendars: [ProviderID: Calendar] = [:]
     private var status: [ProviderID: ImportStatus] = [:]
     @ObservationIgnored private var monitoringTask: Task<Void, Never>?
+    @ObservationIgnored private var projectRevision = 0
 
     private struct Collector {
         let source: Source
@@ -144,7 +149,7 @@ final class UsageOverviewModel {
         let home: URL
     }
 
-    func startMonitoring() {
+    func startMonitoring(projects: ProjectAnalyticsModel) {
         guard monitoringTask == nil else { return }
         monitoringTask = Task { [weak self] in
             let collectors: [Collector] = [
@@ -155,9 +160,20 @@ final class UsageOverviewModel {
             ]
             while !Task.isCancelled, self != nil {
                 await self?.refresh(collectors)
+                projects.historyDidUpdate(self?.history.mapValues { $0.periods[.allTime]?.requests ?? 0 } ?? [:])
                 do { try await Task.sleep(for: .seconds(30)) }
                 catch { return }
             }
+        }
+    }
+
+    func projectCorrectionsDidChange() async {
+        projectRevision += 1
+        calendars.removeAll()
+        guard let repository = try? await SQLiteUsageRepository.open() else { return }
+        for source in Source.allCases {
+            guard let provider = source.providerID else { continue }
+            try? await reload(source, provider: provider, from: repository)
         }
     }
 
@@ -201,6 +217,7 @@ final class UsageOverviewModel {
     }
 
     private func reload(_ source: Source, provider: ProviderID, from repository: SQLiteUsageRepository) async throws {
+        let revision = projectRevision
         let now = Date.now
         let calendar = Calendar.current
         let previous = history[provider]?.periods[.allTime]
@@ -209,6 +226,7 @@ final class UsageOverviewModel {
                 || calendars[provider] != calendar else { return }
 
         let overview = try await RecordedOverview.load(from: repository, provider: provider, now: now, calendar: calendar)
+        guard revision == projectRevision else { return }
         history[provider] = overview
         calendars[provider] = calendar
         if sourceWithHistory == nil && overview.hasRecords { sourceWithHistory = source }

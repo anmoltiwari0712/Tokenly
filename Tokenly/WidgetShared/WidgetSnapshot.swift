@@ -1,12 +1,46 @@
 import Foundation
 
 struct WidgetSnapshot: Codable, Equatable, Sendable {
-    static let currentVersion = 3
+    static let currentVersion = 4
 
     let version: Int
     let isDemo: Bool
     let quotas: QuotaSnapshot
     let usage: WidgetUsage?
+    var projects: WidgetProjects? = nil
+}
+
+struct WidgetProjects: Codable, Equatable, Sendable {
+    let items: [WidgetProject]
+    let redirects: [UUID: UUID]
+    let timeZone: TimeZone
+    let validUntil: Date
+
+    func project(for id: UUID) -> WidgetProject? {
+        let current = redirects[id] ?? id
+        return items.first { $0.id == current }
+    }
+}
+
+struct WidgetProject: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    let name: String
+    let days: [WidgetProjectDay]
+    let tokens: Int64?
+    let requestCount: Int
+    let incomplete: Bool
+    let estimatedValue: [WidgetProjectValue]
+}
+
+struct WidgetProjectDay: Codable, Equatable, Sendable {
+    let date: Date
+    let tokens: Int64?
+}
+
+struct WidgetProjectValue: Codable, Equatable, Sendable {
+    let currencyCode: String
+    let amount: Decimal
+    let requestCount: Int
 }
 
 struct WidgetUsage: Codable, Equatable, Sendable {
@@ -41,19 +75,36 @@ enum TokenlyWidgetKind: String, CaseIterable {
     case provider = "TokenlyProviderQuota"
     case providers = "TokenlyProviderQuotas"
     case overview = "TokenlyUsageOverview"
+    case project = "TokenlyProjectTracker"
 }
 
-enum TokenlyWidgetLink: String {
+enum TokenlyWidgetLink: Equatable {
     case overview
     case providers
+    case project(UUID?)
 
-    var url: URL { URL(string: "tokenly://\(rawValue)")! }
+    var url: URL {
+        switch self {
+        case .overview: URL(string: "tokenly://overview")!
+        case .providers: URL(string: "tokenly://providers")!
+        case .project(let id): URL(string: "tokenly://projects" + (id.map { "/\($0.uuidString)" } ?? ""))!
+        }
+    }
 
     init?(url: URL) {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.scheme?.lowercased() == "tokenly", let host = parts.host?.lowercased(),
               parts.user == nil, parts.password == nil, parts.port == nil,
-              parts.path.isEmpty || parts.path == "/", parts.query == nil, parts.fragment == nil else { return nil }
-        self.init(rawValue: host)
+              parts.query == nil, parts.fragment == nil else { return nil }
+        let isRoot = parts.path.isEmpty || parts.path == "/"
+        switch host {
+        case "overview" where isRoot: self = .overview
+        case "providers" where isRoot: self = .providers
+        case "projects" where isRoot: self = .project(nil)
+        case "projects":
+            guard let id = UUID(uuidString: String(parts.path.dropFirst())) else { return nil }
+            self = .project(id)
+        default: return nil
+        }
     }
 }

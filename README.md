@@ -24,8 +24,8 @@ To install the local build, drag `Tokenly.app` into Applications. It then opens 
 
 1. Select the same Apple development team for `Tokenly` and `TokenlyWidgets` in Xcode. Register an App Group with that team and set the project’s `TOKENLY_APP_GROUP` to its identifier. The default is `group.com.tokenly.app`. Set `TOKENLY_BUNDLE_ID` if your team uses a different app bundle ID. Both targets use that base ID and the same App Group setting. [Apple App Group setup](https://developer.apple.com/documentation/xcode/accessing-app-group-containers)
 2. Build and launch the signed `Tokenly` scheme. The app embeds `TokenlyWidgets.appex` in `Contents/PlugIns` and publishes quota snapshots when observations change.
-3. Control-click the desktop, choose **Edit Widgets**, and search for **Tokenly**. Add **Provider Quota**, **Provider Quotas**, or **Usage Overview**. Use **Edit Widget** to choose the providers shown in the small and medium widgets.
-4. Check that the widgets agree with the most constrained window for each selected provider in Providers. Click a quota widget to open Providers or the overview widget to open Overview.
+3. Control-click the desktop, choose **Edit Widgets**, and search for **Tokenly**. Add **Provider Quota**, **Provider Quotas**, **Usage Overview**, or **Project Tracker**. Use **Edit Widget** to choose a provider or project.
+4. Compare Project Tracker with the same project and **7 days** in Projects. Click the tracker to open that project. Click a quota widget to open Providers or the overview widget to open Overview.
 
 ## Provider support and privacy
 
@@ -45,6 +45,12 @@ Tokenly checks local Codex, Claude Code, Antigravity, and Gemini CLI usage at la
 - **Gemini CLI** reads supported main-session `session-*.jsonl` logs from the `gemini` tool. The importer validates cached input, tool prompt tokens, output, and reasoning against the recorded response total. It assigns a workspace when the project marker matches the session. [Gemini CLI session management](https://geminicli.com/docs/cli/session-management/)
 
 Use **Usage source** to select **Codex**, **Claude Code**, **Antigravity**, **Gemini CLI**, or **Demo**. Recorded totals reflect the supported local responses imported for that provider. Costs and credits are unavailable for these sources. Demo includes labeled sample usage, spending, estimates, and credits. Tokenly stores imported usage metadata locally.
+
+## Project analytics
+
+Open **Projects** to view recorded tokens, request counts, session details, provider and model splits, and activity by day, week, or month. **All projects** compares workspace totals for the selected date range. **Unassigned** keeps usage with no verified workspace visible.
+
+The **Manage projects** menu can add a workspace folder, rename a project, merge projects, or restore a merged project. Open a session and use **Correct project** to choose its workspace or return to the provider’s original attribution. Corrections also update the active-project metrics in Overview and the weekly Project Tracker widget. Tokenly keeps imported workspace metadata for future corrections.
 
 ## Data engine tests
 
