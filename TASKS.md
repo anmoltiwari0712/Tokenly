@@ -100,14 +100,15 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Present genuine allowance and reset information.
 
-- [ ] Investigate officially supported quota interfaces.
-- [ ] Surface available allowance values, reset times, and stale states.
-- [ ] Connect quotas to the menu bar and widgets and add notifications.
+- [x] Confirm the documented Codex App Server quota interface against the locally signed-in CLI.
+- [x] Surface reported allowance windows, reset times, and stale states.
+- [x] Connect quotas to the menu bar and widget snapshots and add opt-in notifications.
+- [ ] Verify WidgetKit and App Group delivery in a signed build.
 
 - **Dependencies** 3–4 and the provider adapter from 6.
 - **Acceptance** At least one supported provider supplies genuine quota data through Tokenly.
-- **Sources** Future provider adapters, menu bar, widget snapshots, and notifications.
-- **Blockers** A supported quota interface must be confirmed.
+- **Sources** `Tokenly/Providers/CodexQuotaClient.swift`, `Tokenly/Domain/QuotaSnapshot.swift`, `Tokenly/App/QuotaMonitor.swift`, the quota panel, and widget snapshots.
+- **Blockers** Signed widget delivery requires full Xcode and an App Group signing identity. The live account returned one window. Both-window handling and alert transitions were checked with fixtures.
 
 ## 9. Antigravity Integration
 

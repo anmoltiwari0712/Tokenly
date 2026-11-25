@@ -23,24 +23,24 @@ To install the local build, drag `Tokenly.app` into Applications. It then opens 
 ## Native widgets
 
 1. Select the same Apple development team for `Tokenly` and `TokenlyWidgets` in Xcode. Register an App Group with that team and set the project’s `TOKENLY_APP_GROUP` to its identifier. The default is `group.com.tokenly.app`. Set `TOKENLY_BUNDLE_ID` if your team uses a different app bundle ID. Both targets use that base ID and the same App Group setting. [Apple App Group setup](https://developer.apple.com/documentation/xcode/accessing-app-group-containers)
-2. Build and launch the signed `Tokenly` scheme. The app embeds `TokenlyWidgets.appex` in `Contents/PlugIns` and publishes a demo usage snapshot at launch and when the menu bar refreshes.
+2. Build and launch the signed `Tokenly` scheme. The app embeds `TokenlyWidgets.appex` in `Contents/PlugIns` and publishes Codex quota snapshots after each successful refresh.
 3. Control-click the desktop, choose **Edit Widgets**, and search for **Tokenly**. Add **Provider Quota**, **Provider Quotas**, or **Usage Overview**. Use **Edit Widget** to choose the providers shown in the small and medium widgets.
-4. Check that the widgets show the latest demo values after refreshing in the menu bar. Click a quota widget to open Providers or the overview widget to open Overview.
+4. Check that the widgets agree with the most constrained Codex window in Providers. Click a quota widget to open Providers or the overview widget to open Overview.
 
 ## Provider support and privacy
 
-Overview displays labeled demo usage, API spending, estimates, and credits. Click the gauge in the macOS menu bar for demo provider quotas, reset countdowns, and dashboard shortcuts. Use **Options → Indicator** to change what the gauge displays.
+Overview displays labeled demo usage, API spending, estimates, and credits. The **Providers** page and the menu bar gauge show live Codex account quota when an installed Codex CLI or ChatGPT-bundled CLI is signed in. Refresh runs at launch, every five minutes while Tokenly runs, and at a reported reset boundary when it falls between checks. A reading expires after 15 minutes. The menu bar and widgets use the window with the lowest reported remaining percentage. **Options → Indicator** changes the gauge, and **Options → Quota alerts** enables macOS alerts when observed remaining allowance crosses 20% or reaches zero. Other providers show unavailable quota. [Codex App Server rate limits](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 
 In Overview, choose **Import usage**, then **Codex** or **Claude Code**. Tokenly shows new responses, duplicates, skipped records, and other import diagnostics in the disclosure below the chart.
 
 - **Codex** reads OpenAI `token_usage_record` rollouts from the `0.171.0` line in `sessions` and `archived_sessions` under `~/.codex` or an absolute `CODEX_HOME` supplied to Tokenly.
 - **Claude Code** reads main-session `projects/<project>/<session>.jsonl` transcripts under `~/.claude` or an absolute `CLAUDE_CONFIG_DIR` supplied to Tokenly. The importer accepts the finalized usage fields from the Claude Code `2.1` line starting at `2.1.97`. [Claude Code transcript locations](https://code.claude.com/docs/en/claude-directory), [Claude Code 2.1.97 changelog](https://code.claude.com/docs/en/changelog#2-1-97)
 
-Use **Usage source** to select **Codex**, **Claude Code**, or **Demo**. Recorded totals reflect the supported local responses imported for that provider. Costs and credits are unavailable for these sources. Tokenly stores usage metadata locally and requires no account or backend.
+Use **Usage source** to select **Codex**, **Claude Code**, or **Demo**. Recorded totals reflect the supported local responses imported for that provider. Costs and credits are unavailable for these sources. Tokenly stores imported usage metadata locally. Live quota uses the existing Codex sign-in through its App Server.
 
 ## Data engine tests
 
-The test suite uses temporary SQLite files and synthetic usage records. With full Xcode selected, run `swift test --disable-swift-testing`. With Xcode Command Line Tools, run the same cases through Swift Testing.
+The test suite uses temporary SQLite files and synthetic usage and quota fixtures. With full Xcode selected, run `swift test --disable-swift-testing`. With Xcode Command Line Tools, run the same cases through Swift Testing.
 
 ```sh
 xcrun swift test --disable-xctest --enable-swift-testing

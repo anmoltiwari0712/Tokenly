@@ -1,3 +1,5 @@
+import Foundation
+
 enum QuotaIndicator: String, CaseIterable, Identifiable {
     case icon = "Icon only"
     case provider = "Provider percentage"
@@ -7,18 +9,27 @@ enum QuotaIndicator: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    func label(for snapshot: QuotaSnapshot, selectedProvider: ProviderID) -> String? {
+    func label(for snapshot: QuotaSnapshot, selectedProvider: ProviderID, at date: Date) -> String? {
+        let statuses = ProviderID.allCases.map {
+            snapshot.status(for: snapshot.quota(for: $0)?.tightestWindow, at: date)
+        }
+        func percentage(for provider: ProviderID) -> String {
+            let window = snapshot.quota(for: provider)?.tightestWindow
+            return snapshot.remaining(for: window, at: date).map { (Double($0) / 100).formatted(.percent) } ?? "—"
+        }
+
         switch self {
         case .icon:
-            nil
+            return nil
         case .provider:
-            snapshot.providers.first { $0.id == selectedProvider }?.percentLabel ?? "—"
+            return percentage(for: selectedProvider)
         case .percentages:
-            snapshot.providers.map(\.percentLabel).joined(separator: " · ")
+            return ProviderID.allCases.map(percentage).joined(separator: " · ")
         case .exhaustedCount:
-            snapshot.providers.count { $0.status == .exhausted }.formatted()
+            let hasCurrentQuota = statuses.contains { [.healthy, .nearLimit, .exhausted].contains($0) }
+            return hasCurrentQuota ? statuses.count { $0 == .exhausted }.formatted() : "—"
         case .compact:
-            snapshot.providers.map { $0.status.compactLabel }.joined(separator: " ")
+            return statuses.map(\.compactLabel).joined(separator: " ")
         }
     }
 }

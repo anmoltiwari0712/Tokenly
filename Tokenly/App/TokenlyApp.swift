@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct TokenlyApp: App {
@@ -6,19 +7,12 @@ struct TokenlyApp: App {
 
     @NSApplicationDelegateAdaptor(TokenlyAppDelegate.self) private var appDelegate
     @State private var selection: SidebarPage? = .overview
-    @State private var quotaFeed: DemoQuotaFeed
     @AppStorage("quotaIndicator") private var indicator: QuotaIndicator = .icon
     @AppStorage("quotaIndicatorProvider") private var indicatorProvider: ProviderID = .codex
 
-    init() {
-        let feed = DemoQuotaFeed()
-        _quotaFeed = State(initialValue: feed)
-        publishWidgetSnapshot(feed.snapshot)
-    }
-
     var body: some Scene {
         Window("Tokenly", id: Self.mainWindowID) {
-            MainWindowView(selection: $selection)
+            MainWindowView(selection: $selection, quotaMonitor: appDelegate.quotaMonitor)
                 .frame(minWidth: 640, minHeight: 480)
                 .onOpenURL { url in
                     switch TokenlyWidgetLink(url: url) {
@@ -33,17 +27,14 @@ struct TokenlyApp: App {
 
         MenuBarExtra {
             QuotaMenu(
-                snapshot: quotaFeed.snapshot,
+                monitor: appDelegate.quotaMonitor,
                 indicator: $indicator,
                 indicatorProvider: $indicatorProvider,
-                refresh: {
-                    quotaFeed.refresh()
-                    publishWidgetSnapshot(quotaFeed.snapshot)
-                },
                 selectPage: { selection = $0 }
             )
         } label: {
-            let title = indicator.label(for: quotaFeed.snapshot, selectedProvider: indicatorProvider)
+            let monitor = appDelegate.quotaMonitor
+            let title = indicator.label(for: monitor.snapshot, selectedProvider: indicatorProvider, at: monitor.indicatorDate)
             Label {
                 if let title {
                     Text(title).monospacedDigit()
@@ -52,16 +43,25 @@ struct TokenlyApp: App {
                 Image(systemName: "gauge.with.dots.needle.50percent")
             }
             .labelStyle(.titleAndIcon)
-            .accessibilityLabel(title.map { "Tokenly demo quotas, \($0)" } ?? "Tokenly demo quotas")
+            .accessibilityLabel(title.map { "Tokenly quotas, \($0)" } ?? "Tokenly quotas")
         }
         .menuBarExtraStyle(.window)
     }
-
-    private func publishWidgetSnapshot(_ snapshot: QuotaSnapshot) {
-        Task { await WidgetSnapshotPublisher.shared.publish(snapshot) }
-    }
 }
 
-private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate {
+@MainActor
+private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    let quotaMonitor = QuotaMonitor()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+        quotaMonitor.refresh()
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }

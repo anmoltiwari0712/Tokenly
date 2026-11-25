@@ -132,12 +132,14 @@
 				A10000000000000000000068 /* RecordedOverview.swift in Sources */,
 				A1000000000000000000006B /* HistoricalJSONLImport.swift in Sources */,
 				A1000000000000000000006C /* ClaudeCodeImporter.swift in Sources */,
+				A1000000000000000000006E /* CodexQuotaClient.swift in Sources */,
+				A10000000000000000000070 /* QuotaMonitor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A1000000000000000000000C /* App */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000012, A10000000000000000000013, A10000000000000000000014, A10000000000000000000040);
+			children = (A10000000000000000000012, A10000000000000000000013, A10000000000000000000014, A10000000000000000000040, A1000000000000000000006F);
 			path = App;
 			sourceTree = "<group>";
 		};
@@ -149,7 +151,7 @@
 		};
 		A1000000000000000000000E /* Domain */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000016, A1000000000000000000003E);
+			children = (A10000000000000000000016, A1000000000000000000003E, A10000000000000000000024);
 			path = Domain;
 			sourceTree = "<group>";
 		};
@@ -202,7 +204,7 @@
 		A10000000000000000000022 /* OverviewUsageChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001F; };
 		A10000000000000000000023 /* MenuBar */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000024, A10000000000000000000025, A10000000000000000000026);
+			children = (A10000000000000000000025, A10000000000000000000026);
 			path = MenuBar;
 			sourceTree = "<group>";
 		};
@@ -261,6 +263,7 @@
 			files = (
 				A1000000000000000000004B /* ProviderID.swift in Widget Sources */,
 				A1000000000000000000004D /* WidgetSnapshot.swift in Widget Sources */,
+				A10000000000000000000071 /* QuotaSnapshot.swift in Widget Sources */,
 				A10000000000000000000053 /* TokenlyPalette.swift in Widget Sources */,
 				A1000000000000000000004F /* WidgetConfiguration.swift in Sources */,
 				A10000000000000000000050 /* WidgetTimeline.swift in Sources */,
@@ -323,7 +326,7 @@
 		A1000000000000000000005D /* SQLiteDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000059; };
 		A1000000000000000000005A /* SQLiteUsageRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteUsageRepository.swift; sourceTree = "<group>"; };
 		A1000000000000000000005E /* SQLiteUsageRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000005A; };
-		A10000000000000000000060 /* Providers */ = {isa = PBXGroup; children = (A10000000000000000000061, A10000000000000000000062, A10000000000000000000063, A10000000000000000000069, A1000000000000000000006A); path = Providers; sourceTree = "<group>"; };
+		A10000000000000000000060 /* Providers */ = {isa = PBXGroup; children = (A10000000000000000000061, A10000000000000000000062, A10000000000000000000063, A10000000000000000000069, A1000000000000000000006A, A1000000000000000000006D); path = Providers; sourceTree = "<group>"; };
 		A10000000000000000000061 /* CodexRolloutParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexRolloutParser.swift; sourceTree = "<group>"; };
 		A10000000000000000000065 /* CodexRolloutParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061; };
 		A10000000000000000000062 /* HistoricalJSONLFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoricalJSONLFile.swift; sourceTree = "<group>"; };
@@ -336,6 +339,11 @@
 		A1000000000000000000006B /* HistoricalJSONLImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000069; };
 		A1000000000000000000006A /* ClaudeCodeImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodeImporter.swift; sourceTree = "<group>"; };
 		A1000000000000000000006C /* ClaudeCodeImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006A; };
+		A1000000000000000000006D /* CodexQuotaClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexQuotaClient.swift; sourceTree = "<group>"; };
+		A1000000000000000000006E /* CodexQuotaClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006D; };
+		A1000000000000000000006F /* QuotaMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaMonitor.swift; sourceTree = "<group>"; };
+		A10000000000000000000070 /* QuotaMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006F; };
+		A10000000000000000000071 /* QuotaSnapshot.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000024; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

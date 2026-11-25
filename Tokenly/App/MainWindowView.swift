@@ -3,6 +3,7 @@ import SwiftUI
 struct MainWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Binding var selection: SidebarPage?
+    let quotaMonitor: QuotaMonitor
     @State private var overviewRange: OverviewRange = .week
     @State private var usage = UsageOverviewModel()
 
@@ -29,6 +30,14 @@ struct MainWindowView: View {
             Group {
                 if page == .overview {
                     OverviewDashboard(range: $overviewRange, usage: usage)
+                } else if page == .providers {
+                    ScrollView {
+                        QuotaPanel(monitor: quotaMonitor)
+                            .frame(maxWidth: 480)
+                            .padding(24)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .background(palette.background)
                 } else {
                     pagePlaceholder(for: page, palette: palette)
                 }

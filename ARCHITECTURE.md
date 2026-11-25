@@ -10,10 +10,10 @@
 | `Tokenly/Design/TokenlyPalette.swift` | System-aware color palette. The branded green is the dark appearance accent. Light appearance uses a darker green for contrast and semantic system surfaces. |
 | `Tokenly/Domain` | Codable, Sendable provider identifiers, normalized usage records, token buckets, reliability, and currency amounts. Domain code depends only on Foundation. |
 | `Tokenly/Persistence` | SQLite migration, normalized records and queries, atomic imports, and checked token and cost totals. |
-| `Tokenly/Providers` | Historical usage adapters for Codex and Claude Code with a bounded, read-only JSONL reader. |
-| `Tokenly/MenuBar` | Quota snapshots, local demo feed, indicator formats, and native quota panel. |
+| `Tokenly/Providers` | Historical usage adapters for Codex and Claude Code with a bounded, read-only JSONL reader. A Codex App Server client reads account quota. |
+| `Tokenly/MenuBar` | Indicator formats and the native quota panel shared by the status item and Providers. |
 | `Tokenly/Overview` | Overview metrics, interactive Swift Charts, and deterministic sample usage. |
-| `Tokenly/App/WidgetSnapshotPublisher.swift` | Converts app-side demo usage and quotas to the extension’s display schema, writes it, then requests timelines. |
+| `Tokenly/App/WidgetSnapshotPublisher.swift` | Writes sanitized quota observations and requests widget timelines. |
 | `Tokenly/WidgetShared` | Versioned snapshot, atomic file storage, widget kinds, and parsed app routes shared by both targets. |
 | `Tokenly/Widgets` | Sandboxed WidgetKit extension with provider configuration, timelines, and small, medium, and large layouts. |
 
@@ -21,7 +21,13 @@ The shared `Tokenly` scheme builds the app and embeds the `TokenlyWidgets` exten
 
 Overview uses isolated Foundation fixtures with 90 days of sample history ending on the local day the view opens. Range totals and chart buckets come from the same entries. Today groups by hour, 7 and 30 days group by day, and All time groups in seven-day intervals. Trailing ranges include today. Spending and API-equivalent estimates follow the selected range. Credits show the current sample balance. These fixtures use their own entry type and stay outside normalized provider records.
 
-The app owns an in-memory quota snapshot shared by the status item and its panel. Refresh replaces the snapshot with local demo data. Native timer text displays countdowns and the panel updates at reset boundaries. The indicator format and selected provider use `AppStorage`. Panel actions set the shared sidebar selection and open the existing `main` window. Closing the last window keeps the app running for menu bar access.
+## Live quota monitoring
+
+Tokenly asks the installed Codex CLI or the CLI bundled with ChatGPT for `account/rateLimits/read` using App Server over stdio. Codex manages its own sign-in. The client initializes the connection, sends the read request, and bounds the time and output it accepts from the subprocess. Tokenly stores only the normalized windows and local observation time. [Codex App Server rate limits](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
+
+The canonical Codex bucket provides primary and secondary windows when available. Each window keeps its own duration and Unix reset timestamp. Remaining allowance is 100 minus the reported usage percentage, with a floor of zero. The percentage describes included allowance within that window. Other metered buckets and unsupported providers are excluded. The compact surfaces use the smallest observed remaining percentage. At a reset boundary, that window’s value is withheld until another observation arrives. Values older than 15 minutes are stale. [Codex CLI status implementation](https://github.com/openai/codex/blob/main/codex-rs/tui/src/status/rate_limits.rs)
+
+The app delegate owns the quota monitor so it continues while the main window is closed. It refreshes on launch, on demand, and approximately every five minutes or sooner at known reset and expiry boundaries. A failed refresh leaves the last in-memory observation subject to the same boundaries. Native countdowns and timelines share the same snapshot. The indicator and selected provider use `AppStorage`. When alerts are enabled and authorized, macOS notifications fire for observed crossings into 20% remaining and zero within the same fresh window.
 
 ## Storage and accounting
 
@@ -52,6 +58,6 @@ Local readers operate read-only and account for SQLite WAL, lock contention, inc
 
 ## Widget data flow
 
-On launch and manual quota refresh, the app's publisher writes `widget-snapshot.json` atomically to the configured App Group. The versioned schema carries only provider IDs, percentage allowances, reset times, the update time, and demo usage aggregates with a project display name. App Group membership uses the same `TOKENLY_APP_GROUP` setting in both signed targets.
+The publisher atomically writes `widget-snapshot.json` to the configured App Group after quota refreshes. Version 2 carries the provider ID, each window’s duration, remaining percentage, reset, and observation time. The live snapshot omits usage aggregates until real widget usage summaries are integrated. The gallery’s labeled sample preview has its own usage aggregate. App Group membership uses the same `TOKENLY_APP_GROUP` setting in both signed targets.
 
-The extension reads the last valid snapshot and shows an unavailable state when the file is missing, unreadable, or from an unsupported version. Gallery previews have separate labeled sample data. Freshness expires after an hour, and allowances that reach their reset time show that a refresh is needed. Timeline entries group nearby transitions into five-minute intervals and wait for app-driven reloads after the last transition. The small and medium widgets configure providers through App Intents. The app routes `tokenly://providers` and `tokenly://overview` to the standalone window.
+The extension shows unavailable data for a missing, unreadable, or incompatible snapshot. It schedules timeline entries at reset and stale boundaries and receives reload requests after the app writes a new observation. WidgetKit determines actual delivery timing. The small and medium widgets configure providers through App Intents. The app routes `tokenly://providers` and `tokenly://overview` to the standalone window.

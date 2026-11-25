@@ -6,24 +6,30 @@ struct WidgetEntry: TimelineEntry {
     let snapshot: WidgetSnapshot?
     let providers: [ProviderID]
 
-    func quota(for provider: ProviderID) -> WidgetQuota? {
-        snapshot?.quotas.first { $0.provider == provider }
+    var quotas: QuotaSnapshot { snapshot?.quotas ?? .unavailable }
+
+    func window(for provider: ProviderID) -> QuotaWindow? {
+        quotas.quota(for: provider)?.tightestWindow
     }
 }
 
 enum WidgetEntries {
     static func preview(providers: [ProviderID], at date: Date = .now) -> WidgetEntry {
-        let quotas = [
-            WidgetQuota(provider: .codex, remainingPercent: 72, resetsAt: date.addingTimeInterval(8_400)),
-            WidgetQuota(provider: .claudeCode, remainingPercent: 18, resetsAt: date.addingTimeInterval(129_600)),
-            WidgetQuota(provider: .antigravity, remainingPercent: 0, resetsAt: date.addingTimeInterval(2_520)),
-            WidgetQuota(provider: .geminiCLI, remainingPercent: nil, resetsAt: nil)
+        let providersWithQuota = [
+            ProviderQuota(id: .codex, windows: [
+                QuotaWindow(id: .primary, remainingPercent: 72, durationMinutes: 300, resetsAt: date.addingTimeInterval(8_400))
+            ]),
+            ProviderQuota(id: .claudeCode, windows: [
+                QuotaWindow(id: .primary, remainingPercent: 18, durationMinutes: 10_080, resetsAt: date.addingTimeInterval(129_600))
+            ]),
+            ProviderQuota(id: .antigravity, windows: [
+                QuotaWindow(id: .primary, remainingPercent: 0, durationMinutes: 300, resetsAt: date.addingTimeInterval(2_520))
+            ])
         ]
         return WidgetEntry(date: date, snapshot: WidgetSnapshot(
             version: WidgetSnapshot.currentVersion,
-            updatedAt: date,
             isDemo: true,
-            quotas: quotas,
+            quotas: QuotaSnapshot(updatedAt: date, providers: providersWithQuota),
             usage: WidgetUsage(todayTokens: 1_246_000, weeklyTokens: 5_729_000,
                                weeklyTopProject: "Tokenly", weeklyEstimatedValueCents: 732)
         ), providers: providers)
@@ -36,17 +42,8 @@ enum WidgetEntries {
     }
 
     static func timeline(starting entry: WidgetEntry) -> Timeline<WidgetEntry> {
-        guard let snapshot = entry.snapshot else { return Timeline(entries: [entry], policy: .never) }
-
-        let resets = snapshot.quotas.filter { entry.providers.contains($0.provider) }.compactMap(\.resetsAt)
-        let step: TimeInterval = 5 * 60
-        let upcoming = Set(([snapshot.staleAt] + resets).compactMap { date -> Date? in
-            let offset = date.timeIntervalSince(entry.date)
-            guard offset > 0 else { return nil }
-            // Coalesce transitions into entries at least five minutes apart.
-            return entry.date.addingTimeInterval((offset / step).rounded(.up) * step)
-        })
-        let future = upcoming.sorted().map { WidgetEntry(date: $0, snapshot: snapshot, providers: entry.providers) }
+        let dates = entry.quotas.transitions(after: entry.date, for: entry.providers)
+        let future = dates.map { WidgetEntry(date: $0, snapshot: entry.snapshot, providers: entry.providers) }
         return Timeline(entries: [entry] + future, policy: .never)
     }
 }

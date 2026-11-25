@@ -39,8 +39,8 @@ struct TokenlyWidgetView: View {
 
     private func singleProvider(palette: TokenlyPalette) -> some View {
         let provider = entry.providers.first ?? .codex
-        let quota = entry.quota(for: provider)
-        let remaining = quota?.remaining(at: entry.date)
+        let window = entry.window(for: provider)
+        let remaining = entry.quotas.remaining(for: window, at: entry.date)
 
         return VStack(alignment: .leading, spacing: 6) {
             providerName(provider)
@@ -54,7 +54,10 @@ struct TokenlyWidgetView: View {
                 meter(remaining, palette: palette)
             }
 
-            resetLabel(quota)
+            if let window, remaining != nil {
+                Text(window.title).font(.caption2).foregroundStyle(.secondary)
+            }
+            resetLabel(window)
         }
         .accessibilityElement(children: .combine)
     }
@@ -75,8 +78,8 @@ struct TokenlyWidgetView: View {
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
                 ForEach(entry.providers, id: \.self) { provider in
-                    let quota = entry.quota(for: provider)
-                    let remaining = quota?.remaining(at: entry.date)
+                    let window = entry.window(for: provider)
+                    let remaining = entry.quotas.remaining(for: window, at: entry.date)
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
@@ -90,8 +93,16 @@ struct TokenlyWidgetView: View {
                         }
                         .font(.caption2.weight(.semibold))
 
-                        meter(remaining, palette: palette)
-                        resetLabel(quota)
+                        if remaining != nil { meter(remaining, palette: palette) }
+                        HStack(spacing: 6) {
+                            if let window, remaining != nil {
+                                Text(window.title)
+                                    .font(.caption2)
+                                    .lineLimit(1)
+                                    .foregroundStyle(.secondary)
+                            }
+                            resetLabel(window)
+                        }
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -99,29 +110,35 @@ struct TokenlyWidgetView: View {
         }
     }
 
-    private func overview(_ usage: WidgetUsage, palette: TokenlyPalette) -> some View {
+    private func overview(_ usage: WidgetUsage?, palette: TokenlyPalette) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Usage overview")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            HStack(spacing: 12) {
-                tokenMetric("Tokens today", value: usage.todayTokens)
-                tokenMetric("Tokens · 7 days", value: usage.weeklyTokens)
-            }
+            if let usage {
+                HStack(spacing: 12) {
+                    tokenMetric("Tokens today", value: usage.todayTokens)
+                    tokenMetric("Tokens · 7 days", value: usage.weeklyTokens)
+                }
 
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
-                GridRow {
-                    Text("Top project · 7 days").foregroundStyle(.secondary)
-                    Text(usage.weeklyTopProject ?? "Unavailable").lineLimit(1)
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
+                    GridRow {
+                        Text("Top project · 7 days").foregroundStyle(.secondary)
+                        Text(usage.weeklyTopProject ?? "Unavailable").lineLimit(1)
+                    }
+                    GridRow {
+                        Text("Est. API-equivalent · 7 days").foregroundStyle(.secondary)
+                        Text((Decimal(usage.weeklyEstimatedValueCents) / 100).formatted(.currency(code: "USD")))
+                            .monospacedDigit()
+                    }
                 }
-                GridRow {
-                    Text("Est. API-equivalent · 7 days").foregroundStyle(.secondary)
-                    Text((Decimal(usage.weeklyEstimatedValueCents) / 100).formatted(.currency(code: "USD")))
-                        .monospacedDigit()
-                }
+                .font(.caption)
+            } else {
+                Text("Usage summary unavailable")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .font(.caption)
 
             Divider()
             Link(destination: TokenlyWidgetLink.providers.url) {
@@ -170,22 +187,23 @@ struct TokenlyWidgetView: View {
         (Double(value) / 100).formatted(.percent)
     }
 
-    private func resetLabel(_ quota: WidgetQuota?) -> some View {
-        Group {
-            if let reset = quota?.resetsAt, reset > entry.date {
-                HStack(spacing: 3) {
-                    Image(systemName: "clock")
-                        .accessibilityHidden(true)
-                    Text(timerInterval: entry.date...reset, countsDown: true)
-                        .monospacedDigit()
-                        .accessibilityLabel("Resets \(reset.formatted(date: .abbreviated, time: .shortened))")
+    private func resetLabel(_ window: QuotaWindow?) -> some View {
+        let status = entry.quotas.status(for: window, at: entry.date)
+        return Group {
+            if entry.quotas.remaining(for: window, at: entry.date) != nil {
+                if let reset = window?.resetsAt, reset > entry.date {
+                    HStack(spacing: 3) {
+                        Image(systemName: "clock")
+                            .accessibilityHidden(true)
+                        Text(timerInterval: entry.date...reset, countsDown: true)
+                            .monospacedDigit()
+                            .accessibilityLabel("Resets \(reset.formatted(date: .abbreviated, time: .shortened))")
+                    }
+                } else {
+                    Text("Reset unavailable")
                 }
-            } else if quota?.hasReset(at: entry.date) == true {
-                Text("Awaiting refresh")
-            } else if quota?.remaining(at: entry.date) != nil {
-                Text("Reset unavailable")
             } else {
-                Text("Unavailable")
+                Text(status.rawValue)
             }
         }
         .font(.caption2)
@@ -194,16 +212,19 @@ struct TokenlyWidgetView: View {
     }
 
     private func freshness(_ snapshot: WidgetSnapshot) -> some View {
-        let stale = entry.date >= snapshot.staleAt
-        let update = Calendar.current.isDate(snapshot.updatedAt, inSameDayAs: entry.date)
-            ? snapshot.updatedAt.formatted(date: .omitted, time: .shortened)
-            : snapshot.updatedAt.formatted(date: .abbreviated, time: .omitted)
-
-        return Text("\(snapshot.isDemo ? "Demo · " : "")\(stale ? "Stale · " : "")\(update)")
-            .font(.caption2)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .foregroundStyle(.secondary)
-            .accessibilityLabel("\(snapshot.isDemo ? "Demo data. " : "")\(stale ? "Stale. " : "")Updated \(snapshot.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+        Group {
+            if let updatedAt = snapshot.quotas.updatedAt {
+                let stale = snapshot.quotas.staleAt.map { $0 <= entry.date } ?? false
+                let update = Calendar.current.isDate(updatedAt, inSameDayAs: entry.date)
+                    ? updatedAt.formatted(date: .omitted, time: .shortened)
+                    : updatedAt.formatted(date: .abbreviated, time: .omitted)
+                Text("\(snapshot.isDemo ? "Demo · " : "")\(stale ? "Stale · " : "")\(update)")
+                    .accessibilityLabel("\(snapshot.isDemo ? "Demo data. " : "")\(stale ? "Stale. " : "")Updated \(updatedAt.formatted(date: .abbreviated, time: .shortened))")
+            }
+        }
+        .font(.caption2)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .foregroundStyle(.secondary)
     }
 }

@@ -1,33 +1,12 @@
 import Foundation
 
 struct WidgetSnapshot: Codable, Equatable, Sendable {
-    static let currentVersion = 1
-    static let freshnessInterval: TimeInterval = 60 * 60
+    static let currentVersion = 2
 
     let version: Int
-    let updatedAt: Date
     let isDemo: Bool
-    let quotas: [WidgetQuota]
-    let usage: WidgetUsage
-
-    var staleAt: Date { updatedAt.addingTimeInterval(Self.freshnessInterval) }
-}
-
-struct WidgetQuota: Codable, Equatable, Sendable {
-    let provider: ProviderID
-    let remainingPercent: Int?
-    let resetsAt: Date?
-
-    func remaining(at date: Date) -> Int? {
-        guard let remainingPercent, (0...100).contains(remainingPercent), !hasReset(at: date) else {
-            return nil
-        }
-        return remainingPercent
-    }
-
-    func hasReset(at date: Date) -> Bool {
-        resetsAt.map { $0 <= date } ?? false
-    }
+    let quotas: QuotaSnapshot
+    let usage: WidgetUsage?
 }
 
 struct WidgetUsage: Codable, Equatable, Sendable {
