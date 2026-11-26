@@ -233,10 +233,12 @@ Complete only the milestone assigned for the current session. Dependencies refer
 1. [x] Shared design system and application shell. Use semantic colors, compact numeric presentation, native window controls, and accessible sidebar selection.
 2. Overview dashboard
    - [x] Preserve the approved header, input/output KPIs, trend footprint, and agent mix. Refine the lower project, composition, model, and value sections and the filter menus.
-   - [ ] Additional chart modes for simultaneous daily provider series, historical composition, and estimated API value. The approved four KPIs remain the baseline.
-3. [ ] Providers. Prioritize remaining allowance, configurable thresholds, expandable windows, and a chronological reset timeline.
-4. [ ] Projects and project details. Add grid and table presentations, recorded sparklines, and attribution tools.
-5. [ ] Activity and Models. Add sortable native tables, distribution summaries, and a session inspector.
-6. [ ] Finances, Insights and Reports. Apply the new visual hierarchy and distinguish observed costs from estimates.
-7. [ ] Menu bar and widgets. Adapt shared visual treatments to compact surfaces.
-8. [ ] Accessibility and final polish. Audit focus, contrast, resizing, chart descriptions, and appearance across all pages.
+   - [x] Additional chart modes for simultaneous daily provider series, historical composition, and estimated API value. The approved four KPIs remain the baseline.
+3. [x] Providers. Prioritize remaining allowance, configurable thresholds, expandable windows, and a chronological reset timeline.
+4. [x] Projects and project details. Add grid and table presentations, recorded sparklines, and attribution tools.
+5. [x] Activity and Models. Add sortable native tables, distribution summaries, and a session inspector.
+6. [x] Finances, Insights and Reports. Apply the new visual hierarchy and distinguish observed costs from estimates.
+7. [x] Menu bar and widgets. Adapt shared visual treatments to compact surfaces.
+8. [x] Accessibility and final polish. Audit focus, contrast, resizing, chart descriptions, and appearance across all pages.
+
+The standalone app and widget source checks cover the redesign. Installation and delivery tests for signed widgets remain in milestones 11 and 15.
