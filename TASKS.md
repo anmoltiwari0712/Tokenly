@@ -164,11 +164,13 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - [x] Add manual subscription management, recorded charges, and saved OpenAI cost report import.
 - [x] Consolidate Finances into one page with monthly and annual plan costs, subscription value, API billing snapshots, and project cost accounting.
 - [x] Add optional OpenAI, Claude Console, and Google Cloud billing connections. Detect available plan and credit information from signed-in tools.
+- [x] Add Keychain-backed Google and Claude Console browser sign-in.
+- [ ] Provision the Google Desktop OAuth client for release and verify live provider cost reports with authorized accounts.
 
 - **Dependencies** 5–7.
 - **Acceptance** Actual API costs, subscription costs, and estimates are labeled separately with currency.
 - **Sources** `Tokenly/Domain/Usage.swift`, `Tokenly/Domain/Pricing.swift`, `Tokenly/Persistence/BillingLedger.swift`, and `Tokenly/App/BillingDashboard.swift`.
-- **Coverage** Live API spending requires an authorized OpenAI or Claude Console key or a configured Google Cloud billing export table. Consumer subscription invoices and renewals and API wallets use provider portals or manual entry.
+- **Coverage** Live API spending requires an OpenAI organization Admin API key, authorized Claude Console admin sign-in or billing key, or a readable Google Cloud billing export table. Google account discovery works independently of table setup. Consumer subscription invoices and renewals and API wallets use provider portals or manual entry.
 
 ## 13. Reports and Insights
 

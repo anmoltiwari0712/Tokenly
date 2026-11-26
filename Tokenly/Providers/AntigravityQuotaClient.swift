@@ -126,7 +126,7 @@ struct AntigravityQuotaClient: Sendable {
     }
 
     static func execute(_ executable: URL, _ arguments: [String], directory: URL,
-                                timeout: Int) throws -> Data {
+                                timeout: Int, environment: [String: String]? = nil) throws -> Data {
         let process = Process()
         let output = Pipe()
         let reader = output.fileHandleForReading
@@ -136,7 +136,7 @@ struct AntigravityQuotaClient: Sendable {
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = directory
-        process.environment = ProcessInfo.processInfo.environment.merging(["CLOUDSDK_CORE_DISABLE_PROMPTS": "1"]) { _, new in new }
+        process.environment = environment ?? ProcessInfo.processInfo.environment.merging(["CLOUDSDK_CORE_DISABLE_PROMPTS": "1"]) { _, new in new }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

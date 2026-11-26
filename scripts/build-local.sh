@@ -12,6 +12,7 @@ cp "$root/Tokenly/Info.plist" "$bundle/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string com.tokenly.app "$bundle/Contents/Info.plist"
 plutil -replace CFBundleURLTypes.0.CFBundleURLName -string com.tokenly.app "$bundle/Contents/Info.plist"
 plutil -remove TokenlyAppGroup "$bundle/Contents/Info.plist"
+plutil -replace TokenlyGoogleOAuthClientID -string "${TOKENLY_GOOGLE_OAUTH_CLIENT_ID:-}" "$bundle/Contents/Info.plist"
 
 xcrun --sdk macosx swiftc \
     -sdk "$sdk" \

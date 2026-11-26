@@ -25,8 +25,8 @@ enum BillingConnection: String, CaseIterable, Identifiable, Sendable {
     var setup: String {
         switch self {
         case .openAI: "Enter an organization Admin API key for OpenAI’s Costs API."
-        case .anthropic: "Enter a Claude Console key with read:analytics access. An Admin API key also works."
-        case .googleCloud: "Enter a BigQuery table as project.dataset.table. Use an existing gcloud Application Default Credentials session with table read access. The table needs date, currency, and net_cost columns."
+        case .anthropic: "Sign in with a Claude Console organization admin account, or use an authorized billing API key."
+        case .googleCloud: "Connect a Google account to find its Cloud Billing accounts. Add an existing BigQuery billing table to see spending."
         }
     }
 
@@ -34,7 +34,7 @@ enum BillingConnection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .openAI: URL(string: "https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs")!
         case .anthropic: URL(string: "https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api")!
-        case .googleCloud: URL(string: "https://docs.cloud.google.com/bigquery/docs/managing-table-data")!
+        case .googleCloud: URL(string: "https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery")!
         }
     }
 
@@ -75,6 +75,30 @@ enum LiveBillingError: LocalizedError {
         case .googleCLI: "Google Cloud CLI and an active Application Default Credentials session are required."
         case .keychain: "Tokenly couldn’t access the saved billing connection in Keychain."
         }
+    }
+}
+
+enum SavedBillingConnection: Codable, Sendable {
+    case legacy(String)
+    case google(GoogleBillingOAuth.Session)
+    case claude(ClaudeBillingSession)
+
+    private static let prefix = "tokenly-billing-v1:"
+
+    init(stored: String) throws {
+        guard stored.hasPrefix(Self.prefix) else {
+            self = .legacy(stored)
+            return
+        }
+        guard let data = Data(base64Encoded: String(stored.dropFirst(Self.prefix.count))) else {
+            throw LiveBillingError.keychain
+        }
+        self = try JSONDecoder().decode(Self.self, from: data)
+    }
+
+    func storedValue() throws -> String {
+        if case .legacy(let input) = self { return input }
+        return Self.prefix + (try JSONEncoder().encode(self)).base64EncodedString()
     }
 }
 
@@ -121,7 +145,7 @@ actor BillingConnectionStore {
 }
 
 struct LiveBillingClient: Sendable {
-    func fetch(_ source: BillingConnection, configuration: String, at now: Date = .now) async throws -> LiveBillingReport {
+    func fetch(_ source: BillingConnection, configuration: String, bearer: Bool = false, at now: Date = .now) async throws -> LiveBillingReport {
         if source == .googleCloud { return try await google(configuration, now: now) }
         // Use the last 30 complete UTC days. Avoid treating an unfinished billing day as a final charge.
         let end = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970 / 86_400) * 86_400)
@@ -129,7 +153,7 @@ struct LiveBillingClient: Sendable {
         let buckets: [ImportedAPICost]
         switch source {
         case .openAI: buckets = try await openAI(configuration, start: start, end: end)
-        case .anthropic: buckets = try await anthropic(configuration, start: start, end: end)
+        case .anthropic: buckets = try await anthropic(configuration, bearer: bearer, start: start, end: end)
         case .googleCloud: throw LiveBillingError.invalidTable
         }
         guard buckets.allSatisfy({ $0.start >= start && $0.end <= end }) else { throw LiveBillingError.invalidReport }
@@ -177,14 +201,16 @@ struct LiveBillingClient: Sendable {
         return buckets
     }
 
-    private func anthropic(_ key: String, start: Date, end: Date) async throws -> [ImportedAPICost] {
+    private func anthropic(_ key: String, bearer: Bool, start: Date, end: Date) async throws -> [ImportedAPICost] {
         let query = ["starting_at": start.ISO8601Format(), "ending_at": end.ISO8601Format(),
                      "time_bucket_width": "1d", "limit": "30"]
+        var headers = ["anthropic-version": "2026-10-21", "anthropic-beta": "analytics-usage-cost-2026-08-24"]
+        if bearer { headers["Authorization"] = "Bearer " + key }
+        else { headers["x-api-key"] = key }
         var rows: [AnthropicPage.Row] = []
         try await pages { cursor in
             let page: AnthropicPage = try await get("https://api.anthropic.com/v1/organizations/analytics/cost",
-                query: adding(cursor, as: "page", to: query), headers: ["x-api-key": key,
-                    "anthropic-version": "2026-10-21", "anthropic-beta": "analytics-usage-cost-2026-08-24"])
+                query: adding(cursor, as: "page", to: query), headers: headers)
             rows += page.data
             return try next(page.next_page, more: page.has_more)
         }
@@ -236,8 +262,32 @@ struct LiveBillingClient: Sendable {
         }
     }
 
+    struct GoogleBillingAccount: Decodable, Identifiable, Sendable {
+        let name: String
+        let displayName: String?
+        let open: Bool?
+
+        var id: String { name }
+    }
+
+    func googleAccounts(token: String) async throws -> [GoogleBillingAccount] {
+        struct Page: Decodable {
+            let billingAccounts: [GoogleBillingAccount]?
+            let nextPageToken: String?
+        }
+        var accounts: [GoogleBillingAccount] = []
+        try await pages { cursor in
+            let page: Page = try await get("https://cloudbilling.googleapis.com/v1/billingAccounts",
+                query: adding(cursor, as: "pageToken", to: [
+                    "pageSize": "100", "fields": "billingAccounts(name,displayName,open),nextPageToken"
+                ]), headers: ["Authorization": "Bearer " + token])
+            accounts += page.billingAccounts ?? []
+            return page.nextPageToken
+        }
+        return accounts
+    }
+
     private func google(_ configuration: String, now: Date) async throws -> LiveBillingReport {
-        let table = try Self.googleTable(configuration)
         let token = try await Task.detached(priority: .utility) {
             guard let cli = AntigravityQuotaClient.findExecutable("gcloud"),
                   let bytes = try? AntigravityQuotaClient.execute(cli, ["auth", "application-default", "print-access-token", "--quiet"],
@@ -248,6 +298,11 @@ struct LiveBillingClient: Sendable {
             }
             return result
         }.value
+        return try await googleTableReport(configuration, token: token, now: now)
+    }
+
+    func googleTableReport(_ configuration: String, token: String, now: Date = .now) async throws -> LiveBillingReport {
+        let table = try Self.googleTable(configuration)
         let headers = ["Authorization": "Bearer " + token]
         let schema: GoogleSchema = try await get(table, query: ["fields": "type,schema(fields(name,type,mode))"], headers: headers)
         let expected = ["date": "DATE", "currency": "STRING", "net_cost": "NUMERIC"]
@@ -306,6 +361,12 @@ struct LiveBillingClient: Sendable {
         var request = URLRequest(url: url, timeoutInterval: 20)
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let data = try await Self.response(to: request, maxBytes: 2 * 1024 * 1024)
+        do { return try JSONDecoder().decode(Value.self, from: data) }
+        catch { throw LiveBillingError.invalidReport }
+    }
+
+    static func response(to request: URLRequest, maxBytes: Int) async throws -> Data {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForResource = 25
         config.httpShouldSetCookies = false
@@ -323,11 +384,10 @@ struct LiveBillingClient: Sendable {
         guard response.statusCode == 200 else { throw LiveBillingError.unavailable }
         var data = Data()
         for try await byte in bytes {
-            guard data.count < 2 * 1024 * 1024 else { throw LiveBillingError.tooManyPages }
+            guard data.count < maxBytes else { throw LiveBillingError.tooManyPages }
             data.append(byte)
         }
-        do { return try JSONDecoder().decode(Value.self, from: data) }
-        catch { throw LiveBillingError.invalidReport }
+        return data
     }
 }
 

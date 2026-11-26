@@ -28,6 +28,47 @@ struct BillingTests {
         #expect(throws: LiveBillingError.self) { try LiveBillingClient.googleTable("example-project./dataset.table") }
     }
 
+    @Test func readsOnlyRegisteredDesktopOAuthConfigurationsAndPreservesLegacyConnections() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"web":{"client_id":"fixture.apps.googleusercontent.com"}}"#.utf8).write(to: file)
+        #expect(throws: BillingSignInError.self) { try GoogleBillingOAuth.Client.read(file) }
+        try Data(#"{"installed":{"client_id":"fixture.apps.googleusercontent.com"}}"#.utf8).write(to: file)
+        let client = try GoogleBillingOAuth.Client.read(file)
+        let session = GoogleBillingOAuth.Session(client: client, refreshToken: "synthetic", table: "fixture-project.billing.daily")
+        let stored = try SavedBillingConnection.google(session).storedValue()
+        guard case .google(let restored) = try SavedBillingConnection(stored: stored) else {
+            Issue.record("Expected a Google account connection")
+            return
+        }
+        #expect(restored.refreshToken == session.refreshToken)
+        #expect(restored.table == session.table)
+        #expect(restored.client.client_id == client.client_id)
+
+        let legacy = "example-project.billing.daily"
+        #expect(try SavedBillingConnection(stored: legacy).storedValue() == legacy)
+    }
+
+    @Test func googleLoopbackRejectsUnexpectedStateBeforeAcceptingAuthorization() async throws {
+        let callback = try GoogleBillingCallback(state: "expected")
+        defer { callback.stop() }
+        var events = callback.events.makeAsyncIterator()
+        guard case .ready(let port) = try await events.next() else {
+            Issue.record("Expected the loopback listener to be ready")
+            return
+        }
+        for (query, status) in [("code=wrong&state=other", 400), ("code=synthetic&state=expected", 200)] {
+            let url = try #require(URL(string: "http://127.0.0.1:\(port)/oauth/callback?" + query))
+            let (_, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 5))
+            #expect((response as? HTTPURLResponse)?.statusCode == status)
+        }
+        guard case .code(let code) = try await events.next() else {
+            Issue.record("Expected the matched callback code")
+            return
+        }
+        #expect(code == "synthetic")
+    }
+
     @Test func acceptsOnlyReadOnlyAntigravityCreditReplies() throws {
         let json = #"{"status":"SUCCESS","num_turns":0,"command":{"name":"credits","data":{"remaining_credits":0,"upgrade_uri":"https://example.invalid"}}}"#
         #expect(try AntigravityQuotaClient.decodeCredits(Data(json.utf8)) == 0)

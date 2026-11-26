@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum BillingEditor: Identifiable {
     case plan(TrackedSubscription?)
@@ -205,35 +206,141 @@ struct BillingConnectionSheet: View {
     let billing: LiveBillingMonitor
     let onConnect: () -> Void
     @State private var input = ""
+    @State private var choosingGoogleClient = false
+    @State private var showCredential = false
+    @State private var signingIn = false
+
+    private var busy: Bool { billing.busy.contains(source) }
+    private var credential: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Connect \(source.title)").font(.headline)
             Text(source.setup).foregroundStyle(.secondary)
-            if source == .googleCloud {
-                TextField("project.dataset.table", text: $input)
-            } else {
-                SecureField("Billing API key", text: $input)
-                Text("Tokenly stores the key in macOS Keychain.")
+            switch source {
+            case .googleCloud:
+                googleSetup
+            case .anthropic:
+                Button("Sign in to Claude Console", systemImage: "person.crop.circle") {
+                    Task {
+                        signingIn = true
+                        if await billing.signInToClaudeConsole() { onConnect() }
+                        signingIn = false
+                    }
+                }
+                .buttonStyle(.borderedProminent).disabled(busy)
+                Text("Sign-in opens your browser and requests organization admin access through Anthropic’s CLI. Tokenly uses it to read costs.")
+                    .font(.caption).foregroundStyle(.secondary)
+                DisclosureGroup("Use a billing API key", isExpanded: $showCredential) { keySetup }
+            case .openAI:
+                keySetup
+                Text("ChatGPT sign-in provides your Codex plan. Organization costs require separate OpenAI API access.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Link("Billing setup guide", destination: source.docs).font(.caption)
+            if signingIn {
+                ProgressView("Complete sign-in in your browser").controlSize(.small)
+            }
             if let issue = billing.issues[source] {
                 Label(issue, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
             }
             HStack {
+                Link("Billing setup guide", destination: source.docs).font(.caption)
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(billing.busy.contains(source) ? "Checking…" : "Connect") {
-                    let configuration = input.trimmingCharacters(in: .whitespacesAndNewlines)
-                    input = ""
-                    Task {
-                        if await billing.connect(source, configuration: configuration) { onConnect() }
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || billing.busy.contains(source))
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-        }.padding(24).frame(width: 440)
+        }
+        .padding(24)
+        .frame(width: 470)
+        .fileImporter(isPresented: $choosingGoogleClient, allowedContentTypes: [.json]) { result in
+            guard case .success(let file) = result else { return }
+            Task {
+                signingIn = true
+                _ = await billing.signInWithGoogle(clientIDFile: file)
+                signingIn = false
+            }
+        }
+    }
+
+    private var googleSetup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let signedIn = billing.accountConnections.contains(.googleCloud)
+            let registered = GoogleBillingOAuth.Client.registered != nil
+            Button(signedIn ? "Sign in with another Google account…" : "Sign in with Google…",
+                   systemImage: "person.crop.circle") {
+                if registered {
+                    Task {
+                        signingIn = true
+                        _ = await billing.signInWithGoogle()
+                        signingIn = false
+                    }
+                } else {
+                    choosingGoogleClient = true
+                }
+            }
+            .buttonStyle(.borderedProminent).disabled(busy)
+            Text("Tokenly requests read-only Cloud Billing and BigQuery access in your browser.")
+                .font(.caption).foregroundStyle(.secondary)
+            if !registered {
+                Text("This build requires a Google Desktop OAuth client JSON file. Choose it locally to open Google sign-in.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Link("Google OAuth clients", destination: URL(string: "https://console.cloud.google.com/auth/clients")!)
+                    .font(.caption)
+            }
+            if let accounts = billing.googleAccounts {
+                Text(accounts.isEmpty ? "No accessible Cloud Billing accounts" : "Cloud Billing accounts")
+                    .font(.caption.weight(.semibold))
+                if !accounts.isEmpty {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(accounts) { account in
+                                Label(account.displayName ?? account.name, systemImage: account.open == true ? "checkmark.circle" : "minus.circle")
+                                    .font(.caption)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(maxHeight: 78)
+                }
+            } else if let issue = billing.googleDiscoveryIssue {
+                Text(issue).font(.caption).foregroundStyle(.secondary)
+            }
+            if signedIn || billing.connected.contains(.googleCloud) {
+                Divider().padding(.vertical, 3)
+                googleTableSetup
+            } else {
+                DisclosureGroup("Use existing Google Cloud CLI credentials", isExpanded: $showCredential) {
+                    googleTableSetup
+                }
+            }
+        }
+    }
+
+    private var googleTableSetup: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Billing export table").font(.subheadline.weight(.semibold))
+            TextField("project.dataset.table", text: $input).disabled(busy)
+            Text("Use a table with date, currency, and net_cost columns.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("Verify billing table") {
+                let table = credential
+                Task {
+                    if await billing.attachGoogleTable(table) { onConnect() }
+                }
+            }.disabled(credential.isEmpty || busy)
+        }
+        .onAppear { input = billing.googleTable ?? "" }
+    }
+
+    private var keySetup: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SecureField("Billing API key", text: $input).disabled(busy)
+            Text("Tokenly stores the key in macOS Keychain.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button(busy && !signingIn ? "Checking…" : "Verify billing key") {
+                let key = credential
+                input = ""
+                Task {
+                    if await billing.connect(source, configuration: key) { onConnect() }
+                }
+            }.disabled(credential.isEmpty || busy)
+        }
     }
 }

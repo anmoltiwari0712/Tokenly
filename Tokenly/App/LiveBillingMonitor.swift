@@ -12,6 +12,10 @@ final class LiveBillingMonitor {
     private(set) var antigravityCredits: Int64?
     private(set) var creditsObservedAt: Date?
     private(set) var checkingAccounts = false
+    private(set) var accountConnections: Set<BillingConnection> = []
+    private(set) var googleAccounts: [LiveBillingClient.GoogleBillingAccount]?
+    private(set) var googleTable: String?
+    private(set) var googleDiscoveryIssue: String?
 
     private let store = BillingConnectionStore()
     private let client = LiveBillingClient()
@@ -41,7 +45,11 @@ final class LiveBillingMonitor {
         defer { busy.remove(source) }
         do {
             let report = try await client.fetch(source, configuration: configuration)
+            let previous = try await store.read(source).map(SavedBillingConnection.init(stored:))
             try await store.save(configuration, for: source)
+            if case .claude(let session) = previous { try? await session.revoke() }
+            accountConnections.remove(source)
+            if source == .googleCloud { googleTable = configuration }
             connected.insert(source)
             reports[source] = report
             issues[source] = nil
@@ -52,14 +60,111 @@ final class LiveBillingMonitor {
         }
     }
 
+    func signInWithGoogle(clientIDFile: URL? = nil) async -> Bool {
+        guard busy.insert(.googleCloud).inserted else { return false }
+        defer { busy.remove(.googleCloud) }
+        do {
+            let clientID: GoogleBillingOAuth.Client
+            if let clientIDFile {
+                clientID = try await Task.detached(priority: .utility) { try GoogleBillingOAuth.Client.read(clientIDFile) }.value
+            } else if let registered = GoogleBillingOAuth.Client.registered {
+                clientID = registered
+            } else {
+                throw BillingSignInError.googleClient
+            }
+            let (session, token) = try await GoogleBillingOAuth.signIn(clientID)
+            try await store.save(SavedBillingConnection.google(session).storedValue(), for: .googleCloud)
+            connected.insert(.googleCloud)
+            accountConnections.insert(.googleCloud)
+            googleTable = nil
+            reports[.googleCloud] = nil
+            await discoverGoogleAccounts(token: token)
+            issues[.googleCloud] = nil
+            return true
+        } catch {
+            issues[.googleCloud] = description(for: error)
+            return false
+        }
+    }
+
+    func signInToClaudeConsole() async -> Bool {
+        guard busy.insert(.anthropic).inserted else { return false }
+        defer { busy.remove(.anthropic) }
+        do {
+            let (session, token) = try await ClaudeBillingSession.signIn()
+            let report = try await client.fetch(.anthropic, configuration: token, bearer: true)
+            try await store.save(SavedBillingConnection.claude(session).storedValue(), for: .anthropic)
+            connected.insert(.anthropic)
+            accountConnections.insert(.anthropic)
+            reports[.anthropic] = report
+            issues[.anthropic] = nil
+            return true
+        } catch {
+            issues[.anthropic] = description(for: error)
+            return false
+        }
+    }
+
+    func attachGoogleTable(_ table: String) async -> Bool {
+        guard accountConnections.contains(.googleCloud) else {
+            return await connect(.googleCloud, configuration: table)
+        }
+        guard busy.insert(.googleCloud).inserted else { return false }
+        defer { busy.remove(.googleCloud) }
+        do {
+            _ = try LiveBillingClient.googleTable(table)
+            guard let saved = try await store.read(.googleCloud),
+                  case .google(var session) = try SavedBillingConnection(stored: saved) else {
+                throw LiveBillingError.keychain
+            }
+            let token = try await GoogleBillingOAuth.accessToken(session)
+            let report = try await client.googleTableReport(table, token: token)
+            session.table = table
+            try await store.save(SavedBillingConnection.google(session).storedValue(), for: .googleCloud)
+            googleTable = table
+            reports[.googleCloud] = report
+            issues[.googleCloud] = nil
+            return true
+        } catch {
+            issues[.googleCloud] = description(for: error)
+            return false
+        }
+    }
+
+    private func discoverGoogleAccounts(token: String) async {
+        do {
+            googleAccounts = try await client.googleAccounts(token: token)
+            googleDiscoveryIssue = nil
+        } catch {
+            googleAccounts = nil
+            googleDiscoveryIssue = "Couldn’t list Cloud Billing accounts. Check Cloud Billing API access and your account permissions."
+        }
+    }
+
     func disconnect(_ source: BillingConnection) async {
         guard busy.insert(source).inserted else { return }
         defer { busy.remove(source) }
         do {
+            let previous = try await store.read(source).map(SavedBillingConnection.init(stored:))
             try await store.remove(source)
+            accountConnections.remove(source)
             connected.remove(source)
+            if source == .googleCloud {
+                googleAccounts = nil
+                googleTable = nil
+                googleDiscoveryIssue = nil
+            }
             reports[source] = nil
             issues[source] = nil
+            do {
+                switch previous {
+                case .google(let session): try await GoogleBillingOAuth.revoke(session)
+                case .claude(let session): try await session.revoke()
+                default: break
+                }
+            } catch {
+                issues[source] = "Disconnected locally. To revoke access, open your provider’s account settings."
+            }
         } catch {
             issues[source] = description(for: error)
         }
@@ -69,14 +174,31 @@ final class LiveBillingMonitor {
         guard busy.insert(source).inserted else { return }
         defer { busy.remove(source) }
         do {
-            guard let configuration = try await store.read(source) else {
+            guard let stored = try await store.read(source) else {
                 connected.remove(source)
+                accountConnections.remove(source)
                 reports[source] = nil
-                issues[source] = nil
                 return
             }
             connected.insert(source)
-            reports[source] = try await client.fetch(source, configuration: configuration)
+            switch try SavedBillingConnection(stored: stored) {
+            case .legacy(let configuration):
+                if source == .googleCloud { googleTable = configuration }
+                reports[source] = try await client.fetch(source, configuration: configuration)
+            case .claude(let session):
+                accountConnections.insert(source)
+                let (renewed, token) = try await session.refresh()
+                try await store.save(SavedBillingConnection.claude(renewed).storedValue(), for: source)
+                reports[source] = try await client.fetch(source, configuration: token, bearer: true)
+            case .google(let session):
+                accountConnections.insert(source)
+                googleTable = session.table
+                let token = try await GoogleBillingOAuth.accessToken(session)
+                await discoverGoogleAccounts(token: token)
+                if let table = session.table {
+                    reports[source] = try await client.googleTableReport(table, token: token)
+                }
+            }
             issues[source] = nil
         } catch {
             issues[source] = description(for: error)
@@ -119,6 +241,6 @@ final class LiveBillingMonitor {
     }
 
     private func description(for error: any Error) -> String {
-        (error as? LiveBillingError)?.errorDescription ?? "Couldn’t read this billing source. Try refreshing again."
+        (error as? BillingSignInError)?.errorDescription ?? (error as? LiveBillingError)?.errorDescription ?? "Couldn’t read this billing source. Try refreshing again."
     }
 }

@@ -146,7 +146,9 @@ struct BillingDashboard: View {
         let report = billing.reports[source]
         let connected = billing.connected.contains(source)
         let loading = billing.busy.contains(source)
-        let status = loading ? "Checking…" : connected ? "Connected" : "Setup required"
+        let account = billing.accountConnections.contains(source)
+        let status = loading ? "Checking…" : billing.issues[source] != nil && connected ? "Refresh failed" :
+            account && report == nil ? "Signed in" : connected ? "Connected" : "Setup required"
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -156,7 +158,7 @@ struct BillingDashboard: View {
                 Spacer()
                 if connected {
                     Menu {
-                        Button("Replace connection…") { connectionEditor = source }
+                        Button(source == .googleCloud ? "Manage billing connection…" : "Replace connection…") { connectionEditor = source }
                         Button("Disconnect…", role: .destructive) { disconnecting = source }
                     } label: {
                         Label("Manage \(source.title)", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
@@ -170,6 +172,19 @@ struct BillingDashboard: View {
             let value = amounts.isEmpty ? (report == nil ? "Spending unavailable" : "No cost rows for this range")
                 : money(amounts.map { ($0.key, $0.value) })
             metric(status, value)
+            if source == .googleCloud, account {
+                if let accounts = billing.googleAccounts {
+                    let count = accounts.count
+                    Text(count == 0 ? "No accessible Cloud Billing accounts" :
+                            count == 1 ? "1 Cloud Billing account" : "\(count) Cloud Billing accounts")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if let issue = billing.googleDiscoveryIssue {
+                    Label(issue, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                }
+                if billing.googleTable == nil {
+                    Button("Add billing export table…") { connectionEditor = source }.disabled(loading)
+                }
+            }
             if let report {
                 Text("Last fetched \(report.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.caption).foregroundStyle(.secondary)
