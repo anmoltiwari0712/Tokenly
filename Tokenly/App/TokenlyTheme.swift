@@ -184,9 +184,12 @@ struct TokenlyMenuPicker<Content: View>: View {
 
             Text(selectedLabel)
                 .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
                 .foregroundStyle(TokenlyPalette.textPrimary)
 
-            Spacer(minLength: 2)
+            if width != nil {
+                Spacer(minLength: 2)
+            }
 
             Image(systemName: "chevron.down")
                 .font(.system(size: 8.5, weight: .semibold))
@@ -217,7 +220,7 @@ struct TokenlyMenuPicker<Content: View>: View {
 
 struct TokenlyAgentMenuPicker: View {
     @Binding var selection: TokenlyAgentId?
-    var width: CGFloat = 136
+    var width: CGFloat? = nil
 
     var body: some View {
         TokenlyMenuPicker(
@@ -241,7 +244,7 @@ struct TokenlyAgentMenuPicker: View {
 
 struct TokenlyMeasureMenuPicker: View {
     @Binding var selection: OverviewMeasure
-    var width: CGFloat = 155
+    var width: CGFloat? = nil
 
     var body: some View {
         TokenlyMenuPicker(

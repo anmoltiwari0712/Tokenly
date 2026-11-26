@@ -494,10 +494,11 @@ struct OverviewView: View {
                             .foregroundStyle(TokenlyPalette.textMuted)
                     }
                 }
-                .frame(height: 256)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minHeight: 260)
             }
             .tokenlyCard()
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Right: Agent Mix Donut
             VStack(alignment: .leading, spacing: 14) {
@@ -575,6 +576,8 @@ struct OverviewView: View {
                     }
                 }
 
+                Spacer(minLength: 0)
+
                 Divider().overlay(TokenlyPalette.divider)
 
                 HStack {
@@ -592,7 +595,9 @@ struct OverviewView: View {
             }
             .tokenlyCard()
             .frame(width: 340)
+            .frame(maxHeight: .infinity)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Mid Split: Project Usage + Token Composition
