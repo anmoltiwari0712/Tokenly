@@ -53,8 +53,11 @@ struct ProjectDirectoryActivity: Sendable {
         providers.insert(provider)
     }
 
-    mutating func add(_ record: UsageRecord) throws {
-        try totals.add(record)
+    private(set) var dailyTotals: [Date: UsageTotals] = [:]
+
+    mutating func add(_ record: UsageRecord, calendar: Calendar) throws {
+        try totals.add(record, includeCatalogEstimate: true)
+        try dailyTotals[calendar.startOfDay(for: record.timestamp), default: UsageTotals()].add(record)
         note(record.providerID, at: record.timestamp)
     }
 }

@@ -165,9 +165,10 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
     func projectDirectory(through now: Date) throws -> [ProjectDirectoryEntry] {
         try database.transaction(writing: false) {
             let catalog = try SQLiteProjects(database: database).catalog()
+            let calendar = Calendar.current
             var activity: [ProjectSelection: ProjectDirectoryActivity] = [:]
             try scan(UsageQuery(), ordered: false, through: now) { record in
-                try activity[catalog.selection(for: record), default: ProjectDirectoryActivity()].add(record)
+                try activity[catalog.selection(for: record), default: ProjectDirectoryActivity()].add(record, calendar: calendar)
             }
             for (key, session) in catalog.providerSessions {
                 guard session.lastActivity <= now, let selection = catalog.selection(for: key, session: session) else { continue }

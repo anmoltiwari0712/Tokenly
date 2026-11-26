@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -7,6 +8,8 @@ struct ProjectsDashboard: View {
     let usage: UsageOverviewModel
     @State private var addingFolder = false
     @State private var edit: ProjectEditor?
+    @AppStorage("projectGridLayout") private var gridLayout = true
+    @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @State private var search = ""
     @State private var agent: ProviderID?
     @State private var sessionLimit = 20
@@ -137,8 +140,8 @@ struct ProjectsDashboard: View {
                 managementMenu
             }
             ViewThatFits(in: .horizontal) {
-                HStack { projectSearch; agentPicker }
-                VStack(alignment: .leading) { projectSearch; agentPicker }
+                HStack { projectSearch; agentPicker; layoutPicker }
+                VStack(alignment: .leading) { projectSearch; HStack { agentPicker; layoutPicker } }
             }
             if let directory = model.directory {
                 let entries = directory.filter { entry in
@@ -149,13 +152,30 @@ struct ProjectsDashboard: View {
                     ContentUnavailableView(directory.isEmpty ? "No projects yet" : "No matching projects", systemImage: "folder",
                                            description: Text(directory.isEmpty ? "Projects appear as Tokenly finds workspace activity." : "Try another name or agent."))
                 } else {
-                    LazyVStack(spacing: 0) {
-                        ForEach(entries) { entry in
-                            if entry.id != entries.first?.id { Divider().padding(.horizontal, 14) }
-                            directoryRow(entry)
+                    let projects = entries.filter { $0.id != .unassigned }
+                    if gridLayout {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 254), spacing: 12)], spacing: 12) {
+                            ForEach(projects) { projectCard($0) }
                         }
+                    } else if !projects.isEmpty {
+                        Table(projects) {
+                            TableColumn("Project") { entry in
+                                Button(entry.name) { model.open(entry.id) }.buttonStyle(.link)
+                            }
+                            TableColumn("Agents") { entry in
+                                Text(ProviderID.allCases.filter(entry.activity.providers.contains).map(\.quotaName).joined(separator: ", "))
+                            }
+                            TableColumn("Input tokens") { Text(tokenLabel($0.activity.totals.knownInputTokens)).monospacedDigit() }
+                            TableColumn("Output tokens") { Text(tokenLabel($0.activity.totals.output.value)).monospacedDigit() }
+                            TableColumn("Last active") { entry in
+                                Text(entry.activity.lastActivity?.formatted(date: .abbreviated, time: .omitted) ?? "Unavailable")
+                            }
+                        }.frame(height: CGFloat(min(14, projects.count)) * 28 + 40)
                     }
-                    .dashboardSurface()
+                    if let unassigned = entries.first(where: { $0.id == .unassigned }) {
+                        Text("Activity without a project").font(.headline).padding(.top, 5)
+                        directoryRow(unassigned).dashboardSurface()
+                    }
                 }
             } else if model.issue == nil {
                 ProgressView("Loading projects…").padding(.vertical)
@@ -171,10 +191,64 @@ struct ProjectsDashboard: View {
     }
 
     private var agentPicker: some View {
-        Picker("Worked with", selection: $agent) {
-            Text("Any agent").tag(nil as ProviderID?)
-            ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag(Optional($0)) }
-        }.fixedSize().help("Find projects used with this agent. Totals include all agents.")
+        AgentFilterMenu(provider: $agent, title: "Find projects used with this agent. Totals include all agents.", all: "Any agent")
+    }
+
+    private var layoutPicker: some View {
+        Picker("Project layout", selection: $gridLayout) {
+            Label("Cards", systemImage: "square.grid.2x2").tag(true)
+            Label("Table", systemImage: "tablecells").tag(false)
+        }.pickerStyle(.segmented).labelsHidden().fixedSize().help("Project layout")
+    }
+
+    private func projectCard(_ entry: ProjectDirectoryEntry) -> some View {
+        let activity = entry.activity
+        let totals = activity.totals
+        let agents = ProviderID.allCases.filter(activity.providers.contains)
+        let tint = agents.first.map(palette.tint(for:)) ?? palette.mutedText
+        return Button { model.open(entry.id) } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: "folder").font(.headline).foregroundStyle(tint)
+                        .frame(width: 30, height: 30).background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
+                    Spacer()
+                    if let day = activity.lastActivity {
+                        Text(day, format: .dateTime.month(.abbreviated).day().year()).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                }
+                Text(entry.name).font(.title3.weight(.semibold)).lineLimit(1).help(entry.name)
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Recorded tokens").font(.caption).foregroundStyle(.secondary)
+                        Text(totals.knownTokens.map(numbers.compact) ?? "Unavailable")
+                            .font(.system(size: 23, weight: .semibold, design: .rounded)).monospacedDigit()
+                            .help(tokenLabel(totals.knownTokens))
+                    }
+                    Spacer()
+                    if activity.dailyTotals.count > 1 {
+                        let days = activity.dailyTotals.keys.sorted().suffix(14)
+                        Chart(Array(days), id: \.self) { day in
+                            if let count = activity.dailyTotals[day]?.knownTokens {
+                                BarMark(x: .value("Day", day, unit: .day), y: .value("Tokens", count)).foregroundStyle(tint)
+                            }
+                        }.chartXAxis(.hidden).chartYAxis(.hidden).frame(width: 74, height: 29)
+                            .accessibilityLabel("Tokens on the last 14 recorded days")
+                    }
+                }
+                HStack {
+                    Text((totals.knownInputTokens.map(numbers.compact) ?? "—") + " in")
+                    Text((totals.output.value.map(numbers.compact) ?? "—") + " out")
+                }.font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                if !totals.estimatedCosts.isEmpty {
+                    Text("Est. API value · " + costLabel(totals.estimatedCosts, requests: totals.requestCount))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Divider()
+                Text(agents.map(\.quotaName).joined(separator: " · "))
+                    .font(.callout).foregroundStyle(.secondary)
+            }.padding(15).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).dashboardSurface().contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityElement(children: .combine)
     }
 
     private func directoryRow(_ entry: ProjectDirectoryEntry) -> some View {
@@ -256,7 +330,7 @@ struct ProjectsDashboard: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Divider()
-            tokenDetails(totals)
+            DisclosureGroup("Token and cost breakdown") { tokenDetails(totals).padding(.top, 8) }
         }
         .padding(16)
         .dashboardSurface()
