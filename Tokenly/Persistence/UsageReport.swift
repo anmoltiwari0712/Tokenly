@@ -98,7 +98,8 @@ struct UsageReportInsights: Sendable {
     static func limits(in snapshot: QuotaSnapshot, at now: Date) -> [(provider: ProviderID, window: QuotaWindow)] {
         snapshot.providers.flatMap { quota in
             quota.windows.compactMap { window in
-                quota.remaining(for: window, at: now) != nil && window.remainingPercent <= 20 ? (quota.id, window) : nil
+                let status = quota.status(for: window, at: now)
+                return status == .nearLimit || status == .exhausted ? (quota.id, window) : nil
             }
         }.sorted { lhs, rhs in
             (lhs.1.remainingPercent, lhs.0.rawValue, lhs.1.title) < (rhs.1.remainingPercent, rhs.0.rawValue, rhs.1.title)

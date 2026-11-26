@@ -15,6 +15,21 @@ final class QuotaMonitor {
     @ObservationIgnored private var scheduledRefresh: Task<Void, Never>?
     @ObservationIgnored private var claudeWatcher: Task<Void, Never>?
 
+    private(set) var warningPercent = (UserDefaults.standard.object(forKey: "quotaWarningPercent") as? Int) ?? 20
+
+    func setWarningPercent(_ value: Int) {
+        guard (1...99).contains(value), warningPercent != value else { return }
+        warningPercent = value
+        UserDefaults.standard.set(value, forKey: "quotaWarningPercent")
+        snapshot = QuotaSnapshot(providers: snapshot.providers.map { quota in
+            var updated = quota
+            updated.warningPercent = value
+            return updated
+        })
+        let latest = snapshot
+        Task { await WidgetSnapshotPublisher.shared.publish(latest) }
+    }
+
     func refresh() {
         guard !isRefreshing else { return }
         scheduledRefresh?.cancel()
@@ -66,7 +81,9 @@ final class QuotaMonitor {
     }
 
     private func updateSnapshot(for provider: ProviderID, observation: ProviderQuota?) async {
-        let latest = snapshot.replacing(provider, with: observation)
+        var configured = observation
+        configured?.warningPercent = warningPercent
+        let latest = snapshot.replacing(provider, with: configured)
         guard latest != snapshot else { return }
         let alerts = latest.alerts(since: snapshot, for: provider)
         indicatorDate = .now

@@ -36,9 +36,11 @@ struct QuotaWindow: Codable, Equatable, Identifiable, Sendable {
         return (remainingPercent / 100).formatted(.percent.precision(.fractionLength(0...2)))
     }
 
-    var status: QuotaStatus {
+    var status: QuotaStatus { status(warningPercent: 20) }
+
+    func status(warningPercent: Int) -> QuotaStatus {
         if remainingPercent == 0 { return .exhausted }
-        return remainingPercent <= 20 ? .nearLimit : .healthy
+        return remainingPercent <= Double(warningPercent) ? .nearLimit : .healthy
     }
 }
 
@@ -75,6 +77,8 @@ struct ProviderQuota: Codable, Equatable, Identifiable, Sendable {
     let updatedAt: Date
     let windows: [QuotaWindow]
 
+    var warningPercent: Int? = nil
+
     var staleAt: Date { updatedAt.addingTimeInterval(QuotaSnapshot.freshnessInterval) }
 
     // Keep the selected window stable at its reset boundary until the next observation.
@@ -86,7 +90,7 @@ struct ProviderQuota: Codable, Equatable, Identifiable, Sendable {
         guard let window, date >= updatedAt, (0...100).contains(window.remainingPercent) else { return .unavailable }
         if date >= staleAt { return .stale }
         if let reset = window.resetsAt, reset <= date { return .awaitingRefresh }
-        return window.status
+        return window.status(warningPercent: warningPercent ?? 20)
     }
 
     func remaining(for window: QuotaWindow?, at date: Date) -> Double? {
@@ -142,8 +146,9 @@ struct QuotaSnapshot: Codable, Equatable, Sendable {
                   old.durationMinutes == window.durationMinutes, old.resetsAt == window.resetsAt,
                   oldQuota.remaining(for: old, at: date) != nil,
                   current.remaining(for: window, at: date) != nil else { return false }
-            return (old.status == .healthy && window.status == .nearLimit)
-                || (old.status != .exhausted && window.status == .exhausted)
+            let warning = current.warningPercent ?? 20
+            let before = old.status(warningPercent: warning), after = window.status(warningPercent: warning)
+            return (before == .healthy && after == .nearLimit) || (before != .exhausted && after == .exhausted)
         }
     }
 }

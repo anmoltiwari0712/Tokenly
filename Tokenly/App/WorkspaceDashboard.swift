@@ -604,7 +604,7 @@ struct WorkspaceDashboard: View {
     }
 
     @TableColumnBuilder<ExplorerRow, KeyPathComparator<ExplorerRow>>
-    private var estimateColumn: some TableColumnContent<ExplorerRow, KeyPathComparator<ExplorerRow>> {
+    private var estimateColumn: some TableColumnContent<ExplorerRow, Never> {
         TableColumn("Est. API value") { Text($0.estimated).monospacedDigit() }.width(min: 80, ideal: 110)
     }
 
