@@ -58,7 +58,7 @@ struct MainWindowView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(24)
                     }
-                    .background(palette.background)
+                    .background(TokenlyPalette(colorScheme: colorScheme, referenceDashboard: true).background)
                 } else if page == .projects {
                     ProjectsDashboard(model: projects, usage: usage)
                 } else if page == .finances {
@@ -74,6 +74,7 @@ struct MainWindowView: View {
                     WidgetSetupDashboard(quotas: quotaMonitor)
                 }
             }
+            .environment(\.referenceDashboard, [.overview, .providers, .projects, .activity, .models].contains(page))
             .navigationTitle(page.title)
         }
         .tint(palette.accent)

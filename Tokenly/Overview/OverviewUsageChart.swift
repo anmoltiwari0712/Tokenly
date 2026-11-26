@@ -3,6 +3,8 @@ import SwiftUI
 
 struct OverviewUsageChart: View {
     @Environment(\.calendar) private var calendar
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     @FocusState private var chartFocused: Bool
     @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @State private var selectedDate: Date?
@@ -14,6 +16,7 @@ struct OverviewUsageChart: View {
     let dateLabel: String
     let total: Int?
     var measure: Binding<TrendMeasure>? = nil
+    var embedded = false
 
     enum TrendMeasure: String, CaseIterable {
         case tokens = "Recorded tokens"
@@ -37,60 +40,70 @@ struct OverviewUsageChart: View {
     }
 
     var body: some View {
-        let palette = TokenlyPalette(colorScheme: .dark)
+        let palette = TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard)
         let selected = selectedBucket
 
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let measure {
-                        DashboardMenu(title: "Chart metric", value: measure.wrappedValue.rawValue, symbol: "chart.xyaxis.line") {
-                            Picker("Chart metric", selection: measure) {
-                                ForEach(TrendMeasure.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                            }.pickerStyle(.inline)
-                        }
-                    } else {
-                        Text("Demo tokens").font(.headline).accessibilityAddTraits(.isHeader)
-                    }
-                    Text(total.map { numbers.compact(Int64($0)) } ?? "Unavailable")
-                        .help(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
-                        .accessibilityLabel(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
-                        .font(.system(size: 38, weight: .medium, design: .rounded))
-                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
+        VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 10) {
+                    headline.fixedSize()
+                    Spacer(minLength: 4)
+                    chartControls
                 }
-
-                Spacer(minLength: 0)
-
-                VStack(alignment: .trailing, spacing: 4) {
-                    Picker("Chart style", selection: $bars) {
-                        Image(systemName: "chart.xyaxis.line").accessibilityLabel("Trend").tag(false)
-                        Image(systemName: "chart.bar.fill").accessibilityLabel("Bars").tag(true)
-                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                    Text(selected.map(bucketLabel) ?? dateLabel)
-                        .foregroundStyle(palette.mutedText)
-
-                    if let selected {
-                        Text(reading(selected))
-                            .fontWeight(.medium)
-                            .monospacedDigit()
-                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    headline
+                    chartControls
                 }
-                .font(.callout)
-                .multilineTextAlignment(.trailing)
-                .accessibilityElement(children: .contain)
             }
-
-            usageChart(palette: palette, selected: selected)
-                .frame(height: 161)
+            Divider()
+            HStack {
+                Text(dateLabel).foregroundStyle(.secondary)
+                Spacer(minLength: 6)
+                if let selected {
+                    Text(bucketLabel(selected) + " · " + reading(selected))
+                        .monospacedDigit().fontWeight(.medium)
+                }
+            }.font(.caption)
+            usageChart(palette: palette, selected: selected).frame(height: 182)
         }
-        .padding(19)
-        .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
-        .background(LinearGradient(colors: [Color(red: 0.12, green: 0.24, blue: 0.20), Color(red: 0.065, green: 0.125, blue: 0.115)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
-        .overlay {
-            RoundedRectangle(cornerRadius: 17)
-                .strokeBorder(.primary.opacity(0.08))
-                .allowsHitTesting(false)
+        .padding(embedded ? 0 : 16)
+        .modifier(OptionalChartSurface(embedded: embedded))
+    }
+
+    private var headline: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(total.map { numbers.compact(Int64($0)) } ?? "Unavailable")
+                .help(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
+                .accessibilityLabel(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
+                .font(.system(size: 25, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
+            Text(measure?.wrappedValue.rawValue ?? "Demo tokens")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var chartControls: some View {
+        HStack(spacing: 7) {
+            if let measure {
+                DashboardMenu(title: "Chart metric", value: measure.wrappedValue.rawValue, symbol: "chart.xyaxis.line") {
+                    Picker("Chart metric", selection: measure) {
+                        ForEach(TrendMeasure.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.inline)
+                }
+            }
+            Picker("Chart style", selection: $bars) {
+                Image(systemName: "chart.xyaxis.line").accessibilityLabel("Trend").tag(false)
+                Image(systemName: "chart.bar.fill").accessibilityLabel("Bars").tag(true)
+            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
+    }
+
+    private struct OptionalChartSurface: ViewModifier {
+        let embedded: Bool
+
+        func body(content: Content) -> some View {
+            if embedded { content }
+            else { content.dashboardSurface() }
         }
     }
 
@@ -137,7 +150,7 @@ struct OverviewUsageChart: View {
                 } else {
                     AreaMark(x: .value("Period", bucket.midpoint), y: .value("Tokens", bucket.tokens))
                         .interpolationMethod(.linear)
-                        .foregroundStyle(LinearGradient(colors: [palette.accent.opacity(0.42), palette.accent.opacity(0.015)], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(LinearGradient(colors: [palette.accent.opacity(0.24), palette.accent.opacity(0.015)], startPoint: .top, endPoint: .bottom))
                         .accessibilityHidden(true)
                     LineMark(x: .value("Period", bucket.midpoint), y: .value("Tokens", bucket.tokens))
                         .interpolationMethod(.linear).lineStyle(StrokeStyle(lineWidth: 2.6))
@@ -146,7 +159,7 @@ struct OverviewUsageChart: View {
                         .accessibilityValue(Text(reading(bucket)))
                     if buckets.count == 1 || selected?.id == bucket.id {
                         PointMark(x: .value("Period", bucket.midpoint), y: .value("Tokens", bucket.tokens))
-                            .foregroundStyle(.white).accessibilityHidden(true)
+                            .foregroundStyle(palette.primaryText).accessibilityHidden(true)
                     }
                 }
             }

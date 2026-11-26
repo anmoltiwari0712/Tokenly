@@ -21,16 +21,18 @@ struct WorkspaceDashboard: View {
     }
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @State private var loaded: (Filter, WorkspaceAnalytics)?
     @State private var failure: Filter?
     @State private var retry = 0
     @State private var search = ""
     @State private var showActiveProjects = false
+    @State private var chartView: OverviewChartView = .trend
     @State private var trendMeasure: OverviewUsageChart.TrendMeasure = .tokens
     @State private var selectedRow: ExplorerRow.ID?
     @State private var sortOrder: [KeyPathComparator<ExplorerRow>] = []
-    private var palette: TokenlyPalette { TokenlyPalette(colorScheme: scheme) }
+    private var palette: TokenlyPalette { TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard) }
 
     var body: some View {
         let calendar = Calendar.current
@@ -131,22 +133,26 @@ struct WorkspaceDashboard: View {
         let totals = data.usage.totals
         return VStack(alignment: .leading, spacing: 14) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { kpis(data, firstPair: true); kpis(data, firstPair: false) }.frame(minWidth: 620)
-                VStack(spacing: 12) {
-                    HStack(spacing: 12) { kpis(data, firstPair: true) }
-                    HStack(spacing: 12) { kpis(data, firstPair: false) }
+                HStack(spacing: 0) {
+                    kpis(data, firstPair: true)
+                    Divider()
+                    kpis(data, firstPair: false)
+                }.frame(minWidth: 684).fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) { kpis(data, firstPair: true) }.fixedSize(horizontal: false, vertical: true)
+                    Divider()
+                    HStack(spacing: 0) { kpis(data, firstPair: false) }.fixedSize(horizontal: false, vertical: true)
                 }
-            }
+            }.dashboardSurface().accessibilityElement(children: .contain).accessibilityLabel("Usage counters")
             if totals.requestCount == 0 {
                 emptyState
             } else {
-                let chart = trend(data, filter: filter)
+                let chart = usageChart(data, filter: filter)
                 let mix = agentSummary(data)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 14) { chart.frame(minWidth: 370); mix.frame(width: 240) }
                     VStack(spacing: 14) { chart; mix }
                 }
-                WorkspaceHistoryChart(data: data, range: range)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 14) {
                         topProjects(data).frame(minWidth: 260)
@@ -169,26 +175,36 @@ struct WorkspaceDashboard: View {
     @ViewBuilder private func kpis(_ data: WorkspaceAnalytics, firstPair: Bool) -> some View {
         let totals = data.usage.totals
         if firstPair {
-            Button { trendMeasure = .input } label: {
-                StatTile(title: "Input tokens", value: compact(totals.knownInputTokens),
-                     detail: shareLabel(totals.knownInputTokens, of: totals.knownTokens),
-                     symbol: "arrow.down.left", color: palette.accent)
+            Button {
+                trendMeasure = .input
+                chartView = .trend
+            } label: {
+                metric("Input tokens", compact(totals.knownInputTokens),
+                       accessory: percent(totals.knownInputTokens, of: totals.knownTokens), tint: palette.accent,
+                       detail: cacheDetail(totals))
             }.buttonStyle(.plain)
                 .help("Chart recorded input including cache reads and writes · " + (totals.knownInputTokens.map(numbers.exact) ?? "Unavailable"))
-            Button { trendMeasure = .output } label: {
-                StatTile(title: "Output tokens", value: compact(totals.output.value),
-                     detail: shareLabel(totals.output.value, of: totals.knownTokens),
-                     symbol: "arrow.up.right", color: palette.tint(for: .antigravity))
+            Divider()
+            Button {
+                trendMeasure = .output
+                chartView = .trend
+            } label: {
+                metric("Output tokens", compact(totals.output.value),
+                       accessory: percent(totals.output.value, of: totals.knownTokens), tint: palette.tint(for: .antigravity),
+                       detail: totals.reasoning.value.map { compact($0) + " reasoning tokens included" } ?? "Reasoning unavailable")
             }.buttonStyle(.plain)
-                .help("Chart recorded output including reasoning: " + (totals.output.value.map(numbers.exact) ?? "Unavailable"))
+                .help("Chart recorded output including reasoning · " + (totals.output.value.map(numbers.exact) ?? "Unavailable"))
         } else {
             Button { navigate(.activity) } label: {
-                StatTile(title: "Responses", value: totals.requestCount.formatted(), detail: "\(data.sessions.count.formatted()) identified sessions",
-                         symbol: "text.bubble", color: palette.tint(for: .geminiCLI))
+                metric("Responses", totals.requestCount.formatted(),
+                       accessory: "Inspect log", tint: palette.tint(for: .geminiCLI),
+                       detail: "\(data.sessions.count.formatted()) sessions · \(totals.pricedRequests.formatted()) priced")
             }.buttonStyle(.plain).help("Explore session activity")
+            Divider()
             Button { showActiveProjects = true } label: {
-                StatTile(title: "Active projects", value: data.projects.keys.filter { $0 != .unassigned }.count.formatted(),
-                         detail: "With attributed usage", symbol: "folder", color: palette.tint(for: .claudeCode))
+                metric("Active projects", data.projects.keys.filter { $0 != .unassigned }.count.formatted(),
+                       accessory: "View", tint: palette.accent,
+                       detail: data.projects[.unassigned]?.totals.knownTokens.map { compact($0) + " unassigned tokens" } ?? "With attributed usage")
             }.buttonStyle(.plain).help("See projects active in this period")
             .popover(isPresented: $showActiveProjects) {
                 let projects = data.projects.keys.filter { $0 != .unassigned }
@@ -215,9 +231,48 @@ struct WorkspaceDashboard: View {
         }
     }
 
-    private func shareLabel(_ amount: Int64?, of total: Int64?) -> String {
-        guard let amount, let total, total > 0 else { return "Share unavailable" }
-        return (Double(amount) / Double(total)).formatted(.percent.precision(.fractionLength(0...1))) + " of recorded tokens"
+    private func metric(_ title: String, _ value: String, accessory: String?, tint: Color, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 4) {
+                Text(title).foregroundStyle(palette.mutedText)
+                Spacer(minLength: 0)
+                if let accessory {
+                    Text(accessory).monospacedDigit().foregroundStyle(tint)
+                }
+            }.font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+            Text(value).font(.system(size: 26, weight: .semibold, design: .monospaced))
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+            Text(detail).font(.caption).foregroundStyle(palette.mutedText).lineLimit(2)
+        }.frame(maxWidth: .infinity, minHeight: 77, alignment: .topLeading)
+            .padding(15).contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
+
+    private func percent(_ amount: Int64?, of total: Int64?) -> String? {
+        guard let amount, let total, total > 0 else { return nil }
+        return (Double(amount) / Double(total)).formatted(.percent.precision(.fractionLength(0...1)))
+    }
+
+    private func cacheDetail(_ totals: UsageTotals) -> String {
+        percent(totals.cachedInput.value, of: totals.knownInputTokens).map { $0 + " of recorded input cached" } ?? "Cache share unavailable"
+    }
+
+    private func usageChart(_ data: WorkspaceAnalytics, filter: Filter) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Usage history").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                DashboardMenu(title: "Chart view", value: chartView.rawValue, symbol: "chart.bar.xaxis") {
+                    Picker("Chart view", selection: $chartView) {
+                        ForEach(OverviewChartView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.inline)
+                }
+            }
+            if chartView == .trend {
+                trend(data, filter: filter)
+            } else {
+                WorkspaceHistoryChart(data: data, range: range, measure: chartView)
+            }
+        }.padding(16).dashboardSurface()
     }
 
     private var emptyState: some View {
@@ -258,7 +313,7 @@ struct WorkspaceDashboard: View {
             : (start..<filter.day).formatted(.interval.month(.abbreviated).day())
         return OverviewUsageChart(range: range, buckets: buckets,
             dateLabel: dateLabel,
-            total: trendMeasure.count(in: data.usage.totals).map(Int.init), measure: $trendMeasure).id(filter.range)
+            total: trendMeasure.count(in: data.usage.totals).map(Int.init), measure: $trendMeasure, embedded: true).id(filter.range)
     }
 
     @ViewBuilder private func agentSummary(_ data: WorkspaceAnalytics) -> some View {
@@ -292,16 +347,21 @@ struct WorkspaceDashboard: View {
         let total = data.usage.totals.knownTokens ?? 0
         let agents = ProviderID.allCases
         return VStack(alignment: .leading, spacing: 11) {
-            Text("Agent mix").font(.headline)
+            HStack {
+                Text("Agent mix").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("Recorded tokens").font(.caption).foregroundStyle(palette.mutedText)
+            }
+            Divider()
             if total > 0 {
                 Chart(agents, id: \.self) { agent in
                     if let tokens = data.agents[agent]?.totals.knownTokens, tokens > 0 {
-                        SectorMark(angle: .value("Recorded tokens", tokens), innerRadius: .ratio(0.77), angularInset: 1)
+                        SectorMark(angle: .value("Recorded tokens", tokens), innerRadius: .ratio(0.73), angularInset: 1)
                             .foregroundStyle(palette.tint(for: agent))
                             .accessibilityLabel(agent.quotaName).accessibilityValue(numbers.exact(tokens))
                     }
                 }
-                .frame(height: 105)
+                .frame(height: 117)
                 .overlay {
                     VStack(spacing: 0) {
                         Text(data.agents.count.formatted()).font(.system(size: 26, weight: .semibold, design: .rounded))
@@ -315,11 +375,12 @@ struct WorkspaceDashboard: View {
                     usage.selectProvider(agent)
                 } label: {
                     HStack {
-                        Image(systemName: agent.quotaSymbol).foregroundStyle(palette.tint(for: agent)).frame(width: 18)
+                        DashboardSwatch(color: palette.tint(for: agent))
                         Text(agent.quotaName)
                         Spacer()
-                        Text(amount.flatMap { total > 0 ? (Double($0) / Double(total)).formatted(.percent.precision(.fractionLength(0...1))) : nil } ?? "—")
-                            .monospacedDigit().foregroundStyle(.secondary)
+                        Text(compact(amount)).monospacedDigit().font(.caption)
+                        Text(percent(amount, of: total) ?? "—").monospacedDigit()
+                            .foregroundStyle(palette.mutedText).frame(minWidth: 43, alignment: .trailing)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).help("Filter by \(agent.quotaName)")
             }
@@ -437,19 +498,43 @@ struct WorkspaceDashboard: View {
     }
 
     private func modelAndValue(_ data: WorkspaceAnalytics) -> some View {
-        let totals = data.usage.totals
         let models = Array(rankedModels(data).prefix(3))
-        return VStack(alignment: .leading, spacing: 14) {
+        let leading = modelLeaders(models).padding(16).dashboardSurface()
+        let trailing = VStack(alignment: .leading, spacing: 11) {
+            valueSummary(data.usage.totals)
             Divider()
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 22) {
-                    modelLeaders(models).frame(minWidth: 260)
-                    Divider()
-                    valueSummary(totals).frame(minWidth: 250)
-                }
-                VStack(alignment: .leading, spacing: 16) { modelLeaders(models); Divider(); valueSummary(totals) }
+            quotaPulse
+        }.padding(16).dashboardSurface()
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 14) {
+                leading.frame(minWidth: 265)
+                trailing.frame(minWidth: 265)
             }
-        }.padding(.vertical, 5)
+            VStack(spacing: 14) { leading; trailing }
+        }
+    }
+
+    private var quotaPulse: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let agents = usage.source.providerID.map { [$0] } ?? ProviderID.allCases
+            Text("Live quota windows").font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(agents, id: \.self) { agent in
+                let quota = quotas.snapshot.quota(for: agent)
+                let window = quota?.tightestWindow
+                Button { openQuotas(agent) } label: {
+                    HStack {
+                        DashboardSwatch(color: palette.tint(for: agent))
+                        Text(agent.quotaName)
+                        Spacer()
+                        if let window, quota?.remaining(for: window, at: context.date) != nil {
+                            Text(window.percentLabel + " left").monospacedDigit()
+                        } else {
+                            Text(quota?.status(for: window, at: context.date).rawValue ?? "Unavailable")
+                        }
+                    }.font(.caption).contentShape(Rectangle())
+                }.buttonStyle(.plain).help("View " + agent.quotaName + " allowance windows")
+            }
+        }
     }
 
     private func modelLeaders(_ models: [(key: ProjectModelKey, value: ProjectUsage)]) -> some View {
@@ -710,8 +795,14 @@ struct WorkspaceDashboard: View {
     }
 }
 
+private enum OverviewChartView: String, CaseIterable {
+    case trend = "Trend"
+    case agents = "Agent split"
+    case composition = "Token composition"
+    case value = "Estimated API value"
+}
+
 private struct WorkspaceHistoryChart: View {
-    enum Measure: String, CaseIterable { case agents = "Agent comparison", composition = "Token composition", value = "Estimated API value" }
     struct Sample: Identifiable {
         let date: Date
         let series: String
@@ -722,11 +813,12 @@ private struct WorkspaceHistoryChart: View {
 
     let data: WorkspaceAnalytics
     let range: OverviewRange
-    @State private var measure: Measure = .agents
+    let measure: OverviewChartView
     @State private var currency = "USD"
     @State private var selectedDate: Date?
     @Environment(\.colorScheme) private var scheme
-    private var palette: TokenlyPalette { .init(colorScheme: scheme) }
+    @Environment(\.referenceDashboard) private var referenceDashboard
+    private var palette: TokenlyPalette { .init(colorScheme: scheme, referenceDashboard: referenceDashboard) }
     private var unit: Calendar.Component { range == .allTime ? .month : range == .today ? .hour : .day }
     private var timeAxis: ClosedRange<Date> {
         let calendar = Calendar.current
@@ -786,12 +878,8 @@ private struct WorkspaceHistoryChart: View {
                         ForEach(currencies, id: \.self) { Text($0).tag($0) }
                     }.labelsHidden().fixedSize()
                 }
-                DashboardMenu(title: "Compare usage", value: "Measure", symbol: "slider.horizontal.3") {
-                    Picker("Measure", selection: $measure) {
-                        ForEach(Measure.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.inline)
-                }
             }
+            Divider()
             if points.isEmpty {
                 Text(measure == .value ? "No priced usage for this selection." : "No reported token counts for this selection.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -803,7 +891,7 @@ private struct WorkspaceHistoryChart: View {
                             .accessibilityValue(point.series + ", " + point.reading)
                     } else {
                         BarMark(x: .value("Period", point.date, unit: unit), y: .value(measure == .value ? chosen : "Tokens", point.value))
-                            .foregroundStyle(by: .value("Agent", point.series)).position(by: .value("Agent", point.series))
+                            .foregroundStyle(by: .value("Agent", point.series))
                             .accessibilityValue(point.series + ", " + point.reading)
                     }
                 }
@@ -814,7 +902,7 @@ private struct WorkspaceHistoryChart: View {
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 4]))
                     AxisValueLabel(format: FloatingPointFormatStyle<Double>.number.notation(.compactName))
                 } }
-                .frame(height: 160)
+                .frame(height: 182)
                 if let selectedDate, let start = Calendar.current.dateInterval(of: unit, for: selectedDate)?.start {
                     let readings = points.filter { $0.date == start }.map { $0.series + " " + $0.reading }
                     Text(readings.isEmpty ? "No recorded values" : readings.joined(separator: "  ·  "))
@@ -825,6 +913,6 @@ private struct WorkspaceHistoryChart: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-        }.padding(16).dashboardSurface()
+        }
     }
 }

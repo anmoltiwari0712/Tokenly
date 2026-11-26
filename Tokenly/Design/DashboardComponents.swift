@@ -1,6 +1,18 @@
 import SwiftUI
 
+private struct ReferenceDashboardKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var referenceDashboard: Bool {
+        get { self[ReferenceDashboardKey.self] }
+        set { self[ReferenceDashboardKey.self] = newValue }
+    }
+}
+
 struct DashboardHeading: View {
+    @Environment(\.referenceDashboard) private var referenceDashboard
     let title: String
     let detail: String
 
@@ -11,7 +23,8 @@ struct DashboardHeading: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 29, weight: .semibold)).tracking(-1.2)
+            Text(title).font(.system(size: referenceDashboard ? 23 : 29, weight: .semibold))
+                .tracking(referenceDashboard ? -0.5 : -1.2)
                 .accessibilityAddTraits(.isHeader)
             Text(detail).font(.callout).foregroundStyle(.secondary)
         }
@@ -20,8 +33,9 @@ struct DashboardHeading: View {
 
 private struct DashboardSurface: ViewModifier {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     func body(content: Content) -> some View {
-        let palette = TokenlyPalette(colorScheme: scheme)
+        let palette = TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard)
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         content
             .background(palette.secondarySurface, in: shape)
@@ -36,10 +50,11 @@ extension View {
 
 struct AgentGlyph: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     let provider: ProviderID
 
     var body: some View {
-        let color = TokenlyPalette(colorScheme: scheme).tint(for: provider)
+        let color = TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard).tint(for: provider)
         Image(systemName: provider.quotaSymbol)
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(color)
@@ -91,13 +106,14 @@ enum DashboardNumberFormat: String, CaseIterable {
 /// The native menu retains type-ahead, checkmarks and keyboard navigation.
 struct DashboardMenu<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     let title: String
     let value: String
     let symbol: String
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let palette = TokenlyPalette(colorScheme: scheme)
+        let palette = TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard)
         Menu(content: content) {
             Label(value, systemImage: symbol)
         }
@@ -112,10 +128,11 @@ struct DashboardMenu<Content: View>: View {
 
 struct DashboardPeriodControl: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     @Binding var selection: OverviewRange
 
     var body: some View {
-        let palette = TokenlyPalette(colorScheme: scheme)
+        let palette = TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard)
         HStack(spacing: 2) {
             ForEach(OverviewRange.allCases) { range in
                 let active = range == selection
@@ -125,15 +142,15 @@ struct DashboardPeriodControl: View {
                     Text(range.rawValue)
                         .font(.callout.weight(active ? .semibold : .regular))
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .foregroundStyle(active ? palette.accent : palette.mutedText)
-                        .background(active ? palette.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                        .foregroundStyle(active ? (referenceDashboard ? palette.primaryText : palette.accent) : palette.mutedText)
+                        .background(active ? (referenceDashboard ? (scheme == .dark ? palette.elevatedSurface : .white) : palette.accent.opacity(0.12)) : .clear, in: RoundedRectangle(cornerRadius: 5))
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityAddTraits(active ? .isSelected : [])
                     .help("Show usage for " + range.rawValue.lowercased())
             }
         }.fixedSize().padding(2)
-        .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 7))
+        .background(referenceDashboard ? palette.background : palette.secondarySurface, in: RoundedRectangle(cornerRadius: 7))
         .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(palette.border).allowsHitTesting(false) }
         .accessibilityElement(children: .contain).accessibilityLabel("Date range")
     }
@@ -169,5 +186,33 @@ struct ShareMeter: View {
                     Capsule().fill(tint).frame(width: geometry.size.width * min(1, max(0, fraction)))
                 }
         }.frame(height: height).accessibilityHidden(true)
+    }
+}
+
+struct DashboardSwatch: View {
+    let color: Color
+    var size: CGFloat = 8
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(color)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+struct DashboardSearch: View {
+    let placeholder: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(placeholder, text: $text).textFieldStyle(.plain)
+            if !text.isEmpty {
+                Button("Clear search", systemImage: "xmark.circle.fill") { text = "" }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+        }.padding(.horizontal, 10).padding(.vertical, 7).dashboardSurface()
     }
 }
