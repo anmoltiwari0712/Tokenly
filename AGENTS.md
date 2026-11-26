@@ -1,6 +1,7 @@
 # Tokenly development guide
 
-- Begin with [PROGRESS.md](PROGRESS.md) and the assigned milestone in [TASKS.md](TASKS.md). Consult [PRODUCT.md](PRODUCT.md) and [ARCHITECTURE.md](ARCHITECTURE.md) for the relevant contracts. Read only the source needed for the assigned work.
+- Begin with the [current handoff in PROGRESS.md](PROGRESS.md#current-handoff) and the assigned work in [TASKS.md](TASKS.md). Consult [PRODUCT.md](PRODUCT.md) and [ARCHITECTURE.md](ARCHITECTURE.md) for the relevant contracts. Read only the source needed for the assigned work.
+- For UI work, use the [UI acceptance checklist](TASKS.md#ui-enhancement-handoff). Limit edits to the pages in the user's brief and keep the existing queries, imports, navigation actions, and provider integrations connected.
 - Support macOS 14 and later. Use SwiftUI for the app, AppKit where needed, and native Swift Charts, MenuBarExtra, and WidgetKit for their respective surfaces. Gate newer APIs with availability checks and prefer Apple frameworks.
 - Keep view state in SwiftUI, domain values independent of UI, and provider parsing and storage off the main actor. Use descriptive Swift names, explicit units, and source-specific accounting at ingestion boundaries. Avoid unrelated refactoring and premature abstractions.
 - Use native sidebar and toolbar controls, SF Pro and SF Symbols, monospaced digits for metrics, and compact layouts. Verify light and dark appearance, resizing, keyboard use, and meaningful accessibility labels. Pair color with text or symbols for status.

@@ -11,14 +11,14 @@ xcodebuild -project Tokenly.xcodeproj -scheme Tokenly -destination 'platform=mac
 open .build/xcode/Build/Products/Debug/Tokenly.app
 ```
 
-For standalone app development, the Command Line Tools build includes Overview and the menu bar companion.
+For standalone app development, the Command Line Tools build includes the main app and menu bar companion.
 
 ```sh
 sh scripts/build-local.sh
 open .build/local/Tokenly.app
 ```
 
-To install the local build, drag `Tokenly.app` into Applications. It then opens as a standalone application. See [AGENTS.md](AGENTS.md) for development conventions and [PROGRESS.md](PROGRESS.md) for the latest verification.
+Quit any running Tokenly instance before opening a rebuilt app. To install the local build, drag `Tokenly.app` into Applications. See [AGENTS.md](AGENTS.md) for development conventions and the [current handoff](PROGRESS.md#current-handoff) for the source map and latest verification.
 
 ## Native widgets
 

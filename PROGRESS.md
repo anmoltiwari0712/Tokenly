@@ -1,6 +1,25 @@
 # Development handoff
 
-- **Current milestone** Milestone 15 — Production Readiness. Milestone 12 is on hold. Signed WidgetKit delivery from Milestone 11 remains pending.
+## Current handoff
+
+The next session is for UI enhancement. The native reference pass landed on private `origin/main` at `6668ead` and covered **Overview, Providers, Projects, Activity, and Models**. Finances, Insights, Reports, Widgets, and Settings were deferred from that pass. Use the user's next brief to decide which pages to edit. Milestone 12 billing work remains on hold. Signed WidgetKit delivery and production packaging are tracked in milestones 11 and 15.
+
+The TokenDock reference is available on the development Mac at `~/Downloads/tokendock.zip`. The five reference views are under `src/components/views/` in the archive. The TypeScript export contains sample telemetry. Take typography, layout, colors, and interaction ideas from the reference. Verify counts and statuses against Tokenly's existing data.
+
+| Page | Start here | Working behavior to exercise |
+| --- | --- | --- |
+| Overview | `Tokenly/App/WorkspaceDashboard.swift`, `Tokenly/Overview/OverviewUsageChart.swift` | Agent and period filters, metric selection, Trend and Bars, agent split, token composition, estimated API value, and project and provider drill-downs. Demo Data is an explicit choice. |
+| Providers | The dashboard branch of `Tokenly/MenuBar/QuotaMenu.swift` | Refresh, provider filter, expanded quota windows, reset times, setup actions, and View usage. The same file contains the menu bar panel. |
+| Projects | `Tokenly/App/ProjectsDashboard.swift`, `Tokenly/App/ProjectHeatmap.swift` | Recent-first cards and table, search, agent and unavailable-count filters, Unassigned activity, date-scoped details, and workspace management. Automatic discovery and import feed the directory. |
+| Activity | The explorer and inspector in `Tokenly/App/WorkspaceDashboard.swift`, with `Tokenly/App/ProjectHeatmap.swift` | The heatmap filters by a session's last active day. Exercise search, sorting, the session inspector, and Open Project. |
+| Models | The explorer, distribution, and matrix in `Tokenly/App/WorkspaceDashboard.swift` | Agent and period filters, search, sorting, cache share, estimated API value, and the inspector from a table row or matrix cell. |
+
+The five pages activate the slate appearance via `referenceDashboard` in `Tokenly/App/MainWindowView.swift`. Shared surfaces and controls are in `Tokenly/Design/DashboardComponents.swift` and `Tokenly/Design/TokenlyPalette.swift`. Keep that appearance scoped to the targeted pages.
+
+**Verified baseline** The standalone app built successfully and all 53 tests passed. The five pages were exercised at wide and half-window widths. The latest pass verified chart switching, quota disclosure, project card and table switching, project drill-down, activity day filtering, session and model inspectors, and keyboard model search. Use the [UI acceptance checklist](TASKS.md#ui-enhancement-handoff) for the next change.
+
+## Development history
+
 - **Implemented** Projects opens on a recent-first list with all-time input and output totals and providers. Each project opens its own analytics, with date filters, provider and model splits, a heatmap, and sessions. Filesystem paths stay out of the Projects interface. Local Antigravity conversation metadata attributes previously imported tokens by UUID and adds verified workspaces from older sessions with unavailable counts.
 - **Widget** Project Tracker uses the same seven-day aggregation as Projects. It shares aggregate usage and project labels through the App Group and follows merge redirects. It opens the selected project from its widget link.
 - **Verification** The Command Line Tools app built, the widget target sources typechecked, and all 32 tests passed. A local audit reconciled Projects plus Unassigned with the usage database for Today, 7 days, and All time. Native checks covered date filtering, the heatmap, light and dark appearance, and a narrow window. In an isolated database, the app preserved totals through a keyboard rename, merged project sessions, and updated both project and Unassigned totals after a session correction.
