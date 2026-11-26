@@ -70,3 +70,9 @@ The five pages activate the slate appearance via `referenceDashboard` in `Tokenl
     - **Card 4 (Estimated API-equivalent value)**: Clean `$xx.xxxx` amount and single `USD (partial)` label, response pricing coverage, and Live Provider Windows snapshot with `All windows` link and live quota progress bars.
     - **Layout & Height Alignment**: Both Row 2 (Cards 1 & 2) and Row 3 (Cards 3 & 4) use `HStack` with `.frame(maxWidth: .infinity, maxHeight: .infinity)` and `.fixedSize(horizontal: false, vertical: true)` for equal height matching TokenDock.
     - **Verification**: Build succeeded with 0 errors, all 53 tests passed, app relaunched live on macOS 14.
+
+- **Converted TokenDock Swift UI Integration**:
+  - Integrated the user's converted TokenDock Swift UI suite from `remix-tokendock-swift.zip` into `Tokenly/App/` (`TokenlyTheme.swift`, `TokenlyModels.swift`, `TokenlySampleData.swift`, `TokenlyStore.swift`, `RootSplitView.swift`, `OverviewView.swift`, `ProvidersView.swift`, `ProjectsView.swift`, `ActivityView.swift`, `ModelsView.swift`, `AnalysisViews.swift`, and `MainWindowView.swift`).
+  - Connected `TokenlyStore` directly to Tokenly's live data engines (`QuotaMonitor`, `UsageOverviewModel`, `ProjectAnalyticsModel`, `LiveBillingMonitor`, `ProviderAccess`) without breaking existing queries, SQLite records, or quota monitors.
+  - Resolved Swift 6 complete concurrency constraints on `@MainActor` state and deinit cancellation using `Task<Void, Never>`.
+  - **Verification**: Built with `sh scripts/build-local.sh` and ran `swift test --disable-xctest --enable-swift-testing`. All 53 data engine and accounting tests passed. App relaunched live on macOS 14.

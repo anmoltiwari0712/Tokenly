@@ -1,8 +1,54 @@
 import SwiftUI
+import AppKit
+
+// MARK: - Hex Color Support
+
+extension Color {
+    init(hex: UInt32, alpha: Double = 1.0) {
+        let r = Double((hex >> 16) & 0xFF) / 255.0
+        let g = Double((hex >> 8) & 0xFF) / 255.0
+        let b = Double(hex & 0xFF) / 255.0
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: alpha)
+    }
+
+    static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let hex = isDark ? dark : light
+            let r = CGFloat((hex >> 16) & 0xFF) / 255.0
+            let g = CGFloat((hex >> 8) & 0xFF) / 255.0
+            let b = CGFloat(hex & 0xFF) / 255.0
+            return NSColor(srgbRed: r, green: g, blue: b, alpha: 1.0)
+        })
+    }
+}
 
 struct TokenlyPalette {
     let colorScheme: ColorScheme
     var referenceDashboard = false
+
+    // MARK: - Static adaptive palette for TokenDock reference views
+    static let canvas = Color.adaptive(light: 0xF5F6F8, dark: 0x0D0F12)
+    static let sidebar = Color.adaptive(light: 0xEFEFF2, dark: 0x111318)
+    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x14171D)
+    static let surfaceMuted = Color.adaptive(light: 0xF7F8FA, dark: 0x191D26)
+    static let segmentedBg = Color.adaptive(light: 0xECEEF2, dark: 0x171B22)
+    static let segmentedActive = Color.adaptive(light: 0xFFFFFF, dark: 0x242A36)
+    static let track = Color.adaptive(light: 0xECEEF2, dark: 0x222732)
+    static let border = Color.adaptive(light: 0xE2E5EB, dark: 0x222731)
+    static let divider = Color.adaptive(light: 0xECEEF2, dark: 0x1E222B)
+    static let controlBorder = Color.adaptive(light: 0xDCE0E8, dark: 0x262B36)
+
+    static let textPrimary = Color.adaptive(light: 0x111418, dark: 0xF1F3F6)
+    static let textSecondary = Color.adaptive(light: 0x5F6673, dark: 0x8E96A4)
+    static let textMuted = Color.adaptive(light: 0x6E7582, dark: 0x848C9B)
+
+    static let green = Color.adaptive(light: 0x16A34A, dark: 0x86EFAC)
+    static let greenText = Color.adaptive(light: 0x15803D, dark: 0x86EFAC)
+    static let indigo = Color.adaptive(light: 0x6366F1, dark: 0xA78BFA)
+    static let amber = Color.adaptive(light: 0xD97706, dark: 0xFBBF24)
+    static let blue = Color.adaptive(light: 0x2563EB, dark: 0x60A5FA)
+    static let red = Color.adaptive(light: 0xDC2626, dark: 0xF87171)
 
     private func adaptive(_ dark: UInt32, _ light: UInt32) -> Color {
         let rgb = colorScheme == .dark ? dark : light
