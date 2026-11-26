@@ -38,7 +38,7 @@ struct ProjectsDashboard: View {
                     if let reports = model.reports {
                         let report = reports.reports[selection] ?? ProjectReport()
                         summary(report)
-                        ProjectHeatmap(days: report.days, today: reports.today, range: model.range)
+                        ProjectHeatmap(days: report.days.mapValues(\.totals), today: reports.today, range: model.range)
                             .padding(16).dashboardSurface()
                         breakdowns(report)
                         sessions(report)

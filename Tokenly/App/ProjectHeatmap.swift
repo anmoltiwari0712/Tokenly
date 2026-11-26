@@ -3,7 +3,8 @@ import SwiftUI
 
 struct ProjectHeatmap: View {
     @Environment(\.colorScheme) private var colorScheme
-    let days: [Date: ProjectUsage]
+    let days: [Date: UsageTotals]
+    var showsTrend = true
     let today: Date
     let range: OverviewRange
     @State private var grouping: Grouping = .day
@@ -28,10 +29,10 @@ struct ProjectHeatmap: View {
         let palette = TokenlyPalette(colorScheme: colorScheme)
         let count = range == .allTime ? 84 : range.dayCount
         let dates = (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
-        let maximum = dates.compactMap { days[$0]?.totals.knownTokens }.max() ?? 0
+        let maximum = dates.compactMap { days[$0]?.knownTokens }.max() ?? 0
         let offset = dates.first.map { (calendar.component(.weekday, from: $0) - calendar.firstWeekday + 7) % 7 } ?? 0
         let labels = calendar.veryShortStandaloneWeekdaySymbols
-        let buckets = trend(calendar: calendar)
+        let buckets = showsTrend ? trend(calendar: calendar) : []
         let start = range == .allTime ? days.keys.min() ?? today : dates.first ?? today
 
         VStack(alignment: .leading, spacing: 10) {
@@ -105,7 +106,7 @@ struct ProjectHeatmap: View {
 
     private func cell(for day: Date, maximum: Int64, palette: TokenlyPalette) -> some View {
         let usage = days[day]
-        let count = usage?.totals.knownTokens
+        let count = usage?.knownTokens
         let intensity = count.map { maximum > 0 ? Double($0) / Double(maximum) : 0 } ?? 0
         let value = if let count {
             "\(count.formatted()) recorded tokens"
@@ -134,7 +135,7 @@ struct ProjectHeatmap: View {
     private func trend(calendar: Calendar) -> [Bucket] {
         var grouped: [Date: Int64] = [:]
         for (day, usage) in days {
-            guard let total = usage.totals.knownTokens,
+            guard let total = usage.knownTokens,
                   let start = calendar.dateInterval(of: grouping.unit, for: day)?.start else { continue }
             // These nonnegative subtotals already fit within the checked project total.
             grouped[start, default: 0] += total
