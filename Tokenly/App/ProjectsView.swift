@@ -259,7 +259,7 @@ struct ProjectsView: View {
                         Text("\(TokenlyFormat.volume(project.recent7dTokensM)) (7d)")
                             .font(.system(size: 11, design: .monospaced))
                             .monospacedDigit()
-                            .foregroundStyle(TokenlyPalette.green)
+                            .foregroundStyle(project.agentId.tint(for: colorScheme))
                     }
                 }
                 .padding(.horizontal, 18)

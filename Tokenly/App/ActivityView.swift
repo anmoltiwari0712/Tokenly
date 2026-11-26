@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ActivityView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var store: TokenlyStore
 
     @State private var searchText = ""
@@ -58,6 +59,10 @@ struct ActivityView: View {
         return filteredSessions.first ?? store.sessions.first
     }
 
+    private var activeAgentTint: Color {
+        agentFilter?.tint(for: colorScheme) ?? TokenlyPalette.green
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             // Header
@@ -99,7 +104,7 @@ struct ActivityView: View {
                         HStack(spacing: 3) {
                             ForEach([0.12, 0.35, 0.65, 0.95], id: \.self) { alpha in
                                 RoundedRectangle(cornerRadius: 2)
-                                    .fill(TokenlyPalette.green.opacity(alpha))
+                                    .fill(activeAgentTint.opacity(alpha))
                                     .frame(width: 10, height: 10)
                             }
                         }
@@ -130,7 +135,7 @@ struct ActivityView: View {
                                 }
 
                                 RoundedRectangle(cornerRadius: 3)
-                                    .fill(day.totalM == 0 ? TokenlyPalette.track : TokenlyPalette.green.opacity(alpha))
+                                    .fill(day.totalM == 0 ? TokenlyPalette.track : activeAgentTint.opacity(alpha))
                                     .frame(height: 12)
 
                                 Text(TokenlyFormat.volume(day.totalM))
@@ -143,7 +148,7 @@ struct ActivityView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(isPicked ? TokenlyPalette.green : Color.clear, lineWidth: 1.5)
+                                    .strokeBorder(isPicked ? activeAgentTint : Color.clear, lineWidth: 1.5)
                             )
                             .contentShape(Rectangle())
                         }
@@ -293,7 +298,7 @@ struct ActivityView: View {
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)
-                        .background(isSelected ? TokenlyPalette.green.opacity(0.08) : Color.clear)
+                        .background(isSelected ? activeAgentTint.opacity(0.12) : Color.clear)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

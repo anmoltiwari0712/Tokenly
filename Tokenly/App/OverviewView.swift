@@ -431,7 +431,7 @@ struct OverviewView: View {
                             .interpolationMethod(.catmullRom)
                             .foregroundStyle(
                                 LinearGradient(
-                                    colors: [TokenlyPalette.green.opacity(0.24), TokenlyPalette.green.opacity(0.01)],
+                                    colors: [chartPrimaryColor.opacity(0.24), chartPrimaryColor.opacity(0.01)],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
@@ -443,7 +443,7 @@ struct OverviewView: View {
                             )
                             .interpolationMethod(.catmullRom)
                             .lineStyle(StrokeStyle(lineWidth: 2))
-                            .foregroundStyle(TokenlyPalette.green)
+                            .foregroundStyle(chartPrimaryColor)
                         }
                     } else {
                         ForEach(filteredSeries) { pt in
@@ -523,15 +523,21 @@ struct OverviewView: View {
                 Divider().overlay(TokenlyPalette.divider)
 
                 ZStack {
-                    Chart(donutSlices) { slice in
-                        SectorMark(
-                            angle: .value("Share", slice.value),
-                            innerRadius: .ratio(0.68),
-                            angularInset: 2
-                        )
-                        .foregroundStyle(slice.agentId.tint(for: colorScheme))
+                    if donutSlices.isEmpty {
+                        Circle()
+                            .stroke(TokenlyPalette.track, lineWidth: 26)
+                            .frame(width: 138, height: 138)
+                    } else {
+                        Chart(donutSlices) { slice in
+                            SectorMark(
+                                angle: .value("Share", slice.value),
+                                innerRadius: .ratio(0.68),
+                                angularInset: 2
+                            )
+                            .foregroundStyle(slice.agentId.tint(for: colorScheme))
+                        }
+                        .frame(width: 164, height: 164)
                     }
-                    .frame(width: 164, height: 164)
 
                     VStack(spacing: 2) {
                         Text("\(stats.activeAgentCount)")
@@ -627,75 +633,91 @@ struct OverviewView: View {
                 Divider().overlay(TokenlyPalette.divider)
 
                 VStack(spacing: 16) {
-                    ForEach(attributedProjectRows, id: \.name) { row in
-                        Button {
-                            store.inspectProjectActivity(row.name)
-                        } label: {
-                            VStack(spacing: 8) {
+                    if attributedProjectRows.isEmpty && unassignedProjectRow == nil {
+                        VStack(spacing: 6) {
+                            Text("No project activity for this filter")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textSecondary)
+                            Text("Try changing the agent filter or date range")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(TokenlyPalette.textMuted)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.vertical, 40)
+                    } else {
+                        ForEach(attributedProjectRows, id: \.name) { row in
+                            Button {
+                                store.inspectProjectActivity(row.name)
+                            } label: {
+                                VStack(spacing: 8) {
+                                    HStack {
+                                        HStack(spacing: 6) {
+                                            Text(row.name)
+                                                .font(.system(size: 13, weight: .medium))
+                                                .foregroundStyle(TokenlyPalette.textPrimary)
+                                            Text("· \(row.agentId.displayName)")
+                                                .font(.system(size: 11.5))
+                                                .foregroundStyle(TokenlyPalette.textMuted)
+                                        }
+                                        Spacer()
+                                        HStack(spacing: 4) {
+                                            Text(TokenlyFormat.volume(row.tokensM))
+                                                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                                                .monospacedDigit()
+                                                .foregroundStyle(TokenlyPalette.textPrimary)
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundStyle(TokenlyPalette.textMuted)
+                                        }
+                                    }
+                                    HairlineProgressBar(
+                                        progress: (row.tokensM / max(maxProjectM, 1)) * 100,
+                                        color: row.agentId.tint(for: colorScheme),
+                                        height: 6
+                                    )
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if let unassigned = unassignedProjectRow {
+                            Divider().overlay(TokenlyPalette.divider)
+                            Button {
+                                store.inspectProjectActivity("Unassigned")
+                            } label: {
                                 HStack {
-                                    HStack(spacing: 6) {
-                                        Text(row.name)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Unassigned activity")
                                             .font(.system(size: 13, weight: .medium))
-                                            .foregroundStyle(TokenlyPalette.textPrimary)
-                                        Text("· \(row.agentId.displayName)")
+                                            .foregroundStyle(TokenlyPalette.textSecondary)
+                                        Text("Sessions without workspace directory attribution")
                                             .font(.system(size: 11.5))
                                             .foregroundStyle(TokenlyPalette.textMuted)
                                     }
                                     Spacer()
                                     HStack(spacing: 4) {
-                                        Text(TokenlyFormat.volume(row.tokensM))
-                                            .font(.system(size: 13, weight: .medium, design: .monospaced))
+                                        Text(TokenlyFormat.volume(unassigned.tokensM))
+                                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
                                             .monospacedDigit()
-                                            .foregroundStyle(TokenlyPalette.textPrimary)
                                         Image(systemName: "chevron.right")
                                             .font(.system(size: 10, weight: .semibold))
-                                            .foregroundStyle(TokenlyPalette.textMuted)
                                     }
+                                    .foregroundStyle(TokenlyPalette.amber)
                                 }
-                                HairlineProgressBar(
-                                    progress: (row.tokensM / max(maxProjectM, 1)) * 100,
-                                    color: row.agentId.tint(for: colorScheme),
-                                    height: 6
-                                )
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
 
-                    if let unassigned = unassignedProjectRow {
-                        Divider().overlay(TokenlyPalette.divider)
-                        Button {
-                            store.inspectProjectActivity("Unassigned")
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Unassigned activity")
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(TokenlyPalette.textSecondary)
-                                    Text("Sessions without workspace directory attribution")
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(TokenlyPalette.textMuted)
-                                }
-                                Spacer()
-                                HStack(spacing: 4) {
-                                    Text(TokenlyFormat.volume(unassigned.tokensM))
-                                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                        .monospacedDigit()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 10, weight: .semibold))
-                                }
-                                .foregroundStyle(TokenlyPalette.amber)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    Spacer(minLength: 0)
                 }
                 .padding(20)
+                .frame(maxHeight: .infinity)
             }
             .tokenlySurface()
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Token Composition
             VStack(spacing: 0) {
@@ -721,16 +743,20 @@ struct OverviewView: View {
                 VStack(spacing: 16) {
                     // Proportional bar
                     GeometryReader { geo in
-                        let denom = max(stats.totalM, 0.01)
-                        let freshW = max(8, geo.size.width * CGFloat(stats.freshInputM / denom))
-                        let outputW = max(6, geo.size.width * CGFloat(stats.outputM / denom))
-                        let cacheW = max(0, geo.size.width - freshW - outputW - 4)
-                        HStack(spacing: 2) {
-                            Rectangle().fill(TokenlyPalette.blue).frame(width: freshW)
-                            Rectangle().fill(TokenlyPalette.green).frame(width: cacheW)
-                            Rectangle().fill(TokenlyPalette.indigo).frame(width: outputW)
+                        let denom = stats.totalM
+                        if denom > 0 {
+                            let freshW = max(stats.freshInputM > 0 ? 8 : 0, geo.size.width * CGFloat(stats.freshInputM / denom))
+                            let outputW = max(stats.outputM > 0 ? 6 : 0, geo.size.width * CGFloat(stats.outputM / denom))
+                            let cacheW = max(0, geo.size.width - freshW - outputW - (stats.freshInputM > 0 && stats.outputM > 0 ? 4 : 0))
+                            HStack(spacing: 2) {
+                                if stats.freshInputM > 0 { Rectangle().fill(TokenlyPalette.blue).frame(width: freshW) }
+                                if stats.cacheReadsM > 0 { Rectangle().fill(TokenlyPalette.green).frame(width: cacheW) }
+                                if stats.outputM > 0 { Rectangle().fill(TokenlyPalette.indigo).frame(width: outputW) }
+                            }
+                            .clipShape(Capsule())
+                        } else {
+                            Capsule().fill(TokenlyPalette.track)
                         }
-                        .clipShape(Capsule())
                     }
                     .frame(height: 10)
 
@@ -768,12 +794,16 @@ struct OverviewView: View {
                                 .foregroundStyle(TokenlyPalette.textPrimary)
                         }
                     }
+
+                    Spacer(minLength: 0)
                 }
                 .padding(20)
+                .frame(maxHeight: .infinity)
             }
             .tokenlySurface()
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Bottom Split: Model Usage + Estimated API Value & Quotas
@@ -787,7 +817,9 @@ struct OverviewView: View {
                         Text("Model usage")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(TokenlyPalette.textPrimary)
-                        Text("Highest-volume models across Codex and Antigravity")
+                        Text(store.agentFilter == nil
+                            ? "Highest-volume models across Codex and Antigravity"
+                            : "Highest-volume models for \(store.agentFilter!.displayName)")
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                     }
@@ -826,50 +858,70 @@ struct OverviewView: View {
 
                     Divider().overlay(TokenlyPalette.divider)
 
-                    ForEach(store.models.prefix(5)) { model in
-                        Button {
-                            store.activePage = .models
-                        } label: {
-                            HStack {
-                                Text(model.model)
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(TokenlyPalette.textPrimary)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                    let visibleModels = store.agentFilter == nil
+                        ? Array(store.models.prefix(5))
+                        : store.models.filter { $0.agentId == store.agentFilter }
 
-                                AgentSwatchLabel(agentId: model.agentId, fontSize: 12)
-                                    .frame(width: 104, alignment: .leading)
-
-                                Text("\(String(format: "%.1f", model.cachedInputPct))%")
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .monospacedDigit()
-                                    .foregroundStyle(TokenlyPalette.textSecondary)
-                                    .frame(width: 64, alignment: .trailing)
-
-                                Text(TokenlyFormat.volume(model.tokensM))
-                                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                                    .monospacedDigit()
-                                    .foregroundStyle(TokenlyPalette.textPrimary)
-                                    .frame(width: 82, alignment: .trailing)
-
-                                Text(TokenlyFormat.usd(model.estApiValueUsd))
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .monospacedDigit()
-                                    .foregroundStyle(TokenlyPalette.textSecondary)
-                                    .frame(width: 96, alignment: .trailing)
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
+                    if visibleModels.isEmpty {
+                        VStack(spacing: 6) {
+                            Text("No model usage recorded for this filter")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textSecondary)
+                            Text("Try selecting a different agent or timeframe")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(TokenlyPalette.textMuted)
                         }
-                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.vertical, 36)
+                    } else {
+                        ForEach(visibleModels) { model in
+                            Button {
+                                store.activePage = .models
+                            } label: {
+                                HStack {
+                                    Text(model.model)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(TokenlyPalette.textPrimary)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Divider().overlay(TokenlyPalette.divider)
+                                    AgentSwatchLabel(agentId: model.agentId, fontSize: 12)
+                                        .frame(width: 104, alignment: .leading)
+
+                                    Text("\(String(format: "%.1f", model.cachedInputPct))%")
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(TokenlyPalette.textSecondary)
+                                        .frame(width: 64, alignment: .trailing)
+
+                                    Text(TokenlyFormat.volume(model.tokensM))
+                                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(TokenlyPalette.textPrimary)
+                                        .frame(width: 82, alignment: .trailing)
+
+                                    Text(TokenlyFormat.usd(model.estApiValueUsd))
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(TokenlyPalette.textSecondary)
+                                        .frame(width: 96, alignment: .trailing)
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 10)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Divider().overlay(TokenlyPalette.divider)
+                        }
                     }
+
+                    Spacer(minLength: 0)
                 }
+                .frame(maxHeight: .infinity)
             }
             .tokenlySurface()
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Estimated API-Equivalent Value & Live Provider Windows
             VStack(alignment: .leading, spacing: 18) {
@@ -943,13 +995,28 @@ struct OverviewView: View {
                         }
                     }
                 }
+
+                Spacer(minLength: 0)
             }
             .tokenlyCard()
             .frame(width: 440)
+            .frame(maxHeight: .infinity)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Helpers
+
+    private var chartPrimaryColor: Color {
+        if let agent = store.agentFilter {
+            return agent.tint(for: colorScheme)
+        }
+        let visibleAgents = TokenlyAgentId.allCases.filter { !hiddenAgents.contains($0) }
+        if visibleAgents.count == 1, let sole = visibleAgents.first {
+            return sole.tint(for: colorScheme)
+        }
+        return TokenlyPalette.green
+    }
 
     private var heroHeadlineValue: String {
         switch measure {
@@ -982,12 +1049,12 @@ struct OverviewView: View {
     }
 
     private var donutSlices: [DonutSlice] {
-        let items = [
+        [
             DonutSlice(agentId: .codex, value: stats.codexPct),
             DonutSlice(agentId: .antigravity, value: stats.agPct),
+            DonutSlice(agentId: .claudeCode, value: 0),
             DonutSlice(agentId: .geminiCli, value: stats.gemPct)
         ].filter { $0.value > 0 }
-        return items.isEmpty ? [DonutSlice(agentId: .codex, value: 100)] : items
     }
 
     private var agentBreakdownRows: [(agentId: TokenlyAgentId, pct: Double)] {
