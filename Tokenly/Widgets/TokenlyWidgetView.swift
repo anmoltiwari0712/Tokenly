@@ -48,11 +48,11 @@ struct TokenlyWidgetView: View {
                 .font(.caption.weight(.semibold))
 
             if let remaining, let window {
-                Text(window.percentLabel)
-                    .font(.system(.title, design: .rounded).weight(.semibold))
+                Text(window.percentLabel + " left")
+                    .font(.system(.title2, design: .rounded).weight(.semibold))
                     .monospacedDigit()
                     .accessibilityLabel("\(window.percentLabel) remaining")
-                meter(remaining, tint: palette.tint(for: provider))
+                meter(remaining, tint: palette.color(for: quota?.status(for: window, at: entry.date) ?? .unavailable))
             }
 
             if let window, remaining != nil {
@@ -95,7 +95,7 @@ struct TokenlyWidgetView: View {
                         }
                         .font(.caption2.weight(.semibold))
 
-                        if remaining != nil { meter(remaining, tint: palette.tint(for: provider)) }
+                        if remaining != nil { meter(remaining, tint: palette.color(for: quota?.status(for: window, at: entry.date) ?? .unavailable)) }
                         HStack(spacing: 6) {
                             if let window, remaining != nil {
                                 Text(window.title)
@@ -178,7 +178,7 @@ struct TokenlyWidgetView: View {
                 if let remaining {
                     GeometryReader { geometry in
                         Capsule()
-                            .fill(remaining <= 20 ? Color.orange : tint)
+                            .fill(tint)
                             .frame(width: geometry.size.width * CGFloat(remaining) / 100)
                     }
                 }

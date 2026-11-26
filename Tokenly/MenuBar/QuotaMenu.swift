@@ -195,7 +195,7 @@ struct QuotaPanel: View {
                     if let quota, let window = quota.tightestWindow, quota.remaining(for: window, at: now) != nil {
                         VStack(alignment: .trailing, spacing: 0) {
                             Text(window.percentLabel).font(.system(size: 28, weight: .semibold, design: .rounded))
-                                .foregroundStyle(statusColor(quota.status(for: window, at: now), palette: palette))
+                                .foregroundStyle(palette.color(for: quota.status(for: window, at: now)))
                                 .monospacedDigit()
                             Text("remaining").font(.caption).foregroundStyle(.secondary)
                         }.accessibilityElement(children: .combine)
@@ -203,8 +203,13 @@ struct QuotaPanel: View {
                 }
             } else {
                 HStack(spacing: 7) {
-                    Image(systemName: provider.quotaSymbol).foregroundStyle(palette.tint(for: provider))
+                    AgentGlyph(provider: provider)
                     Text(provider.quotaName)
+                    Spacer()
+                    if let quota, let window = quota.tightestWindow, quota.remaining(for: window, at: now) != nil {
+                        Text(window.percentLabel + " left").monospacedDigit()
+                            .foregroundStyle(palette.color(for: quota.status(for: window, at: now)))
+                    }
                 }.font(.callout.weight(.semibold))
             }
             if let issue = monitor.refreshIssues[provider] {
@@ -343,7 +348,7 @@ struct QuotaPanel: View {
                 }
             }
             if let remaining {
-                ShareMeter(fraction: remaining / 100, tint: statusColor(status, palette: palette),
+                ShareMeter(fraction: remaining / 100, tint: palette.color(for: status),
                            height: dashboard ? 7 : 4)
                 if dashboard {
                     HStack {
@@ -371,19 +376,12 @@ struct QuotaPanel: View {
 
     private func statusLabel(_ status: QuotaStatus, palette: TokenlyPalette) -> some View {
         Label(status.rawValue, systemImage: status.symbol)
-            .labelStyle(StatusLabelStyle(tint: statusColor(status, palette: palette)))
+            .labelStyle(StatusLabelStyle(tint: palette.color(for: status)))
             .font(.caption)
             .foregroundStyle(palette.mutedText)
     }
 
-    private func statusColor(_ status: QuotaStatus, palette: TokenlyPalette) -> Color {
-        switch status {
-        case .healthy: palette.accent
-        case .nearLimit: palette.warning
-        case .exhausted: palette.exhausted
-        case .unavailable, .awaitingRefresh, .stale: palette.mutedText
-        }
-    }
+
 }
 
 private struct StatusLabelStyle: LabelStyle {

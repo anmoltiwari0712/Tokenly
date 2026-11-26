@@ -20,6 +20,15 @@ struct TokenlyPalette {
     var warning: Color { adaptive(0xE9B66F, 0x865516) }
     var exhausted: Color { adaptive(0xF87171, 0xA43333) }
 
+    func color(for status: QuotaStatus) -> Color {
+        switch status {
+        case .healthy: accent
+        case .nearLimit: warning
+        case .exhausted: exhausted
+        case .unavailable, .awaitingRefresh, .stale: mutedText
+        }
+    }
+
     func tint(for provider: ProviderID) -> Color {
         switch provider {
         case .codex: accent

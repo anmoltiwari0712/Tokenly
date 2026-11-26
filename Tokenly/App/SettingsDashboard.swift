@@ -264,6 +264,7 @@ struct SettingsDashboard: View {
 
 struct WidgetSetupDashboard: View {
     let quotas: QuotaMonitor
+    @State private var multipleAgents = false
     @State private var previewAgent: ProviderID = .codex
     @Environment(\.colorScheme) private var colorScheme
 
@@ -277,26 +278,28 @@ struct WidgetSetupDashboard: View {
             VStack(alignment: .leading, spacing: 16) {
                 DashboardHeading("Desktop widgets", "Keep quota windows and project activity in view.")
                 HStack {
-                    Text("Provider quota preview").font(.headline)
-                    Spacer()
-                    Picker("Preview agent", selection: $previewAgent) {
-                        ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag($0) }
-                    }.labelsHidden().fixedSize()
+                    Picker("Widget preview", selection: $multipleAgents) {
+                        Text("Single provider").tag(false)
+                        Text("Provider grid").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                    if !multipleAgents {
+                        DashboardMenu(title: "Preview agent", value: previewAgent.quotaName, symbol: previewAgent.quotaSymbol) {
+                            Picker("Preview agent", selection: $previewAgent) {
+                                ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag($0) }
+                            }.pickerStyle(.inline)
+                        }
+                    }
                 }
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    let quota = quotas.snapshot.quota(for: previewAgent)
-                    let window = quota?.tightestWindow
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack { AgentGlyph(provider: previewAgent); Text(previewAgent.quotaName).font(.headline) }
-                        if let quota, let window, let remaining = quota.remaining(for: window, at: context.date) {
-                            Text(window.percentLabel + " remaining").font(.system(.title, design: .rounded).bold()).monospacedDigit()
-                            ProgressView(value: Double(remaining), total: 100).progressViewStyle(.linear)
-                            Text(window.title).font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Label("Quota unavailable", systemImage: "minus.circle")
+                    if multipleAgents {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 12) {
+                            ForEach(ProviderID.allCases, id: \.self) { preview($0, now: context.date) }
                         }
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).dashboardSurface()
+                    } else {
+                        preview(previewAgent, now: context.date).frame(width: 185)
+                    }
                 }
+                Divider().padding(.vertical, 4)
                 Text("Add to desktop").font(.headline).accessibilityAddTraits(.isHeader)
                 if !widgetIsEmbedded {
                     Label("Widget extension unavailable in this build. Use a signed Tokenly build with widgets.", systemImage: "info.circle")
@@ -314,5 +317,21 @@ struct WidgetSetupDashboard: View {
             .frame(maxWidth: .infinity)
         }
         .background(TokenlyPalette(colorScheme: colorScheme).background)
+    }
+    private func preview(_ agent: ProviderID, now: Date) -> some View {
+        let palette = TokenlyPalette(colorScheme: colorScheme)
+        let quota = quotas.snapshot.quota(for: agent)
+        let window = quota?.tightestWindow
+        let status = quota?.status(for: window, at: now) ?? .unavailable
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack { AgentGlyph(provider: agent); Text(agent.quotaName).font(.headline) }
+            Spacer(minLength: 4)
+            if let remaining = quota?.remaining(for: window, at: now), let window {
+                Text(window.percentLabel + " left").font(.title2.weight(.semibold)).monospacedDigit()
+                ShareMeter(fraction: remaining / 100, tint: palette.color(for: status))
+                Text(window.title).font(.caption).foregroundStyle(.secondary)
+            } else { Label(status.rawValue, systemImage: status.symbol).foregroundStyle(.secondary) }
+        }.frame(maxWidth: .infinity, minHeight: 113, alignment: .leading)
+            .padding(16).dashboardSurface().accessibilityElement(children: .combine)
     }
 }
