@@ -4,6 +4,7 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
     private static let schemaVersion: Int32 = 3
     private static let locale = Locale(identifier: "en_US_POSIX")
     private let database: SQLiteDatabase
+    private let checkpointQuery: SQLiteStatement
 
     static func open(file: URL? = nil) async throws -> SQLiteUsageRepository {
         try Task.checkCancellation()
@@ -21,6 +22,9 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
         try Self.migrate(database)
         try database.execute("PRAGMA journal_mode = WAL")
         self.database = database
+        checkpointQuery = try database.prepare("""
+            SELECT source_version, position FROM import_checkpoints WHERE provider_id = ? AND source_id = ?
+            """)
     }
 
     private static func applicationSupportFile() throws -> URL {
@@ -194,12 +198,11 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
     }
 
     func checkpoint(for source: ImportSource) throws -> ImportCheckpoint? {
-        let statement = try database.prepare("""
-            SELECT source_version, position FROM import_checkpoints WHERE provider_id = ? AND source_id = ?
-            """)
-        try statement.bind([.text(source.providerID.rawValue), .text(source.sourceID)])
-        guard try statement.step() else { return nil }
-        guard let version = statement.text(0), let position = statement.integer(1) else {
+        // Reset the cached cursor before the actor can suspend or SQLite can checkpoint the WAL.
+        defer { checkpointQuery.reset() }
+        try checkpointQuery.bind([.text(source.providerID.rawValue), .text(source.sourceID)])
+        guard try checkpointQuery.step() else { return nil }
+        guard let version = checkpointQuery.text(0), let position = checkpointQuery.integer(1) else {
             throw UsageStoreError.corruptData
         }
         return ImportCheckpoint(sourceVersion: version, position: position)

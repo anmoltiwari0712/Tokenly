@@ -90,4 +90,22 @@ xcrun swift test --disable-xctest --enable-swift-testing
 
 ## Distribution
 
-The Command Line Tools build uses an ad-hoc signature for development on this Mac. For external distribution, the production milestone will document Developer ID signing, hardened runtime, notarization and stapling, release packaging, and App Group provisioning.
+The Command Line Tools build is ad hoc signed and supports local development. For a releasable build, use full Xcode and a **Developer ID Application** signing identity.
+
+1. Configure both Xcode targets for the same team and associated App Group. For Developer ID distribution on macOS, a team-prefixed App Group such as `TEAMID.com.tokenly.app` uses team-prefix validation. If you use a registered `group.*` identifier, provision it for both targets and verify both exported entitlements. Set `TOKENLY_APP_GROUP` to the selected identifier in both targets through the shared project setting. Keep the release bundle IDs stable across updates. [Apple App Group setup](https://developer.apple.com/documentation/xcode/accessing-app-group-containers)
+2. Choose the **Tokenly** scheme, then **Product → Archive**. In Organizer, use **Distribute App → Direct Distribution** for an Xcode-managed notarized export. For manual notarization, export with **Developer ID Application** signing and hardened runtime without uploading from Organizer. The Release configuration already enables hardened runtime for both targets. [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+3. For a manual export, store notary credentials in a local Keychain profile using `xcrun notarytool store-credentials Tokenly-Notary`. Then run the packaging script. It verifies the signatures and widget App Group, submits a copy, staples the ticket, checks Gatekeeper, and writes a versioned ZIP with a SHA-256 checksum in `.build/release`. [Apple notarytool workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
+
+   ```sh
+   sh scripts/package-release.sh /path/to/exported/Tokenly.app Tokenly-Notary
+   ```
+
+### Signed release checks
+
+- Install the exported app in **Applications** on a test Mac. Open it through Finder with Gatekeeper enabled. Verify the icon and the app and widget signatures on both supported architectures before sharing the ZIP.
+- In light and dark appearance, use keyboard navigation and VoiceOver in the sidebar, Settings, Reports, and the quota menu. Check a narrow window and full screen.
+- Grant and revoke a fixture folder in Settings, verify the paused state survives relaunch, and clear only synthetic usage history. Confirm Reports and the Project Tracker reflect the cleared data. Re-enable the fixture folder and verify its import resumes.
+- Enable and disable quota alerts and **Launch at login** on the test Mac. Verify system authorization, notification delivery, and actual launch after login.
+- Close the main window. Verify the menu-bar gauge remains active and **Dashboard** reopens the window. Quit from the gauge and confirm the process stops.
+- Add Provider Quota, Provider Quotas, and Project Tracker in the macOS widget gallery. Check the configured provider and project, stale or missing observations, snapshot refresh, and deep links with the main window closed.
+- Keep OAuth client provisioning and live billing verification in the Finances backlog until verified. Never package real provider logs, billing exports, or signing material with the app ZIP.

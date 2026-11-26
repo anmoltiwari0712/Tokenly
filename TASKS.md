@@ -209,11 +209,13 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Prepare a distributable release.
 
-- [ ] Audit security, privacy, and accounting. Optimize performance.
-- [ ] Verify accessibility and the app and widget lifecycle.
-- [ ] Create the app icon and document signing, notarization, and release steps.
+- [x] Audit local security, privacy, and accounting. Reuse SQLite polling resources and bound quota-cache reads.
+- [x] Verify native Settings accessibility, keyboard shortcut, diagnostics, and destructive-action confirmation.
+- [ ] Verify signed notification delivery, login registration and launch, menu-bar-only lifecycle, and installed widgets on a test Mac.
+- [x] Create the app icon and document signing, notarization, and release steps. Add release packaging checks.
+- [ ] Export, notarize, staple, and verify the signed distribution package.
 
 - **Dependencies** 1–14 and release signing credentials.
 - **Acceptance** Release checks pass and a signed distributable app is ready.
 - **Sources** `Tokenly.xcodeproj`, future app and widget assets and tests, `README.md`.
-- **Blockers** Requires release signing and notarization access.
+- **Blockers** Full Xcode, a Developer ID Application identity, a provisioned or team-prefixed App Group, and notarization access are required for signed checks and packaging.

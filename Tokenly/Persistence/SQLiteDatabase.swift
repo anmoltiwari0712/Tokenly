@@ -92,6 +92,11 @@ final class SQLiteStatement {
 
     deinit { sqlite3_finalize(handle) }
 
+    func reset() {
+        sqlite3_reset(handle)
+        sqlite3_clear_bindings(handle)
+    }
+
     func bind(_ values: [SQLiteValue]) throws {
         try database.check(sqlite3_reset(handle))
         try database.check(sqlite3_clear_bindings(handle))

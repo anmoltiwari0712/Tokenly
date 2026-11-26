@@ -163,8 +163,16 @@ final class UsageOverviewModel {
                 Collector(source: .antigravity, adapter: AntigravityImporter(), home: AntigravityImporter.defaultHome()),
                 Collector(source: .geminiCLI, adapter: GeminiCLIImporter(), home: GeminiCLIImporter.defaultHome())
             ]
+            var repository: SQLiteUsageRepository?
             while !Task.isCancelled, self != nil {
-                await self?.refresh(collectors, projects: projects, access: access)
+                if repository == nil { repository = try? await SQLiteUsageRepository.open() }
+                if let repository {
+                    await self?.refresh(collectors, repository: repository, projects: projects, access: access)
+                } else if !Task.isCancelled {
+                    for collector in collectors {
+                        self?.status[collector.adapter.providerID, default: ImportStatus()].message = "Could not open recorded usage."
+                    }
+                }
                 do { try await Task.sleep(for: .seconds(30)) }
                 catch { return }
             }
@@ -220,17 +228,8 @@ final class UsageOverviewModel {
         }
     }
 
-    private func refresh(_ collectors: [Collector], projects: ProjectAnalyticsModel, access: ProviderAccess) async {
-        let repository: SQLiteUsageRepository
-        do {
-            repository = try await SQLiteUsageRepository.open()
-        } catch {
-            for collector in collectors {
-                status[collector.adapter.providerID, default: ImportStatus()].message = "Could not open recorded usage."
-            }
-            return
-        }
-
+    private func refresh(_ collectors: [Collector], repository: SQLiteUsageRepository,
+                         projects: ProjectAnalyticsModel, access: ProviderAccess) async {
         // Show saved data while the first scan is still checking the transcripts.
         for collector in collectors where history[collector.adapter.providerID] == nil {
             try? await reload(collector.source, provider: collector.adapter.providerID, from: repository)

@@ -60,6 +60,27 @@ struct ProviderQuotaTests {
         #expect(latest.replacing(.codex, with: nil).providers == [claude])
     }
 
+    @Test func quotaCacheRejectsOversizedFilesAndSymbolicLinks() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let quota = ProviderQuota(id: .claudeCode, updatedAt: now, windows: [
+            QuotaWindow(id: .primary, remainingPercent: 30, durationMinutes: 300, resetsAt: now.addingTimeInterval(3600))
+        ])
+        let target = folder.appendingPathComponent("quota.json")
+        let alias = folder.appendingPathComponent("alias.json")
+        let encoded = try JSONEncoder().encode(quota)
+        try encoded.write(to: target)
+        #expect(ClaudeQuotaCapture.read(from: target) == quota)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+        #expect(ClaudeQuotaCapture.read(from: alias) == nil)
+
+        var padded = encoded
+        padded.append(Data(repeating: 32, count: 16_384))
+        try padded.write(to: target)
+        #expect(ClaudeQuotaCapture.read(from: target) == nil)
+    }
+
     @Test
     func claudeOnlyReadsAccountQuotaAndKeepsOriginalObservationOnRepaint() throws {
         let json = #"""

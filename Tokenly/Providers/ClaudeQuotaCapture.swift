@@ -56,7 +56,8 @@ enum ClaudeQuotaCapture {
 
     static func read(from file: URL? = nil) -> ProviderQuota? {
         guard let target = try? (file ?? captureFile()),
-              let data = try? Data(contentsOf: target),
+              let capture = try? HistoricalJSONLFile(url: target, format: "claude-quota"),
+              let data = try? capture.readBytes(limit: 16_384),
               let quota = try? JSONDecoder().decode(ProviderQuota.self, from: data),
               quota.id == .claudeCode, !quota.windows.isEmpty else { return nil }
         return quota

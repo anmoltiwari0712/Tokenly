@@ -7,7 +7,8 @@ bundle="$build_dir/Tokenly.app"
 sdk=$(xcrun --sdk macosx --show-sdk-path)
 arch=$(uname -m)
 
-mkdir -p "$bundle/Contents/MacOS" "$build_dir/ModuleCache"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$build_dir/ModuleCache"
+cp "$root/Tokenly/Resources/Tokenly.icns" "$bundle/Contents/Resources/Tokenly.icns"
 cp "$root/Tokenly/Info.plist" "$bundle/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string com.tokenly.app "$bundle/Contents/Info.plist"
 plutil -replace CFBundleURLTypes.0.CFBundleURLName -string com.tokenly.app "$bundle/Contents/Info.plist"

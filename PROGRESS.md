@@ -1,6 +1,6 @@
 # Development handoff
 
-- **Current milestone** Milestone 14 — Onboarding and Settings. Milestone 12 is on hold. Signed WidgetKit delivery from Milestone 11 remains pending.
+- **Current milestone** Milestone 15 — Production Readiness. Milestone 12 is on hold. Signed WidgetKit delivery from Milestone 11 remains pending.
 - **Implemented** Projects opens on a recent-first list with all-time input and output totals and providers. Each project opens its own analytics, with date filters, provider and model splits, a heatmap, and sessions. Filesystem paths stay out of the Projects interface. Local Antigravity conversation metadata attributes previously imported tokens by UUID and adds verified workspaces from older sessions with unavailable counts.
 - **Widget** Project Tracker uses the same seven-day aggregation as Projects. It shares aggregate usage and project labels through the App Group and follows merge redirects. It opens the selected project from its widget link.
 - **Verification** The Command Line Tools app built, the widget target sources typechecked, and all 32 tests passed. A local audit reconciled Projects plus Unassigned with the usage database for Today, 7 days, and All time. Native checks covered date filtering, the heatmap, light and dark appearance, and a narrow window. In an isolated database, the app preserved totals through a keyboard rename, merged project sessions, and updated both project and Unassigned totals after a session correction.
@@ -17,8 +17,6 @@
 - **Verification** The standalone app built and all 49 tests passed. Report tests reconcile SQLite totals with CSV and JSON across a daylight-saving boundary, preserve unavailable counts and project corrections, and suppress stale quota alerts. A three-page PDF rendered both periods and all 132 synthetic daily rows.
 - **Onboarding and Settings** First launch opens provider setup. Settings supports per-provider read-only folder bookmarks, pause and revoke, diagnostics, quota notification authorization, and launch-at-login registration. Clearing history pauses imports and clears imported usage, checkpoints, and project attribution. The widget setup page explains how to add and configure installed widgets.
 - **Settings verification** The standalone app built, all 50 tests passed, and a local smoke check verified folder bookmarks persist and revoke correctly. No real usage history or system login setting was altered during verification.
-- **Most recent relevant commit** `Add provider onboarding and local settings`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
-
-## Next milestone
-
-Read Production Readiness in [TASKS.md](TASKS.md).
+- **Production verification** The standalone app built and launched with its new icon. The native Settings accessibility tree, keyboard shortcut, diagnostics, widget guidance, and clear-history confirmation were checked. The widget target typechecked for arm64 and x86_64. All 51 tests passed. The release script rejected the development bundle before notarization.
+- **Release blocker** This Mac has Command Line Tools and no valid code-signing identity. A signed widget install, notification delivery, menu-bar-only lifecycle, login-item registration, notarization, and Gatekeeper checks remain pending.
+- **Most recent relevant commit** `Prepare the macOS app for signed distribution`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.

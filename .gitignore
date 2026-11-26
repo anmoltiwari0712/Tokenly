@@ -11,3 +11,10 @@ xcuserdata/
 *.sqlite*
 *.db*
 *.jsonl
+
+# Local OAuth and release signing material
+client_secret*.json
+AuthKey_*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
