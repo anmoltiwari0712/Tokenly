@@ -90,6 +90,18 @@ struct CodexQuotaTests {
     }
 
     @Test
+    func configuredWarningAppliesToStatusAndCrossings() throws {
+        let older = observation(percent: 35, at: 0)
+        var quota = try #require(observation(percent: 29, at: 60).providers.first)
+        quota.warningPercent = 30
+        let current = QuotaSnapshot(providers: [quota])
+        #expect(quota.status(for: quota.tightestWindow, at: quota.updatedAt) == .nearLimit)
+        #expect(current.alerts(since: older).count == 1)
+        #expect(current.alerts(since: observation(percent: 29, at: 0)).isEmpty)
+        #expect(UsageReportInsights.limits(in: current, at: quota.updatedAt).count == 1)
+    }
+
+    @Test
     func widgetSnapshotRoundTripsWithoutSyntheticUsage() throws {
         let quota = observation(percent: 42, at: 0)
         let snapshot = WidgetSnapshot(version: WidgetSnapshot.currentVersion, isDemo: false, quotas: quota, usage: nil)

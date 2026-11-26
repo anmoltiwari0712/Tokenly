@@ -89,6 +89,12 @@ struct UsageReportTests {
         #expect(all.usage.totals.knownTokens == 340)
         #expect(all.usage.totals.requestCount == 4)
         #expect(all.buckets.values.compactMap(\.knownTokens).reduce(0, +) == 340)
+        for provider in [ProviderID.codex, .geminiCLI] {
+            let slices = all.history.values.compactMap { $0[provider] }
+            #expect(slices.compactMap(\.knownTokens).reduce(0, +) == 170)
+            #expect(slices.compactMap { $0.cachedInput.value }.reduce(0, +) == 50)
+            #expect(slices.reduce(0) { $0 + $1.requestCount } == 2)
+        }
         #expect(all.sessions.count == 2)
         #expect(all.models.count == 2)
         #expect(all.sessionProjects[key] == [.project(project)])

@@ -226,9 +226,26 @@ struct UsageReportsDashboard: View {
         .frame(minWidth: 245)
     }
 
+    private struct ComparisonDay: Identifiable {
+        let period: String
+        let day: Date
+        let index: Int
+        let count: Int64
+        var id: String { "\(period)/\(index)" }
+    }
+
     private func dailyChart(_ report: UsageReport) -> some View {
         let calendar = report.range.calendar
-        let series = [("Selected", report.current), ("Previous", report.previous)]
+        var samples: [ComparisonDay] = []
+        for (name, period) in [("Selected", report.current), ("Previous", report.previous)] {
+            for day in period.days.keys.sorted() {
+                guard let totals = period.days[day]?.totals,
+                      let value = chartRequests ? Int64(totals.requestCount) : totals.knownTokens,
+                      let offset = calendar.dateComponents([.day], from: period.interval.start, to: day).day else { continue }
+                samples.append(ComparisonDay(period: name, day: day, index: offset + 1, count: value))
+            }
+        }
+        let points = samples
         return card {
             HStack {
                 Text("Period comparison").font(.headline).accessibilityAddTraits(.isHeader)
@@ -239,25 +256,21 @@ struct UsageReportsDashboard: View {
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             Text("Days from the start of each period").font(.caption).foregroundStyle(.secondary)
-            Chart {
-                ForEach(series, id: \.0) { name, period in
-                    ForEach(period.days.keys.sorted(), id: \.self) { day in
-                        if let totals = period.days[day]?.totals,
-                           let value = chartRequests ? Int64(totals.requestCount) : totals.knownTokens,
-                           let index = calendar.dateComponents([.day], from: period.interval.start, to: day).day {
-                            BarMark(x: .value("Day", index + 1), y: .value(chartRequests ? "Responses" : "Tokens", value))
-                                .position(by: .value("Period", name)).foregroundStyle(by: .value("Period", name))
-                                .accessibilityLabel(name + " · " + day.formatted(date: .abbreviated, time: .omitted))
-                                .accessibilityValue(value.formatted() + (chartRequests ? " responses" : " tokens"))
-                        }
-                    }
+            if points.isEmpty {
+                Text("No reported counts for this measure.").font(.callout).foregroundStyle(.secondary)
+            } else {
+                Chart(points) { point in
+                    BarMark(x: .value("Day", point.index), y: .value(chartRequests ? "Responses" : "Tokens", point.count))
+                        .position(by: .value("Period", point.period)).foregroundStyle(by: .value("Period", point.period))
+                        .accessibilityLabel(point.period + " · " + point.day.formatted(date: .abbreviated, time: .omitted))
+                        .accessibilityValue(point.count.formatted() + (chartRequests ? " responses" : " tokens"))
                 }
-            }
             .chartForegroundStyleScale(domain: ["Selected", "Previous"], range: [palette.accent, palette.tint(for: .antigravity)])
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 7)) { value in
                 if let day = value.as(Int.self), day > 0 { AxisValueLabel { Text("Day \(day)") } }
             } }
             .frame(height: 190)
+            }
         }
     }
 
