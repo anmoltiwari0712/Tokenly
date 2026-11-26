@@ -18,7 +18,7 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .overview: "chart.bar.xaxis"
         case .providers: "point.3.connected.trianglepath.dotted"
         case .projects: "folder"
-        case .activity: "waveform.path"
+        case .activity: "waveform.path.ecg"
         case .models: "cpu"
         case .finances: "creditcard"
         case .insights: "lightbulb"

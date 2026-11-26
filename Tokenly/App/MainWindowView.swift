@@ -17,24 +17,37 @@ struct MainWindowView: View {
         let page = selection ?? .overview
 
         NavigationSplitView {
-            List(selection: $selection) {
-                navigationSection("Workspace", [.overview, .providers, .projects, .activity, .models])
-                navigationSection("Analysis", [.finances, .insights, .reports])
-                navigationSection("Preferences", [.widgets, .settings])
-            }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                HStack(spacing: 9) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable().frame(width: 35, height: 35).accessibilityHidden(true)
-                    Text("tokenly.").font(.system(size: 24, weight: .bold)).tracking(-1.4)
+            VStack(spacing: 0) {
+                // Header: tokenly. brand mark + text
+                HStack(spacing: 8) {
+                    TokenlyBrandMark()
+                    Text("tokenly.")
+                        .font(.system(size: 15, weight: .bold))
+                        .tracking(-0.3)
+                        .foregroundStyle(palette.primaryText)
+                    Spacer()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14).padding(.vertical, 10)
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+
+                Divider()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        sidebarGroup("Workspace", [.overview, .providers, .projects, .activity, .models], palette: palette)
+                        sidebarGroup("Analysis", [.finances, .insights, .reports], palette: palette)
+                        sidebarGroup("Preferences", [.widgets, .settings], palette: palette)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 14)
+                }
+
+                Spacer(minLength: 0)
+
+                sidebarWeeklyQuotas(palette: palette)
             }
             .background(palette.secondarySurface)
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
+            .navigationSplitViewColumnWidth(min: 210, ideal: 236, max: 260)
         } detail: {
             VStack(spacing: 0) {
                 TokenlyTopBarView(
@@ -107,28 +120,185 @@ struct MainWindowView: View {
         return .empty
     }
 
-    private func navigationSection(_ title: String, _ pages: [SidebarPage]) -> some View {
-        let palette = TokenlyPalette(colorScheme: colorScheme)
-        return Section(title) {
+    private func sidebarGroup(_ title: String, _ pages: [SidebarPage], palette: TokenlyPalette) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .tracking(0.3)
+                .foregroundStyle(palette.mutedText)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 4)
+
             ForEach(pages) { page in
-                let selected = (selection ?? .overview) == page
-                HStack(spacing: 9) {
-                    Image(systemName: page.symbol).frame(width: 18).accessibilityHidden(true)
-                        .foregroundStyle(selected ? palette.accent : palette.mutedText)
-                    Text(page.title).fontWeight(selected ? .semibold : .regular)
-                    Spacer()
-                    if selected {
-                        Capsule().fill(palette.accent).frame(width: 3, height: 12).accessibilityHidden(true)
-                    }
-                }
-                .font(.system(size: 13)).foregroundStyle(palette.primaryText)
-                .padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 29)
-                .background(selected ? palette.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
-                .background { SidebarSelectionStyle().accessibilityHidden(true) }
-                .tag(page)
+                sidebarButton(page, palette: palette)
             }
         }
+    }
+
+    private func sidebarButton(_ p: SidebarPage, palette: TokenlyPalette) -> some View {
+        let isSelected = (selection ?? .overview) == p
+        let iconColor = isSelected ? palette.accent : (colorScheme == .dark ? Color(red: 0x7D/255.0, green: 0x85/255.0, blue: 0x94/255.0) : Color(red: 0x6E/255.0, green: 0x75/255.0, blue: 0x82/255.0))
+        let textColor = isSelected ? palette.accent : (colorScheme == .dark ? Color(red: 0xC5/255.0, green: 0xCB/255.0, blue: 0xD6/255.0) : Color(red: 0x37/255.0, green: 0x3D/255.0, blue: 0x47/255.0))
+        return Button {
+            selection = p
+        } label: {
+            HStack(spacing: 10) {
+                if p == .providers {
+                    NetworkIcon(tint: iconColor)
+                        .frame(width: 15, height: 15, alignment: .center)
+                } else {
+                    Image(systemName: p.symbol)
+                        .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(iconColor)
+                        .frame(width: 15, height: 15, alignment: .center)
+                }
+
+                Text(p.title)
+                    .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                    .foregroundStyle(textColor)
+
+                Spacer()
+
+                if p == .providers, let pct = lowestRemainingQuota() {
+                    Text(String(format: "%.0f%%", pct))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(isSelected ? palette.accent : palette.mutedText)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(isSelected ? palette.accent.opacity(0.14) : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func lowestRemainingQuota() -> Double? {
+        let snapshot = quotaMonitor.snapshot
+        let pcts = ProviderID.allCases.compactMap { provider -> Double? in
+            guard let quota = snapshot.quota(for: provider),
+                  let window = quota.tightestWindow else { return nil }
+            return quota.remaining(for: window, at: .now)
+        }
+        return pcts.min()
+    }
+
+    private func sidebarWeeklyQuotas(palette: TokenlyPalette) -> some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let now = context.date
+            let snapshot = quotaMonitor.snapshot
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Weekly Quotas")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(palette.mutedText)
+                    Spacer()
+                    Button {
+                        selection = .providers
+                    } label: {
+                        Text("Details")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(palette.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                ForEach([ProviderID.codex, ProviderID.antigravity], id: \.self) { provider in
+                    let quota = snapshot.quota(for: provider)
+                    let window = quota?.tightestWindow
+                    let remaining = window.flatMap { quota?.remaining(for: $0, at: now) }
+                    let pctText: String = {
+                        guard let remaining else { return "Unavailable" }
+                        return remaining >= 99.5 ? String(format: "%.0f%% left", remaining) : String(format: "%.1f%% left", remaining)
+                    }()
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(provider.quotaName)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(palette.primaryText)
+                            Spacer()
+                            Text(pctText)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(palette.mutedText)
+                        }
+                        if let remaining {
+                            ShareMeter(fraction: remaining / 100.0, tint: palette.tint(for: provider), height: 4)
+                        } else {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(palette.elevatedSurface)
+                                .frame(height: 4)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 14)
+            .background(palette.secondarySurface)
+            .overlay(alignment: .top) {
+                Divider()
+            }
+        }
+    }
+}
+
+struct TokenlyBrandMark: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let accentGreen = isDark ? Color(red: 0x86/255.0, green: 0xEF/255.0, blue: 0xAC/255.0) : Color(red: 0x16/255.0, green: 0xA3/255.0, blue: 0x4A/255.0)
+        let bg = isDark ? Color(red: 0x86/255.0, green: 0xEF/255.0, blue: 0xAC/255.0).opacity(0.16) : Color(red: 0x16/255.0, green: 0xA3/255.0, blue: 0x4A/255.0).opacity(0.14)
+
+        HStack(alignment: .bottom, spacing: 2) {
+            RoundedRectangle(cornerRadius: 1)
+                .fill(accentGreen)
+                .frame(width: 2.5, height: 5)
+            RoundedRectangle(cornerRadius: 1)
+                .fill(accentGreen)
+                .frame(width: 2.5, height: 8)
+            RoundedRectangle(cornerRadius: 1)
+                .fill(accentGreen)
+                .frame(width: 2.5, height: 11)
+        }
+        .padding(4)
+        .frame(width: 20, height: 20)
+        .background(bg)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+struct NetworkIcon: View {
+    var tint: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+            let s = min(w, h)
+            let u = s / 24.0
+
+            let topRect = CGRect(x: 9 * u, y: 2 * u, width: 6 * u, height: 6 * u)
+            let leftRect = CGRect(x: 2 * u, y: 16 * u, width: 6 * u, height: 6 * u)
+            let rightRect = CGRect(x: 16 * u, y: 16 * u, width: 6 * u, height: 6 * u)
+
+            var path = Path()
+            path.move(to: CGPoint(x: 12 * u, y: 8 * u))
+            path.addLine(to: CGPoint(x: 12 * u, y: 12 * u))
+            path.move(to: CGPoint(x: 5 * u, y: 16 * u))
+            path.addLine(to: CGPoint(x: 5 * u, y: 13 * u))
+            path.addQuadCurve(to: CGPoint(x: 6 * u, y: 12 * u), control: CGPoint(x: 5 * u, y: 12 * u))
+            path.addLine(to: CGPoint(x: 18 * u, y: 12 * u))
+            path.addQuadCurve(to: CGPoint(x: 19 * u, y: 13 * u), control: CGPoint(x: 19 * u, y: 12 * u))
+            path.addLine(to: CGPoint(x: 19 * u, y: 16 * u))
+
+            let strokeStyle = StrokeStyle(lineWidth: 1.6 * u, lineCap: .round, lineJoin: .round)
+            context.stroke(path, with: .color(tint), style: strokeStyle)
+            context.stroke(Path(roundedRect: topRect, cornerRadius: 1.2 * u), with: .color(tint), style: strokeStyle)
+            context.stroke(Path(roundedRect: leftRect, cornerRadius: 1.2 * u), with: .color(tint), style: strokeStyle)
+            context.stroke(Path(roundedRect: rightRect, cornerRadius: 1.2 * u), with: .color(tint), style: strokeStyle)
+        }
+        .frame(width: 15, height: 15)
     }
 }
 
