@@ -3,10 +3,12 @@ import SwiftUI
 
 struct ProjectHeatmap: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     let days: [Date: UsageTotals]
     var showsTrend = true
     let today: Date
     let range: OverviewRange
+    var selectedDay: Binding<Date?>? = nil
     @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @State private var grouping: Grouping = .day
 
@@ -27,7 +29,7 @@ struct ProjectHeatmap: View {
 
     var body: some View {
         let calendar = Calendar.current
-        let palette = TokenlyPalette(colorScheme: colorScheme)
+        let palette = TokenlyPalette(colorScheme: colorScheme, referenceDashboard: referenceDashboard)
         let count = range == .allTime ? 84 : range.dayCount
         let dates = (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
         let maximum = dates.compactMap { days[$0]?.knownTokens }.max() ?? 0
@@ -37,19 +39,45 @@ struct ProjectHeatmap: View {
 
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Activity heatmap").font(.headline).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Activity heatmap").font(.headline).accessibilityAddTraits(.isHeader)
+                    if let selectedDay {
+                        Text(selectedDay.wrappedValue.map { "Sessions last active " + $0.formatted(date: .abbreviated, time: .omitted) }
+                             ?? "Choose a day to filter by last session activity.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
-                if range == .allTime { Text("Last 12 weeks").font(.caption).foregroundStyle(.secondary) }
+                if selectedDay?.wrappedValue != nil {
+                    Button("Clear day") { selectedDay?.wrappedValue = nil }.buttonStyle(.link)
+                }
+                if range == .allTime, selectedDay?.wrappedValue == nil {
+                    Text("Last 12 weeks").font(.caption).foregroundStyle(.secondary)
+                }
             }
             if dates.count <= 7 {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(dates, id: \.self) { day in
-                        VStack(alignment: .leading, spacing: 5) {
+                        let dayTile = VStack(alignment: .leading, spacing: 6) {
                             Text(day, format: .dateTime.weekday(.abbreviated)).foregroundStyle(.secondary)
                             cell(for: day, maximum: maximum, palette: palette)
                             let tokens = days[day]?.knownTokens
                             Text(tokens.map(numbers.compact) ?? (days[day] == nil ? "0" : "—")).monospacedDigit()
                         }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+                        if let selectedDay {
+                            let active = selectedDay.wrappedValue == day
+                            Button { selectedDay.wrappedValue = active ? nil : day } label: {
+                                dayTile.padding(6)
+                                    .background(palette.elevatedSurface.opacity(active ? 1 : 0.5),
+                                                in: RoundedRectangle(cornerRadius: 6))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 6).strokeBorder(active ? palette.accent : palette.border)
+                                    }
+                            }.buttonStyle(.plain).accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(active ? .isSelected : [])
+                        } else {
+                            dayTile
+                        }
                     }
                 }
             } else {
@@ -63,7 +91,17 @@ struct ProjectHeatmap: View {
                                 ForEach(0..<weeks, id: \.self) { week in
                                     let index = week * 7 + weekday - offset
                                     if dates.indices.contains(index) {
-                                        cell(for: dates[index], maximum: maximum, palette: palette).frame(maxWidth: 24)
+                                        let day = dates[index]
+                                        if let selectedDay {
+                                            let active = selectedDay.wrappedValue == day
+                                            Button { selectedDay.wrappedValue = active ? nil : day } label: {
+                                                cell(for: day, maximum: maximum, palette: palette)
+                                                    .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(active ? palette.accent : .clear) }
+                                            }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+                                                .frame(maxWidth: 24)
+                                        } else {
+                                            cell(for: day, maximum: maximum, palette: palette).frame(maxWidth: 24)
+                                        }
                                     } else { Color.clear.frame(maxWidth: 24, minHeight: 15, maxHeight: 15) }
                                 }
                             }
@@ -140,7 +178,7 @@ struct ProjectHeatmap: View {
                     Image(systemName: "minus").font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            .frame(height: 15)
+            .frame(height: selectedDay != nil && range.dayCount <= 7 ? 22 : 15)
             .help(detail)
             .accessibilityLabel(detail)
     }

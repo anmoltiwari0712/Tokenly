@@ -30,6 +30,7 @@ struct WorkspaceDashboard: View {
     @State private var showActiveProjects = false
     @State private var chartView: OverviewChartView = .trend
     @State private var trendMeasure: OverviewUsageChart.TrendMeasure = .tokens
+    @State private var selectedDay: Date?
     @State private var selectedRow: ExplorerRow.ID?
     @State private var sortOrder: [KeyPathComparator<ExplorerRow>] = []
     private var palette: TokenlyPalette { TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard) }
@@ -81,7 +82,8 @@ struct WorkspaceDashboard: View {
             }
         }
         .onChange(of: query.source) { selectedRow = nil }
-        .onChange(of: range) { selectedRow = nil }
+        .onChange(of: range) { selectedRow = nil; selectedDay = nil }
+        .onChange(of: selectedDay) { selectedRow = nil }
         .onChange(of: search) { selectedRow = nil }
         .task(id: query) {
             guard query.source != .demo else { return }
@@ -601,25 +603,30 @@ struct WorkspaceDashboard: View {
                 else {
                     let today = Calendar.current.startOfDay(for: .now)
                     ProjectHeatmap(days: range == .today ? [today: data.usage.totals] : data.buckets,
-                                   showsTrend: false, today: today, range: range).padding(16).dashboardSurface()
+                                   showsTrend: false, today: today, range: range, selectedDay: $selectedDay)
+                        .padding(16).dashboardSurface()
                 }
             }
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(page == .models ? "Find model or agent" : "Find project, session, model, or agent", text: $search)
-                    .textFieldStyle(.plain)
-                if !search.isEmpty {
-                    Button("Clear search", systemImage: "xmark.circle.fill") { search = "" }.labelStyle(.iconOnly).buttonStyle(.plain)
-                }
-                Text("\(rows.count.formatted()) " + (page == .models ? "models" : "sessions")).font(.caption).foregroundStyle(.secondary)
-            }.padding(10).dashboardSurface()
+                DashboardSearch(placeholder: page == .models ? "Find model or agent" : "Find project, session, model, or agent", text: $search)
+                    .frame(maxWidth: 440)
+                Spacer(minLength: 6)
+                Text("\(rows.count.formatted()) " + (page == .models ? "models" : "sessions"))
+                    .font(.caption.monospaced()).foregroundStyle(palette.mutedText)
+            }
             if data.usage.totals.requestCount == 0 { emptyState }
             else {
                 if page == .activity, data.requestsWithoutSession > 0 {
                     Text("\(data.requestsWithoutSession.formatted()) responses have no session ID.").font(.caption).foregroundStyle(.secondary)
                 }
                 if visible.isEmpty {
-                    ContentUnavailableView(search.isEmpty ? "No identified sessions" : "No matching records", systemImage: "magnifyingglass")
+                    ContentUnavailableView {
+                        Label("No matching " + (page == .models ? "models" : "sessions"), systemImage: "magnifyingglass")
+                    } actions: {
+                        if !search.isEmpty || selectedDay != nil {
+                            Button("Clear search and day filter") { search = ""; selectedDay = nil }
+                        }
+                    }.dashboardSurface()
                 } else {
                     Group {
                         if page == .models {
@@ -641,7 +648,9 @@ struct WorkspaceDashboard: View {
                                 estimateColumn
                             }
                         }
-                    }.frame(height: CGFloat(min(16, visible.count)) * 26 + 42)
+                    }.scrollContentBackground(.hidden)
+                        .frame(height: CGFloat(min(16, visible.count)) * 26 + 42)
+                        .clipShape(RoundedRectangle(cornerRadius: 10)).dashboardSurface()
                 }
             }
         }
@@ -651,35 +660,49 @@ struct WorkspaceDashboard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    AgentGlyph(provider: row.provider)
+                    Text(page == .activity ? "Session inspector" : "Model inspector")
+                        .font(.caption.weight(.semibold)).foregroundStyle(palette.mutedText)
                     Spacer()
                     Button("Close details", systemImage: "xmark.circle") { selectedRow = nil }.labelStyle(.iconOnly)
                 }
-                Text(row.title).font(.title3.weight(.semibold))
-                Text(row.agentName).foregroundStyle(.secondary)
+                Text(row.title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                HStack(spacing: 6) {
+                    DashboardSwatch(color: palette.tint(for: row.provider))
+                    Text(row.agentName).foregroundStyle(palette.mutedText)
+                }
                 Divider()
                 if case .session(let key) = row.id {
                     Text("Session").font(.headline)
-                    Text(key.session).font(.caption).textSelection(.enabled)
+                    Text(key.session).font(.caption.monospaced()).textSelection(.enabled)
                     Text(row.date.formatted(date: .abbreviated, time: .shortened))
                 }
-                Text(row.rawModel).font(.caption).textSelection(.enabled)
-                detailRow("Responses", value: row.responses.formatted())
-                tokenRows(row.totals)
-                detailRow("Estimated API value", value: row.estimated)
+                Text(row.rawModel.isEmpty ? "Model unavailable" : row.rawModel)
+                    .font(.caption.monospaced()).foregroundStyle(palette.mutedText).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Recorded usage").font(.headline).accessibilityAddTraits(.isHeader)
+                    detailRow("Recorded tokens", value: exactTokens(row.totals.knownTokens))
+                    detailRow("Responses", value: row.responses.formatted())
+                    Divider()
+                    tokenRows(row.totals)
+                    Divider()
+                    detailRow("Estimated API value", value: row.estimated)
+                }.padding(11).dashboardSurface()
                 if row.incomplete > 0 { Text("\(row.incomplete) responses with partial counts").font(.caption) }
                 ForEach(row.projects) { project in
                     Button("Open " + data.projectName(project)) { openProject(project) }.buttonStyle(.link)
                 }
             }.font(.callout).padding(16)
-        }.inspectorColumnWidth(min: 230, ideal: 270, max: 360)
+        }.background(palette.background).inspectorColumnWidth(min: 230, ideal: 277, max: 360)
     }
 
     @TableColumnBuilder<ExplorerRow, KeyPathComparator<ExplorerRow>>
     private var identityColumns: some TableColumnContent<ExplorerRow, KeyPathComparator<ExplorerRow>> {
         TableColumn(page == .models ? "Model" : "Project", value: \.title).width(min: 105, ideal: 180)
         TableColumn("Agent", value: \.agentName) { row in
-            Label(row.agentName, systemImage: row.provider.quotaSymbol).foregroundStyle(palette.tint(for: row.provider))
+            HStack(spacing: 6) {
+                DashboardSwatch(color: palette.tint(for: row.provider))
+                Text(row.agentName)
+            }
         }.width(min: 84, ideal: 105)
     }
 
@@ -719,6 +742,7 @@ struct WorkspaceDashboard: View {
             }
         }
         return data.sessions.values.compactMap { session -> ExplorerRow? in
+            if let selectedDay, !Calendar.current.isDate(session.last, inSameDayAs: selectedDay) { return nil }
             let projects = (data.sessionProjects[session.id] ?? []).sorted { data.projectName($0) < data.projectName($1) }
             let title = projects.map(data.projectName).joined(separator: ", ")
             let raw = session.models.sorted().joined(separator: ", ")
