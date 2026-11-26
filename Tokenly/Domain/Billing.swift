@@ -5,21 +5,59 @@ enum BillingCadence: String, Codable, CaseIterable, Identifiable, Sendable {
     case yearly = "Yearly"
 
     var id: Self { self }
+
+    var months: Int { self == .monthly ? 1 : 12 }
 }
 
 struct TrackedSubscription: Codable, Identifiable, Sendable {
     var id = UUID()
-    let provider: ProviderID
+    let provider: ProviderID?
     let name: String
     let amount: Decimal
     let currencyCode: String
     let cadence: BillingCadence
     let renewal: Date?
+    var note: String? = nil
+
+    var annualAmount: Decimal { amount * Decimal(12 / cadence.months) }
+    var monthlyAmount: Decimal { amount / Decimal(cadence.months) }
 
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && name.count <= 100 && BillingAmount.isValid(amount, currency: currencyCode)
             && (renewal?.timeIntervalSinceReferenceDate.isFinite ?? true)
+            && (note?.count ?? 0) <= 120
+    }
+}
+
+struct APIBillingSnapshot: Codable, Identifiable, Sendable {
+    enum AutoReload: String, Codable, CaseIterable, Identifiable, Sendable {
+        case unknown = "Unknown"
+        case on = "On"
+        case off = "Off"
+
+        var id: Self { self }
+    }
+
+    var id = UUID()
+    let name: String
+    let currencyCode: String
+    let promotionalCredits: Decimal?
+    let prepaidBalance: Decimal?
+    let spendingCap: Decimal?
+    let monthToDateSpending: Decimal?
+    let autoReload: AutoReload
+    let observedAt: Date
+    let expiration: Date?
+
+    var isValid: Bool {
+        let amounts = [promotionalCredits, prepaidBalance, spendingCap, monthToDateSpending].compactMap { $0 }
+        return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 100
+            && BillingAmount.currencies.contains(currencyCode)
+            && amounts.allSatisfy { BillingAmount.isValid($0, currency: currencyCode) }
+            && observedAt.timeIntervalSinceReferenceDate.isFinite
+            && (expiration?.timeIntervalSinceReferenceDate.isFinite ?? true)
+            && (!amounts.isEmpty || autoReload != .unknown || expiration != nil)
     }
 }
 

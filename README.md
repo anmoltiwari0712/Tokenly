@@ -54,13 +54,13 @@ The project list and open report update automatically when Tokenly imports new u
 
 The **Manage projects** menu can add a workspace folder, rename a project, merge projects, or restore a merged project. Open a session and use **Correct project** to choose its project or return to the provider’s recorded attribution. Corrections also update the active-project metrics in Overview and the weekly Project Tracker widget.
 
-## Costs and subscriptions
+## Finances
 
-**Costs** shows token-based API-equivalent estimates by provider and date range, with request coverage and the bundled rate catalog version. The estimates use a standard text-token price baseline, including the separately reported cache buckets. Tool fees, storage fees, and account-specific pricing are outside the estimate. The catalog uses the published standard rates verified on 26 November 2026. [OpenAI pricing](https://developers.openai.com/api/docs/pricing), [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing), [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing)
+**Finances** tracks monthly and annual plan costs, renewal dates, promotions, and reported quota utilization. Link a plan to a provider to compare its price with the estimated API value of usage over a trailing month or year. A value multiple requires one tracked plan for the provider and a matching currency. Project cost accounting lists recorded tokens and estimated API value by project, with date and provider filters and pricing coverage. The catalog uses the published standard text-token rates verified on 26 November 2026. [OpenAI pricing](https://developers.openai.com/api/docs/pricing), [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing), [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing)
 
 **Record charge** adds actual API charges or subscription payments from your own records. **Import OpenAI cost report** accepts a saved, complete, unpaginated OpenAI organization Costs API JSON response. Importing replaces the prior report. The app shows organization report totals separately from manually recorded charges and request-level costs to avoid overlap. Report totals are calculated from complete date buckets. [OpenAI Costs API response format](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs)
 
-**Subscriptions** tracks plan prices, monthly or yearly billing, renewal dates, and observed provider quotas. The preferred currency defaults new entries and orders actual-cost totals. Each amount retains its original currency. The plan ledger, recorded payments, and imported aggregates are stored locally.
+**Add API balance** tracks promotional credits, prepaid balances, spending caps, auto-reload status, month-to-date spending, and credit expiration from a timestamped manual entry. The preferred currency defaults new entries and orders totals. Each amount retains its original currency. Billing records and balance snapshots are stored locally.
 
 ## Data engine tests
 

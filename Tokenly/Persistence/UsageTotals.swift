@@ -29,6 +29,8 @@ struct UsageTotals: Equatable, Sendable {
     private(set) var estimatedCosts: [String: CurrencyTotal] = [:]
     private(set) var actualCosts: [String: CurrencyTotal] = [:]
 
+    var pricedRequests: Int { estimatedCosts.values.reduce(0) { $0 + $1.recordedRequests } }
+
     var knownInputTokens: Int64? {
         guard freshInput.value != nil || cachedInput.value != nil || cacheCreation.value != nil else { return nil }
         return knownTokens.map { $0 - (output.value ?? 0) }
@@ -67,5 +69,26 @@ struct UsageTotals: Equatable, Sendable {
         }
         total.recordedRequests += 1
         totals[cost.currencyCode] = total
+    }
+}
+
+struct FinanceUsage: Sendable {
+    var selectedRange = UsageTotals()
+    var projects: [ProjectSelection: UsageTotals] = [:]
+    var projectNames: [UUID: String] = [:]
+    var monthly: [ProviderID: UsageTotals] = [:]
+    var yearly: [ProviderID: UsageTotals] = [:]
+
+    func totals(for plan: TrackedSubscription) -> UsageTotals? {
+        guard let provider = plan.provider else { return nil }
+        return plan.cadence == .monthly ? monthly[provider] : yearly[provider]
+    }
+
+    static func valueMultiple(for plan: TrackedSubscription, totals: UsageTotals,
+                              plansForProvider: Int) -> Decimal? {
+        guard plan.amount > 0, plansForProvider == 1, totals.estimatedCosts.count == 1,
+              let estimate = totals.estimatedCosts[plan.currencyCode] else { return nil }
+        let multiple = estimate.amount / plan.amount
+        return multiple.isNaN ? nil : multiple
     }
 }

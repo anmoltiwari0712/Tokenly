@@ -77,6 +77,35 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
         }
     }
 
+    func financeUsage(starting start: Date?, through now: Date, calendar: Calendar,
+                      provider: ProviderID?) throws -> FinanceUsage {
+        try database.transaction(writing: false) {
+            let catalog = try SQLiteProjects(database: database).catalog()
+            let monthStart = calendar.date(byAdding: .month, value: -1, to: now) ?? now
+            let yearStart = calendar.date(byAdding: .year, value: -1, to: now) ?? monthStart
+            let scanStart = start.map { min($0, yearStart) }
+            var report = FinanceUsage()
+            let names = Dictionary(uniqueKeysWithValues: catalog.projects.map { ($0.id, $0.name) })
+            try scan(UsageQuery(), ordered: false, starting: scanStart, through: now) { record in
+                let isInRange = record.timestamp >= (start ?? .distantPast)
+                    && (provider == nil || provider == record.providerID)
+                if isInRange {
+                    let project = catalog.selection(for: record)
+                    try report.projects[project, default: UsageTotals()].add(record, includeCatalogEstimate: true)
+                    try report.selectedRange.add(record, includeCatalogEstimate: true)
+                }
+                if record.timestamp >= monthStart {
+                    try report.monthly[record.providerID, default: UsageTotals()].add(record, includeCatalogEstimate: true)
+                }
+                if record.timestamp >= yearStart {
+                    try report.yearly[record.providerID, default: UsageTotals()].add(record, includeCatalogEstimate: true)
+                }
+            }
+            report.projectNames = names
+            return report
+        }
+    }
+
     func projectDirectory(through now: Date) throws -> [ProjectDirectoryEntry] {
         try database.transaction(writing: false) {
             let catalog = try SQLiteProjects(database: database).catalog()

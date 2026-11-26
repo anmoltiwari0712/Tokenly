@@ -156,17 +156,18 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - **Sources** `Tokenly/App/ProjectsDashboard.swift`, `Tokenly/Persistence/SQLiteProjects.swift`, `Tokenly/Persistence/ProjectAnalytics.swift`, and `Tokenly/Widgets/ProjectTrackerWidget.swift`.
 - **Blockers** The project widget compiles and uses the verified report aggregation. Displaying the installed widget requires full Xcode and a signing identity with the shared App Group.
 
-## 12. Costs and Subscriptions
+## 12. Finances
 
 **Objective** Explain AI spending and usage value accurately.
 
 - [x] Add versioned pricing, API-equivalent calculations, and currency preferences.
 - [x] Add manual subscription management, recorded charges, and saved OpenAI cost report import.
+- [x] Consolidate Finances into one page with monthly and annual plan costs, subscription value, API billing snapshots, and project cost accounting.
 
 - **Dependencies** 5–7.
 - **Acceptance** Actual API costs, subscription costs, and estimates are labeled separately with currency.
 - **Sources** `Tokenly/Domain/Usage.swift`, `Tokenly/Domain/Pricing.swift`, `Tokenly/Persistence/BillingLedger.swift`, and `Tokenly/App/BillingDashboard.swift`.
-- **Coverage** Manually recorded charges and saved OpenAI Costs API responses are supported. Live billing and account credits depend on provider access.
+- **Coverage** Manual billing balances and charges and saved OpenAI Costs API responses are supported. Live billing and balance synchronization depend on provider access.
 
 ## 13. Reports and Insights
 

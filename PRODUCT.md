@@ -17,8 +17,7 @@ The resizable SwiftUI application launches through Applications, Spotlight, Laun
 | Projects | Associate sessions with explicit workspace metadata, repository paths, and Git data. Support manual merge, rename, and correction. Provide disjoint input buckets, output and reasoning, sessions, model requests, agent activity, provider and model splits, daily through monthly usage, costs, cache utilization, heatmaps, and session details. A project name in a conversation is insufficient evidence for attribution. |
 | Activity | Search and sort session-level usage reports. |
 | Models | Per-model consumption and historical comparisons. |
-| Costs | Show actual API charges, actual subscription costs, and hypothetical API-equivalent value as distinct figures. |
-| Subscriptions | Track plan prices, renewals, usage allowances, and value comparisons. Offer manual entry. |
+| Finances | Track plan expenditure, renewals, and quota utilization. Compare subscription prices with estimated API usage value. Track timestamped API balances, credits, caps, and spending. Show estimated usage value by project and keep actual charges and subscription payments distinct. |
 | Insights | Derive trends, expensive sessions, cache utilization, project usage, and approaching quota exhaustion deterministically. |
 | Reports | Daily, weekly, monthly, and custom ranges with CSV, JSON, and printable PDF exports. |
 | Widgets | Help users configure and install native desktop widgets. |

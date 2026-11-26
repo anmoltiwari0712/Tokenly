@@ -3,6 +3,93 @@ import Testing
 @testable import TokenlyData
 
 struct BillingTests {
+    @Test func comparesPlanPriceOnlyWithMatchingCurrencyAndProviderCoverage() throws {
+        let plan = TrackedSubscription(provider: .codex, name: "Fixture", amount: 20, currencyCode: "USD",
+                                       cadence: .monthly, renewal: nil)
+        let annual = TrackedSubscription(provider: .codex, name: "Annual", amount: 240, currencyCode: "USD",
+                                         cadence: .yearly, renewal: nil)
+        let free = TrackedSubscription(provider: .codex, name: "Free", amount: 0, currencyCode: "USD",
+                                        cadence: .monthly, renewal: nil)
+        let otherCurrency = TrackedSubscription(provider: .codex, name: "Local", amount: 20, currencyCode: "INR",
+                                                 cadence: .monthly, renewal: nil)
+        let request = UsageRecord(providerID: .codex, modelID: nil, projectID: nil, sessionID: nil,
+            requestID: "value", timestamp: .now, tokens: TokenCounts(freshInput: nil, cachedInput: nil,
+                cacheCreation: nil, output: nil, reasoning: nil),
+            estimatedCost: UsageCost(amount: Decimal(string: "148.60")!, currencyCode: "USD"),
+            actualCost: nil, sourceID: "fixture", reliability: .verified)
+        var totals = UsageTotals()
+        try totals.add(request)
+        #expect(plan.annualAmount == 240)
+        #expect(annual.monthlyAmount == 20)
+        #expect(FinanceUsage.valueMultiple(for: plan, totals: totals, plansForProvider: 1) == Decimal(string: "7.43"))
+        #expect(FinanceUsage.valueMultiple(for: plan, totals: totals, plansForProvider: 2) == nil)
+        #expect(FinanceUsage.valueMultiple(for: free, totals: totals, plansForProvider: 1) == nil)
+        #expect(FinanceUsage.valueMultiple(for: otherCurrency, totals: totals, plansForProvider: 1) == nil)
+    }
+
+    @Test func savesTimestampedBalanceAndPreservesExistingEntries() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("ledger.json")
+        try Data(#"{"subscriptions":[],"charges":[]}"#.utf8).write(to: file)
+        let store = BillingLedgerStore(file: file)
+        let observed = Date(timeIntervalSince1970: 1_700_000_000)
+        let snapshot = APIBillingSnapshot(name: "Fixture API", currencyCode: "INR", promotionalCredits: 500,
+            prepaidBalance: 0, spendingCap: nil, monthToDateSpending: Decimal(string: "0.03"),
+            autoReload: .off, observedAt: observed, expiration: nil)
+        let plan = TrackedSubscription(provider: nil, name: "Promotion", amount: 0, currencyCode: "USD",
+                                       cadence: .monthly, renewal: nil, note: "Fixture promotion")
+        _ = try await store.save(plan)
+        _ = try await store.save(snapshot)
+        _ = try await store.save(snapshot)
+        let reopened = try await BillingLedgerStore(file: file).load()
+        #expect(reopened.subscriptions.first?.note == "Fixture promotion")
+        #expect(reopened.apiBillingSnapshots?.count == 1)
+        #expect(reopened.apiBillingSnapshots?.first?.observedAt == observed)
+        #expect(reopened.apiBillingSnapshots?.first?.prepaidBalance == 0)
+        #expect(reopened.apiBillingSnapshots?.first?.spendingCap == nil)
+        #expect(reopened.apiBillingSnapshots?.first?.autoReload == .off)
+        let removed = try await store.removeAPIBillingSnapshot(snapshot.id)
+        #expect(removed.apiBillingSnapshots?.isEmpty == true)
+        #expect(removed.subscriptions.count == 1)
+    }
+
+    @Test func projectCostsUseEffectiveAttributionAndKeepBillingPeriodsSeparate() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let repository = try await SQLiteUsageRepository.open(file: folder.appendingPathComponent("usage.sqlite"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 26)))
+        let workspace = folder.appendingPathComponent("Source")
+        let target = try await repository.createProject(at: folder.appendingPathComponent("Destination"))
+        let source = ImportSource(providerID: .codex, sourceID: "fixture")
+        let items = [(id: "new", days: -1, project: workspace.path), (id: "old", days: -90, project: nil)]
+        let records = try items.map { item in
+            let stamp = try #require(calendar.date(byAdding: .day, value: item.days, to: now))
+            return UsageRecord(providerID: .codex, modelID: "gpt-6.2-sol", projectID: item.project,
+                sessionID: nil, requestID: item.id, timestamp: stamp,
+                tokens: TokenCounts(freshInput: 1_000_000, cachedInput: 0, cacheCreation: 0, output: 0, reasoning: nil),
+                estimatedCost: nil, actualCost: nil, sourceID: source.sourceID, reliability: .verified)
+        }
+        _ = try await repository.ingest(UsageImportBatch(source: source, expectedCheckpoint: nil,
+            nextCheckpoint: ImportCheckpoint(sourceVersion: "fixture", position: 2), records: records))
+        let sourceProject = try await repository.createProject(at: workspace)
+        try await repository.mergeProject(sourceProject, into: target)
+        let start = try #require(calendar.date(byAdding: .day, value: -7, to: now))
+        let report = try await repository.financeUsage(starting: start, through: now, calendar: calendar, provider: .codex)
+        #expect(report.projects[.project(target)]?.knownTokens == 1_000_000)
+        #expect(report.projects[.project(target)]?.estimatedCosts["USD"]?.amount == 2)
+        #expect(report.selectedRange.estimatedCosts["USD"]?.amount == 2)
+        #expect(report.selectedRange.actualCosts.isEmpty)
+        #expect(report.monthly[.codex]?.requestCount == 1)
+        #expect(report.yearly[.codex]?.requestCount == 2)
+        let filtered = try await repository.financeUsage(starting: nil, through: now, calendar: calendar, provider: .claudeCode)
+        #expect(filtered.projects.isEmpty)
+        #expect(filtered.monthly[.codex]?.requestCount == 1)
+    }
+
     @Test func pricesDisjointBucketsAndKeepsActualAmountsSeparate() throws {
         let priced = record(model: "gpt-6.2-sol", tokens: TokenCounts(
             freshInput: 1_000_000, cachedInput: 1_000_000, cacheCreation: 1_000_000,

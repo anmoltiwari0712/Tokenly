@@ -9,6 +9,7 @@ final class ProjectAnalyticsModel {
     private(set) var reports: ProjectReports?
     private(set) var issue: String?
     private(set) var isSaving = false
+    private(set) var financeRevision = 0
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var recordCounts: [ProviderID: Int] = [:]
@@ -56,6 +57,7 @@ final class ProjectAnalyticsModel {
                     let entries = try await repository.projectDirectory(through: now)
                     try Task.checkCancellation()
                     directory = entries
+                    financeRevision += 1
                 }
 
                 var report: ProjectReports?

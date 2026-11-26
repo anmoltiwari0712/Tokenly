@@ -8,6 +8,7 @@ struct BillingLedger: Codable, Sendable {
     var subscriptions: [TrackedSubscription] = []
     var charges: [RecordedCharge] = []
     var openAIReport: [ImportedAPICost]?
+    var apiBillingSnapshots: [APIBillingSnapshot]?
 }
 
 actor BillingLedgerStore {
@@ -54,6 +55,24 @@ actor BillingLedgerStore {
     func removeCharge(_ id: UUID) throws -> BillingLedger {
         var ledger = try load()
         ledger.charges.removeAll { $0.id == id }
+        try write(ledger)
+        return ledger
+    }
+
+    func save(_ snapshot: APIBillingSnapshot) throws -> BillingLedger {
+        guard snapshot.isValid, snapshot.observedAt <= .now else { throw BillingLedgerError.invalidEntry }
+        var ledger = try load()
+        var snapshots = ledger.apiBillingSnapshots ?? []
+        snapshots.removeAll { $0.id == snapshot.id }
+        snapshots.append(snapshot)
+        ledger.apiBillingSnapshots = snapshots
+        try write(ledger)
+        return ledger
+    }
+
+    func removeAPIBillingSnapshot(_ id: UUID) throws -> BillingLedger {
+        var ledger = try load()
+        ledger.apiBillingSnapshots?.removeAll { $0.id == id }
         try write(ledger)
         return ledger
     }
