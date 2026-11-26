@@ -3,6 +3,35 @@ import Testing
 @testable import TokenlyData
 
 struct ProjectAnalyticsTests {
+    @Test func clearsUsageProjectsAndCheckpointsTogether() async throws {
+        try await withProjectDatabase { file, folder in
+            let repository = try await SQLiteUsageRepository.open(file: file)
+            let source = ImportSource(providerID: .codex, sourceID: "clear-fixture")
+            let workspace = folder.appendingPathComponent("Old workspace", isDirectory: true)
+            let target = try await repository.createProject(at: folder.appendingPathComponent("Corrected workspace"))
+            let record = UsageRecord(providerID: .codex, modelID: nil, projectID: workspace.path, sessionID: "session",
+                requestID: "clear-fixture", timestamp: now,
+                tokens: TokenCounts(freshInput: 10, cachedInput: nil, cacheCreation: nil, output: 3, reasoning: nil),
+                estimatedCost: nil, actualCost: nil, sourceID: source.sourceID, reliability: .verified)
+            let batch = UsageImportBatch(source: source, expectedCheckpoint: nil,
+                nextCheckpoint: ImportCheckpoint(sourceVersion: "fixture", position: 1), records: [record])
+            _ = try await repository.ingest(batch)
+            let session = ProjectSessionKey(provider: .codex, session: "session")
+            _ = try await repository.recordProjectSessions([session: ProviderProjectSession(workspace: workspace.path, lastActivity: now)])
+            try await repository.correctProject(for: session, to: .project(target))
+            try await repository.clearHistory()
+
+            let reopened = try await SQLiteUsageRepository.open(file: file)
+            #expect(try await reopened.records(matching: UsageQuery()).isEmpty)
+            #expect(try await reopened.checkpoint(for: source) == nil)
+            let snapshot = try await reopened.projectReports(starting: nil, through: now, calendar: .current)
+            #expect(snapshot.catalog.projects.isEmpty && snapshot.catalog.corrections.isEmpty)
+            #expect(snapshot.catalog.providerSessions.isEmpty && snapshot.catalog.workspaces.isEmpty)
+            #expect(snapshot.reports.isEmpty)
+            #expect(try await reopened.ingest(batch).inserted == 1)
+        }
+    }
+
     @Test func antigravityReadsNewProjectFromCommittedWALWithoutWaitingForCheckpoint() async throws {
         try await withProjectDatabase { file, folder in
             let provider = folder.appendingPathComponent("antigravity")

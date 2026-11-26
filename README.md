@@ -70,6 +70,10 @@ Finances also reads account status from Codex and Claude Code and Antigravity AI
 
 **Add API balance** tracks promotional credits, prepaid balances, spending caps, auto-reload status, month-to-date spending, and credit expiration from a timestamped manual entry. The preferred currency defaults new entries and orders totals. Each amount retains its original currency. Billing records and balance snapshots are stored locally.
 
+## Settings and widget setup
+
+On first launch, Tokenly opens **Settings**. Use each provider’s **History** menu to select a folder, pause scans, restore the default folder, or revoke the selected folder. **Local import details** lists file and record counts. **Notifications and login** controls quota alerts and macOS Login Items. **Clear Local Usage History** removes Tokenly’s imported data and pauses scans until you resume. **Widgets** explains how to add and configure available widgets.
+
 ## Reports and Insights
 
 Use **Reports** to select Today, 7 days, 30 days, or a custom date range and filter by provider. Compare recorded totals with the preceding period. Choose **Export** for CSV, JSON, or **Print or Save PDF**. CSV and JSON include total, day, and provider rows for both periods. Select a grouping before summing rows.

@@ -16,6 +16,7 @@ final class ProjectAnalyticsModel {
     @ObservationIgnored private var calendar: Calendar?
     @ObservationIgnored private var day: Date?
     @ObservationIgnored private var needsWidget = true
+    @ObservationIgnored private var suspended = false
 
     func historyDidUpdate(provider: ProviderID, count: Int?, attributionChanged: Bool) {
         let calendar = Calendar.current
@@ -42,6 +43,7 @@ final class ProjectAnalyticsModel {
     }
 
     func refresh() {
+        guard !suspended else { return }
         loadTask?.cancel()
         let range = range
         let updateWidget = needsWidget
@@ -96,6 +98,30 @@ final class ProjectAnalyticsModel {
         }
     }
 
+    func suspend() {
+        suspended = true
+        loadTask?.cancel()
+    }
+
+    func waitUntilIdle() async {
+        await loadTask?.value
+        while isSaving { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    func historyWasCleared() {
+        selection = nil
+        directory = []
+        reports = nil
+        recordCounts.removeAll()
+        financeRevision += 1
+    }
+
+    func resume() {
+        suspended = false
+        needsWidget = true
+        refresh()
+    }
+
     enum Change {
         case create(URL)
         case rename(UUID, String)
@@ -105,7 +131,7 @@ final class ProjectAnalyticsModel {
     }
 
     func apply(_ change: Change, usage: UsageOverviewModel) async -> Bool {
-        guard !isSaving else { return false }
+        guard !isSaving, !suspended else { return false }
         isSaving = true
         defer { isSaving = false }
         do {

@@ -145,6 +145,8 @@ final class UsageOverviewModel {
     private var status: [ProviderID: ImportStatus] = [:]
     @ObservationIgnored private var monitoringTask: Task<Void, Never>?
     @ObservationIgnored private var projectRevision = 0
+    @ObservationIgnored private var monitorRestart: Task<Void, Never>?
+    private(set) var isClearingHistory = false
 
     private struct Collector {
         let source: Source
@@ -152,7 +154,7 @@ final class UsageOverviewModel {
         let home: URL
     }
 
-    func startMonitoring(projects: ProjectAnalyticsModel) {
+    func startMonitoring(projects: ProjectAnalyticsModel, access: ProviderAccess) {
         guard monitoringTask == nil else { return }
         monitoringTask = Task { [weak self] in
             let collectors: [Collector] = [
@@ -162,11 +164,50 @@ final class UsageOverviewModel {
                 Collector(source: .geminiCLI, adapter: GeminiCLIImporter(), home: GeminiCLIImporter.defaultHome())
             ]
             while !Task.isCancelled, self != nil {
-                await self?.refresh(collectors, projects: projects)
+                await self?.refresh(collectors, projects: projects, access: access)
                 do { try await Task.sleep(for: .seconds(30)) }
                 catch { return }
             }
         }
+    }
+
+    func refreshMonitoring(projects: ProjectAnalyticsModel, access: ProviderAccess) {
+        guard !isClearingHistory else { return }
+        let previous = monitoringTask
+        previous?.cancel()
+        guard monitorRestart == nil else { return }
+        monitorRestart = Task {
+            await previous?.value
+            monitoringTask = nil
+            monitorRestart = nil
+            if !isClearingHistory { startMonitoring(projects: projects, access: access) }
+        }
+    }
+
+    func clearHistory(projects: ProjectAnalyticsModel, access: ProviderAccess) async throws {
+        guard !isClearingHistory else { return }
+        isClearingHistory = true
+        projects.suspend()
+        access.pauseAll()
+        monitoringTask?.cancel()
+        await monitoringTask?.value
+        await monitorRestart?.value
+        monitoringTask = nil
+        defer {
+            projects.resume()
+            isClearingHistory = false
+            startMonitoring(projects: projects, access: access)
+        }
+        await projects.waitUntilIdle()
+        let repository = try await SQLiteUsageRepository.open()
+        try await repository.clearHistory()
+        projectRevision += 1
+        history.removeAll()
+        calendars.removeAll()
+        status.removeAll()
+        sourceWithHistory = nil
+        projects.historyWasCleared()
+        await WidgetSnapshotPublisher.shared.clearProjects()
     }
 
     func projectCorrectionsDidChange() async {
@@ -179,7 +220,7 @@ final class UsageOverviewModel {
         }
     }
 
-    private func refresh(_ collectors: [Collector], projects: ProjectAnalyticsModel) async {
+    private func refresh(_ collectors: [Collector], projects: ProjectAnalyticsModel, access: ProviderAccess) async {
         let repository: SQLiteUsageRepository
         do {
             repository = try await SQLiteUsageRepository.open()
@@ -195,20 +236,33 @@ final class UsageOverviewModel {
             try? await reload(collector.source, provider: collector.adapter.providerID, from: repository)
         }
         for collector in collectors {
-            await refresh(collector, repository: repository, projects: projects)
+            guard !Task.isCancelled else { return }
+            await refresh(collector, repository: repository, projects: projects, access: access)
         }
     }
 
-    private func refresh(_ collector: Collector, repository: SQLiteUsageRepository, projects: ProjectAnalyticsModel) async {
+    private func refresh(_ collector: Collector, repository: SQLiteUsageRepository, projects: ProjectAnalyticsModel,
+                         access: ProviderAccess) async {
         let provider = collector.adapter.providerID
         var result = ImportStatus()
         do {
-            result.report = try await collector.adapter.run(home: collector.home, repository: repository, progress: { _ in })
-            result.checkedAt = .now
+            let home = try access.importHome(for: provider, defaultHome: collector.home)
+            if let home {
+                defer { if home.scoped { home.url.stopAccessingSecurityScopedResource() } }
+                if let gemini = collector.adapter as? GeminiCLIImporter, home.scoped {
+                    result.report = try await gemini.runSelectedFolder(home.url, repository: repository)
+                } else {
+                    result.report = try await collector.adapter.run(home: home.url, repository: repository, progress: { _ in })
+                }
+                result.checkedAt = .now
+            }
         } catch {
-            result.message = "Could not finish checking local usage. Tokenly will retry automatically."
+            result.message = (error as? CocoaError)?.code == .fileReadNoPermission
+                ? "Folder access is unavailable. Choose the folder again in Settings."
+                : "Could not finish checking local usage. Tokenly will retry automatically."
         }
 
+        guard !Task.isCancelled else { return }
         // Earlier file transactions can succeed even if a later file fails.
         let now = Date.now
         let count = try? await repository.recordCount(for: provider, through: now)

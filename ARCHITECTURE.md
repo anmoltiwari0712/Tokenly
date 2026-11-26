@@ -35,7 +35,7 @@ The app delegate owns the quota monitor so it continues while the main window is
 
 ## Storage and accounting
 
-`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. Overview filters persisted records by selected provider and date range. Demo fixtures remain a separate source. The app delegate starts one import loop at launch, with approximately 30 seconds between checks. All supported providers are checked regardless of the active Overview filters or window state. The overview caches each provider’s date-range summaries and reaggregates when the recorded response count, day, or calendar changes. A failed import is retried on the next check, and completed file transactions are available immediately.
+`SQLiteUsageRepository.open()` creates or opens `~/Library/Application Support/Tokenly/usage.sqlite` when the data engine is first used. It has a versioned schema, WAL journaling, and a separate connection per repository actor. Migrations run in a transaction and reject unknown schema versions. Overview filters persisted records by selected provider and date range. Demo fixtures remain a separate source. The app delegate starts one import loop at launch, with approximately 30 seconds between checks. Enabled providers are checked regardless of the active Overview filters or window state. The overview caches each provider’s date-range summaries and reaggregates when the recorded response count, day, or calendar changes. A failed import is retried on the next check, and completed file transactions are available immediately.
 
 | Table | Contents |
 | --- | --- |
@@ -97,6 +97,12 @@ The connected account section retains only the plan label or sign-in status from
 Reports reads the selected and preceding equal-length calendar periods in one SQLite read transaction. Ranges use local day boundaries and a half-open end, including across daylight saving changes. The provider filter applies before aggregation. Totals, daily buckets, and provider splits reuse recorded token coverage and cost accounting. Exports use the displayed snapshot, preserve the time zone and observation time, and omit request IDs, session IDs, paths, and provider source files. Print and PDF use AppKit’s print panel.
 
 Insights uses the same report query with the effective project catalog and per-session aggregation. It reports recorded cache share with coverage, the top attributed project, and the highest estimated session value per currency. Week and month presets end on the last complete day. Percentage comparisons require complete token coverage and a nonzero previous period. Quota insights use observed percentages from fresh, unexpired provider windows.
+
+## Local settings
+
+Provider setup uses the existing defaults for enabled sources and can bind a provider to a user-selected, read-only security-scoped bookmark. A stale or inaccessible bookmark requires explicit reconnection. Pause stops scanning and retains a custom folder. Revoke clears the bookmark and pauses the provider until the user enables a folder again. Changing access cancels and drains the import task before restarting. Live quotas use a separate connection, and diagnostics display only counts and dates.
+
+Clearing usage history pauses all import sources before deleting usage, checkpoints, and project tables in one SQLite transaction, then invalidates the dashboards and project widget snapshot. Explicitly resuming a source can import its history again. The app leaves provider source files and the finance ledger alone. Launch at login uses `SMAppService.mainApp`, and quota alerts share the authorization and preference used by the menu bar.
 
 ## Widget data flow
 

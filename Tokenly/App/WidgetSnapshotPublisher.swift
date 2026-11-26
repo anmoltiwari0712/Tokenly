@@ -7,6 +7,7 @@ actor WidgetSnapshotPublisher {
     private let logger = Logger(subsystem: "com.tokenly.app", category: "widgets")
     private var quotas = QuotaSnapshot.unavailable
     private var projects: WidgetProjects?
+    private var projectsCleared = false
 
     func publish(_ quotas: QuotaSnapshot) {
         self.quotas = quotas
@@ -15,6 +16,13 @@ actor WidgetSnapshotPublisher {
 
     func publishProjects(_ projects: WidgetProjects) {
         self.projects = projects
+        projectsCleared = false
+        publishSnapshot()
+    }
+
+    func clearProjects() {
+        projects = nil
+        projectsCleared = true
         publishSnapshot()
     }
 
@@ -23,7 +31,7 @@ actor WidgetSnapshotPublisher {
 
         let previous = WidgetSnapshotStore.load(from: file)
         let snapshot = WidgetSnapshot(version: WidgetSnapshot.currentVersion, isDemo: false, quotas: quotas, usage: nil,
-                                      projects: projects ?? previous?.projects)
+                                      projects: projectsCleared ? nil : projects ?? previous?.projects)
         guard previous != snapshot else { return }
 
         do {

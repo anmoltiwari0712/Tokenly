@@ -13,9 +13,21 @@ actor GeminiCLIImporter: HistoricalUsageAdapter {
 
     func run(home: URL, repository: any UsageImportRepository,
              progress: @Sendable (HistoricalImportReport) async -> Void = { _ in }) async throws -> HistoricalImportReport {
+        try await run(sessionRoots: [".gemini/tmp", ".cache/.gemini/tmp"].map {
+            home.appendingPathComponent($0, isDirectory: true)
+        }, repository: repository, progress: progress)
+    }
+
+    func runSelectedFolder(_ folder: URL, repository: any UsageImportRepository) async throws -> HistoricalImportReport {
+        try await run(sessionRoots: [folder.appendingPathComponent("tmp", isDirectory: true)],
+                      repository: repository, progress: { _ in })
+    }
+
+    private func run(sessionRoots: [URL], repository: any UsageImportRepository,
+                     progress: @Sendable (HistoricalImportReport) async -> Void) async throws -> HistoricalImportReport {
         var report = HistoricalImportReport()
-        let files = try [".gemini/tmp", ".cache/.gemini/tmp"].flatMap { directory in
-            try HistoricalJSONLImport.discover(in: home.appendingPathComponent(directory, isDirectory: true),
+        let files = try sessionRoots.flatMap { directory in
+            try HistoricalJSONLImport.discover(in: directory,
                                                atDepth: 3, report: &report) { url in
                 url.deletingLastPathComponent().lastPathComponent == "chats"
                     && url.lastPathComponent.hasPrefix("session-")

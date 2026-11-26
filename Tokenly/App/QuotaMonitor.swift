@@ -9,6 +9,7 @@ final class QuotaMonitor {
     private(set) var isRefreshing = false
     private(set) var refreshIssues: [ProviderID: String] = [:]
     private(set) var isRequestingNotifications = false
+    private(set) var notificationAuthorization: UNAuthorizationStatus?
     private(set) var notificationsEnabled = UserDefaults.standard.bool(forKey: "quotaNotifications")
 
     @ObservationIgnored private var scheduledRefresh: Task<Void, Never>?
@@ -90,6 +91,14 @@ final class QuotaMonitor {
         }
     }
 
+    func refreshNotificationAuthorization() async {
+        notificationAuthorization = await Self.systemNotificationAuthorization()
+    }
+
+    private nonisolated static func systemNotificationAuthorization() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
     func setNotificationsEnabled(_ enabled: Bool) {
         guard !isRequestingNotifications else { return }
         isRequestingNotifications = true
@@ -103,6 +112,7 @@ final class QuotaMonitor {
                 notificationsEnabled = false
             }
             UserDefaults.standard.set(notificationsEnabled, forKey: "quotaNotifications")
+            await refreshNotificationAuthorization()
         }
     }
 

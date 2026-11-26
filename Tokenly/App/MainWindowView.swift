@@ -7,6 +7,7 @@ struct MainWindowView: View {
     let usage: UsageOverviewModel
     let projects: ProjectAnalyticsModel
     let billing: LiveBillingMonitor
+    let access: ProviderAccess
     @State private var overviewRange: OverviewRange = .week
 
     var body: some View {
@@ -52,6 +53,12 @@ struct MainWindowView: View {
                 } else if page == .reports || page == .insights {
                     UsageReportsDashboard(showsInsights: page == .insights, revision: projects.financeRevision,
                                           quotas: quotaMonitor).id(page)
+                } else if page == .settings {
+                    SettingsDashboard(access: access, usage: usage, projects: projects, quotas: quotaMonitor) {
+                        selection = $0
+                    }
+                } else if page == .widgets {
+                    WidgetSetupDashboard()
                 } else {
                     pagePlaceholder(for: page, palette: palette)
                 }

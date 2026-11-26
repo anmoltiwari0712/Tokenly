@@ -30,6 +30,20 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
         return support.appendingPathComponent("Tokenly", isDirectory: true).appendingPathComponent("usage.sqlite")
     }
 
+    func clearHistory() throws {
+        try database.execute("PRAGMA secure_delete = ON")
+        try database.transaction {
+            try database.execute("DELETE FROM provider_project_sessions")
+            try database.execute("DELETE FROM project_session_assignments")
+            try database.execute("DELETE FROM project_workspaces")
+            try database.execute("DELETE FROM tracked_projects")
+            try database.execute("DELETE FROM import_checkpoints")
+            try database.execute("DELETE FROM usage_records")
+        }
+        // Readers can keep older WAL frames open. The pages are removed when SQLite can checkpoint.
+        try? database.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    }
+
     func records(matching query: UsageQuery) throws -> [UsageRecord] {
         var records: [UsageRecord] = []
         try scan(query, ordered: true) { records.append($0) }

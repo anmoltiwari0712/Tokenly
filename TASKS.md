@@ -196,14 +196,14 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Let users connect sources and manage local behavior and data.
 
-- [ ] Add provider onboarding, folder permissions, and widget guidance.
-- [ ] Add notification and launch-at-login settings.
-- [ ] Add privacy controls, data deletion, and diagnostics.
+- [x] Add provider onboarding, folder permissions, and widget guidance.
+- [x] Add notification and launch-at-login settings.
+- [x] Add privacy controls, data deletion, and diagnostics.
 
 - **Dependencies** 4, 6, and 8.
 - **Acceptance** Users can grant or revoke needed access and control data, notifications, and launch behavior.
-- **Sources** Future onboarding, settings, permissions, and diagnostics.
-- **Blockers** None known.
+- **Sources** `Tokenly/App/SettingsDashboard.swift`, `Tokenly/App/ProviderAccess.swift`, `Tokenly/Overview/RecordedOverview.swift`, and `Tokenly/Persistence/SQLiteUsageRepository.swift`.
+- **Verification** The standalone build and 50 tests passed. A local smoke check reopened a read-only bookmark and then verified that revoking access stops imports. Live system notification delivery and Login Items approval remain to be verified with a signed app.
 
 ## 15. Production Readiness
 

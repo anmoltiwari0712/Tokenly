@@ -1,6 +1,6 @@
 # Development handoff
 
-- **Current milestone** Milestone 13 — Reports and Insights. Milestone 12 is on hold. Signed WidgetKit delivery from Milestone 11 remains pending.
+- **Current milestone** Milestone 14 — Onboarding and Settings. Milestone 12 is on hold. Signed WidgetKit delivery from Milestone 11 remains pending.
 - **Implemented** Projects opens on a recent-first list with all-time input and output totals and providers. Each project opens its own analytics, with date filters, provider and model splits, a heatmap, and sessions. Filesystem paths stay out of the Projects interface. Local Antigravity conversation metadata attributes previously imported tokens by UUID and adds verified workspaces from older sessions with unavailable counts.
 - **Widget** Project Tracker uses the same seven-day aggregation as Projects. It shares aggregate usage and project labels through the App Group and follows merge redirects. It opens the selected project from its widget link.
 - **Verification** The Command Line Tools app built, the widget target sources typechecked, and all 32 tests passed. A local audit reconciled Projects plus Unassigned with the usage database for Today, 7 days, and All time. Native checks covered date filtering, the heatmap, light and dark appearance, and a narrow window. In an isolated database, the app preserved totals through a keyboard rename, merged project sessions, and updated both project and Unassigned totals after a session correction.
@@ -15,8 +15,10 @@
 - **Finances backlog** Product onboarding and live account verification, easier imports for unavailable billing fields, and clearer visuals for spending, credits, subscriptions, and estimated value.
 - **Reports and Insights** Reports compares a selected range with the previous equal number of calendar days, supports provider filtering, and exports the displayed snapshot as CSV, JSON, or printable PDF. Insights summarizes local trends, project usage, cache coverage, highest estimated session value by currency, and fresh quota windows near their limits.
 - **Verification** The standalone app built and all 49 tests passed. Report tests reconcile SQLite totals with CSV and JSON across a daylight-saving boundary, preserve unavailable counts and project corrections, and suppress stale quota alerts. A three-page PDF rendered both periods and all 132 synthetic daily rows.
-- **Most recent relevant commit** `Add historical usage reports and local insights`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
+- **Onboarding and Settings** First launch opens provider setup. Settings supports per-provider read-only folder bookmarks, pause and revoke, diagnostics, quota notification authorization, and launch-at-login registration. Clearing history pauses imports and clears imported usage, checkpoints, and project attribution. The widget setup page explains how to add and configure installed widgets.
+- **Settings verification** The standalone app built, all 50 tests passed, and a local smoke check verified folder bookmarks persist and revoke correctly. No real usage history or system login setting was altered during verification.
+- **Most recent relevant commit** `Add provider onboarding and local settings`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
 
-## Next milestone when assigned
+## Next milestone
 
-Read Onboarding and Settings in [TASKS.md](TASKS.md).
+Read Production Readiness in [TASKS.md](TASKS.md).

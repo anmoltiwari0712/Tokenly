@@ -19,7 +19,9 @@ struct TokenlyApp: App {
     static let mainWindowID = "main"
 
     @NSApplicationDelegateAdaptor(TokenlyAppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
     @State private var selection: SidebarPage? = .overview
+    @AppStorage("hasSeenProviderSetup") private var hasSeenProviderSetup = false
     @AppStorage("quotaIndicator") private var indicator: QuotaIndicator = .icon
     @AppStorage("quotaIndicatorProvider") private var indicatorProvider: ProviderID = .codex
 
@@ -27,8 +29,14 @@ struct TokenlyApp: App {
         Window("Tokenly", id: Self.mainWindowID) {
             MainWindowView(selection: $selection, quotaMonitor: appDelegate.quotaMonitor,
                                usage: appDelegate.usageOverview, projects: appDelegate.projects,
-                               billing: appDelegate.billing)
+                               billing: appDelegate.billing, access: appDelegate.providerAccess)
                 .frame(minWidth: 640, minHeight: 480)
+                .onAppear {
+                    if !hasSeenProviderSetup {
+                        hasSeenProviderSetup = true
+                        if selection == .overview { selection = .settings }
+                    }
+                }
                 .onOpenURL { url in
                     switch TokenlyWidgetLink(url: url) {
                     case .overview: selection = .overview
@@ -42,6 +50,15 @@ struct TokenlyApp: App {
         }
         .defaultSize(width: 1000, height: 700)
         .windowResizability(.contentMinSize)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    selection = .settings
+                    openWindow(id: Self.mainWindowID)
+                    NSApp.activate()
+                }.keyboardShortcut(",", modifiers: .command)
+            }
+        }
 
         MenuBarExtra {
             QuotaMenu(
@@ -73,12 +90,13 @@ private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate, UNUserN
     let usageOverview = UsageOverviewModel()
     let projects = ProjectAnalyticsModel()
     let billing = LiveBillingMonitor()
+    let providerAccess = ProviderAccess()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
         quotaMonitor.refresh()
         projects.refresh()
-        usageOverview.startMonitoring(projects: projects)
+        usageOverview.startMonitoring(projects: projects, access: providerAccess)
         billing.startMonitoring()
     }
 

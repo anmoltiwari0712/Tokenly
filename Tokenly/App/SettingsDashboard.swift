@@ -1,0 +1,247 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+
+struct SettingsDashboard: View {
+    let access: ProviderAccess
+    let usage: UsageOverviewModel
+    let projects: ProjectAnalyticsModel
+    let quotas: QuotaMonitor
+    let navigate: (SidebarPage) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var loginStatus = SMAppService.mainApp.status
+    @State private var confirmingClear = false
+    @State private var issue: String?
+    @State private var showDiagnostics = false
+    @State private var didClear = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                section("Provider setup") {
+                    Text("Run a session in your coding tool to record usage. Tokenly checks enabled folders automatically.")
+                        .foregroundStyle(.secondary)
+                    ForEach(ProviderID.allCases, id: \.self) { provider in
+                        Divider()
+                        providerRow(provider)
+                    }
+                    Divider()
+                    ViewThatFits(in: .horizontal) {
+                        HStack { providersButton; widgetsButton }
+                        VStack(alignment: .leading) { providersButton; widgetsButton }
+                    }
+                }.disabled(usage.isClearingHistory)
+
+                section("Notifications and login") {
+                    Toggle("Quota alerts", isOn: Binding(get: { quotas.notificationsEnabled },
+                        set: { quotas.setNotificationsEnabled($0) }))
+                        .disabled(quotas.isRequestingNotifications)
+                    Text("Alert when a provider crosses 20% remaining or uses its full allowance.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if quotas.notificationAuthorization == .denied {
+                        Label("Notifications are disabled in System Settings.", systemImage: "bell.slash")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Divider()
+                    Toggle("Launch at login", isOn: Binding(get: {
+                        loginStatus == .enabled || loginStatus == .requiresApproval
+                    }, set: { changeLogin($0) }))
+                        .disabled(loginStatus == .notFound)
+                    if loginStatus == .requiresApproval || loginStatus == .notFound {
+                        Text(loginStatus == .requiresApproval
+                             ? "Approve Tokenly in System Settings under Login Items."
+                             : "Install Tokenly in Applications to use this setting.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                }
+
+                section("Privacy and data") {
+                    Text("Usage is processed on this Mac. Tokenly reads provider history and saves usage counts, times, costs, and project attribution.")
+                        .foregroundStyle(.secondary)
+                    Text("Clearing history removes imported usage, saved project attribution, and project widget data. Imports pause until you resume them.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Clear Local Usage History…", role: .destructive) { confirmingClear = true }
+                        .disabled(usage.isClearingHistory)
+                    if usage.isClearingHistory { ProgressView("Clearing history…").controlSize(.small) }
+                    if didClear { Label("Local usage history cleared.", systemImage: "checkmark.circle").font(.caption) }
+                }
+
+                section("Diagnostics") {
+                    DisclosureGroup("Local import details", isExpanded: $showDiagnostics) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(ProviderID.allCases, id: \.self) { provider in diagnostics(provider) }
+                        }
+                        .padding(.top, 8)
+                    }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 950)
+            .frame(maxWidth: .infinity)
+        }
+        .background(TokenlyPalette(colorScheme: colorScheme).background)
+        .task { await quotas.refreshNotificationAuthorization() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                loginStatus = SMAppService.mainApp.status
+                Task { await quotas.refreshNotificationAuthorization() }
+            }
+        }
+        .confirmationDialog("Clear local usage history?", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("Clear History", role: .destructive) {
+                didClear = false
+                Task {
+                    do {
+                        try await usage.clearHistory(projects: projects, access: access)
+                        didClear = true
+                    } catch {
+                        issue = "Couldn’t clear usage history. Check available storage and try again."
+                    }
+                }
+            }
+        } message: {
+            Text("This deletes Tokenly’s imported usage and project data and pauses all history imports. Your provider files and finance records remain available.")
+        }
+        .alert("Settings", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+            Button("OK", role: .cancel) { issue = nil }
+        } message: { Text(issue ?? "") }
+    }
+
+    private var providersButton: some View {
+        Button("Open Providers", systemImage: "point.3.connected.trianglepath.dotted") { navigate(.providers) }
+    }
+
+    private var widgetsButton: some View {
+        Button("Widget Setup", systemImage: "square.grid.2x2") { navigate(.widgets) }
+    }
+
+    private func providerRow(_ provider: ProviderID) -> some View {
+        let state = access.state(for: provider)
+        return HStack(alignment: .top, spacing: 10) {
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(provider.quotaName).fontWeight(.medium)
+                    Text(state.rawValue).font(.caption).foregroundStyle(.secondary)
+                }
+            } icon: { Image(systemName: provider.quotaSymbol) }
+            Spacer(minLength: 4)
+            Menu("History") {
+                Button("Choose Folder…") { chooseFolder(provider) }
+                Button("Use Default Folder") { changeAccess { access.useDefault(provider) } }
+                if state == .paused {
+                    Button("Resume Importing") { changeAccess { access.resume(provider) } }
+                } else {
+                    Button("Pause Importing") { changeAccess { access.pause(provider) } }
+                }
+                Button("Revoke Folder Access") { changeAccess { access.revoke(provider) } }
+            }
+            .fixedSize()
+            .accessibilityLabel("\(provider.quotaName) history access")
+        }
+    }
+
+    private func chooseFolder(_ provider: ProviderID) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.prompt = "Use Folder"
+        panel.message = switch provider {
+        case .codex: "Choose the Codex folder containing sessions or archived_sessions."
+        case .claudeCode: "Choose the Claude Code folder containing projects."
+        case .antigravity: "Choose the .gemini folder containing your Antigravity directories."
+        case .geminiCLI: "Choose the .gemini storage folder containing tmp."
+        }
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        do {
+            try access.setFolder(folder, for: provider)
+            usage.refreshMonitoring(projects: projects, access: access)
+        } catch {
+            issue = "Tokenly couldn’t save access to that folder. Select a readable local directory."
+        }
+    }
+
+    private func changeAccess(_ change: () -> Void) {
+        change()
+        usage.refreshMonitoring(projects: projects, access: access)
+    }
+
+    private func changeLogin(_ enabled: Bool) {
+        do {
+            if enabled { try SMAppService.mainApp.register() }
+            else { try SMAppService.mainApp.unregister() }
+        } catch {
+            issue = "macOS couldn’t update Launch at login. Check Login Items in System Settings."
+        }
+        loginStatus = SMAppService.mainApp.status
+    }
+
+    private func diagnostics(_ provider: ProviderID) -> some View {
+        let status = usage.importStatus(for: provider)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(provider.quotaName).font(.callout.weight(.medium))
+            if access.state(for: provider) == .paused {
+                Text("Importing paused.")
+            } else if let issue = status?.message {
+                Text(issue)
+            } else if let report = status?.report {
+                Text("\(report.filesFound.formatted()) files · \(report.inserted.formatted()) imported · \(report.duplicates.formatted()) duplicates")
+                if report.unreadableLocations > 0 || report.unsupportedFiles > 0 || report.invalidRecords > 0 {
+                    Text("\(report.unreadableLocations.formatted()) unreadable · \(report.unsupportedFiles.formatted()) unsupported · \(report.invalidRecords.formatted()) invalid records")
+                }
+                if let checked = status?.checkedAt {
+                    Text("Last checked \(checked.formatted(date: .abbreviated, time: .shortened))")
+                }
+            } else {
+                Text("Waiting for the first scan.")
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TokenlyPalette(colorScheme: colorScheme).secondarySurface, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct WidgetSetupDashboard: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var widgetIsEmbedded: Bool {
+        let extensionURL = Bundle.main.builtInPlugInsURL?.appendingPathComponent("TokenlyWidgets.appex")
+        return extensionURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Add a Tokenly widget").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                if !widgetIsEmbedded {
+                    Label("Widget extension unavailable in this build. Use a signed Tokenly build with widgets.", systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
+                Label("Control-click the desktop and choose Edit Widgets.", systemImage: "cursorarrow.click")
+                Label("Search for Tokenly and drag a widget onto your desktop.", systemImage: "magnifyingglass")
+                Label("Control-click a widget and choose Edit Widget to select a provider or project.", systemImage: "slider.horizontal.3")
+                Divider()
+                Text("Provider Quota and Provider Quotas show provider-reported allowance. Project Tracker shows seven days of recorded project activity.")
+                    .foregroundStyle(.secondary)
+            }
+            .padding(24)
+            .frame(maxWidth: 800, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .background(TokenlyPalette(colorScheme: colorScheme).background)
+    }
+}
