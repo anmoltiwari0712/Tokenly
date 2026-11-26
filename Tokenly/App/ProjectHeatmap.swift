@@ -7,6 +7,7 @@ struct ProjectHeatmap: View {
     var showsTrend = true
     let today: Date
     let range: OverviewRange
+    @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @State private var grouping: Grouping = .day
 
     private enum Grouping: String, CaseIterable, Identifiable {
@@ -31,7 +32,6 @@ struct ProjectHeatmap: View {
         let dates = (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
         let maximum = dates.compactMap { days[$0]?.knownTokens }.max() ?? 0
         let offset = dates.first.map { (calendar.component(.weekday, from: $0) - calendar.firstWeekday + 7) % 7 } ?? 0
-        let labels = calendar.veryShortStandaloneWeekdaySymbols
         let buckets = showsTrend ? trend(calendar: calendar) : []
         let start = range == .allTime ? days.keys.min() ?? today : dates.first ?? today
 
@@ -41,25 +41,44 @@ struct ProjectHeatmap: View {
                 Spacer()
                 if range == .allTime { Text("Last 12 weeks").font(.caption).foregroundStyle(.secondary) }
             }
-            Grid(horizontalSpacing: 5, verticalSpacing: 5) {
-                GridRow {
-                    ForEach(0..<7, id: \.self) { offset in
-                        Text(labels[(calendar.firstWeekday - 1 + offset) % 7])
-                            .font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                            .accessibilityHidden(true)
+            if dates.count <= 7 {
+                HStack(alignment: .top, spacing: 6) {
+                    ForEach(dates, id: \.self) { day in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(day, format: .dateTime.weekday(.abbreviated)).foregroundStyle(.secondary)
+                            cell(for: day, maximum: maximum, palette: palette)
+                            let tokens = days[day]?.knownTokens
+                            Text(tokens.map(numbers.compact) ?? (days[day] == nil ? "0" : "—")).monospacedDigit()
+                        }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                ForEach(0..<((dates.count + offset + 6) / 7), id: \.self) { week in
-                    GridRow {
-                        ForEach(0..<7, id: \.self) { day in
-                            let index = week * 7 + day - offset
-                            if dates.indices.contains(index) {
-                                cell(for: dates[index], maximum: maximum, palette: palette)
-                            } else {
-                                Color.clear.frame(height: 15).accessibilityHidden(true)
+            } else {
+                let weeks = (dates.count + offset + 6) / 7
+                HStack(alignment: .top, spacing: 22) {
+                    Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                        ForEach(0..<7, id: \.self) { weekday in
+                            GridRow {
+                                Text(calendar.shortStandaloneWeekdaySymbols[(calendar.firstWeekday - 1 + weekday) % 7])
+                                    .font(.caption2).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                                ForEach(0..<weeks, id: \.self) { week in
+                                    let index = week * 7 + weekday - offset
+                                    if dates.indices.contains(index) {
+                                        cell(for: dates[index], maximum: maximum, palette: palette).frame(maxWidth: 24)
+                                    } else { Color.clear.frame(maxWidth: 24, minHeight: 15, maxHeight: 15) }
+                                }
                             }
                         }
                     }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Active days").font(.caption).foregroundStyle(.secondary)
+                        Text(dates.filter { days[$0] != nil }.count.formatted()).font(.title2.weight(.semibold)).monospacedDigit()
+                        if let peak = dates.first(where: { days[$0]?.knownTokens == maximum }), maximum > 0 {
+                            Text("Peak day").font(.caption).foregroundStyle(.secondary).padding(.top, 6)
+                            Text(peak, format: .dateTime.month(.abbreviated).day()).font(.headline)
+                            Text(numbers.compact(maximum) + " tokens").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
             }
             HStack(spacing: 6) {

@@ -112,15 +112,12 @@ struct QuotaPanel: View {
                     AgentFilterMenu(provider: $selectedAgent)
                     let agents = ProviderID.allCases.filter { selectedAgent == nil || selectedAgent == $0 }
                     let observed = agents.filter { snapshot.quota(for: $0)?.windows.isEmpty == false }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 305), spacing: 14, alignment: .top)], spacing: 14) {
-                        ForEach(observed, id: \.self) { provider in
-                            quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
-                                .padding(16).dashboardSurface()
-                        }
+                    if !observed.isEmpty {
+                        providerGrid(observed, snapshot: snapshot, now: now, palette: palette)
                     }
-                    ForEach(agents.filter { !observed.contains($0) }, id: \.self) { provider in
-                        quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
-                            .padding(14).dashboardSurface()
+                    let unobserved = agents.filter { !observed.contains($0) }
+                    if !unobserved.isEmpty {
+                        providerGrid(unobserved, snapshot: snapshot, now: now, palette: palette)
                     }
                 } else {
                     Divider()
@@ -159,22 +156,34 @@ struct QuotaPanel: View {
         }
     }
 
+    private func providerGrid(_ agents: [ProviderID], snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
+        let cards = ForEach(agents, id: \.self) { provider in
+            quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
+                .padding(16).dashboardSurface()
+        }
+        return ViewThatFits(in: .horizontal) {
+            if agents.count > 1 {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 305), spacing: 14, alignment: .top),
+                                         count: 2), spacing: 14) { cards }.frame(minWidth: 624)
+            }
+            VStack(spacing: 12) { cards }
+        }
+    }
+
     private func header(palette: TokenlyPalette) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 if dashboard {
                     DashboardHeading("Provider quotas", "Allowance windows, reset times, and recorded usage.")
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.primaryText)
                 } else {
                     Text("Provider quotas")
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 }
-                if monitor.isRefreshing { Text("Checking live quotas…") }
+                if monitor.isRefreshing { Text("Checking live quotas…").font(.caption).foregroundStyle(palette.mutedText) }
             }
-            .font(.caption)
-            .foregroundStyle(palette.mutedText)
             Spacer()
             Button(action: monitor.refresh) {
                 Label("Refresh live quotas", systemImage: "arrow.clockwise")
@@ -341,7 +350,7 @@ struct QuotaPanel: View {
             HStack {
                 Text(window.title)
                 Spacer()
-                if remaining != nil {
+                if remaining != nil, !dashboard || quota.tightestWindow?.id != window.id {
                     Text("\(window.percentLabel) remaining")
                         .fontWeight(.semibold)
                         .monospacedDigit()

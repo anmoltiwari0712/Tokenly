@@ -265,11 +265,11 @@ struct UsageReportsDashboard: View {
                         .accessibilityLabel(point.period + " · " + point.day.formatted(date: .abbreviated, time: .omitted))
                         .accessibilityValue(point.count.formatted() + (chartRequests ? " responses" : " tokens"))
                 }
-            .chartForegroundStyleScale(domain: ["Selected", "Previous"], range: [palette.accent, palette.tint(for: .antigravity)])
-            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 7)) { value in
-                if let day = value.as(Int.self), day > 0 { AxisValueLabel { Text("Day \(day)") } }
-            } }
-            .frame(height: 190)
+                .chartForegroundStyleScale(domain: ["Selected", "Previous"], range: [palette.accent, palette.tint(for: .antigravity)])
+                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 7)) { value in
+                    if let day = value.as(Int.self), day > 0 { AxisValueLabel { Text("Day \(day)") } }
+                } }
+                .frame(height: 190)
             }
         }
     }

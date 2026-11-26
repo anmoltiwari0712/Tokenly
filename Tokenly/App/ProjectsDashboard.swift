@@ -236,10 +236,14 @@ struct ProjectsDashboard: View {
                             .accessibilityLabel("Tokens on the last 14 recorded days")
                     }
                 }
-                HStack {
-                    Text((totals.knownInputTokens.map(numbers.compact) ?? "—") + " in")
-                    Text((totals.output.value.map(numbers.compact) ?? "—") + " out")
-                }.font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                if totals.knownTokens != nil {
+                    HStack {
+                        Text((totals.knownInputTokens.map(numbers.compact) ?? "—") + " in")
+                        Text((totals.output.value.map(numbers.compact) ?? "—") + " out")
+                    }.font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                } else {
+                    Text("No token counts recorded").font(.caption).foregroundStyle(.secondary)
+                }
                 if !totals.estimatedCosts.isEmpty {
                     Text("Est. API value · " + costLabel(totals.estimatedCosts, requests: totals.requestCount))
                         .font(.caption).foregroundStyle(.secondary)

@@ -73,6 +73,11 @@ struct WorkspaceDashboard: View {
             .padding(24)
         }
         .background(palette.background)
+        .inspector(isPresented: Binding(get: { selectedRow != nil }, set: { if !$0 { selectedRow = nil } })) {
+            if let data = loaded?.1, let id = selectedRow, let row = explorerRows(data).first(where: { $0.id == id }) {
+                inspector(row, data: data)
+            }
+        }
         .onChange(of: query.source) { selectedRow = nil }
         .onChange(of: range) { selectedRow = nil }
         .onChange(of: search) { selectedRow = nil }
@@ -482,11 +487,11 @@ struct WorkspaceDashboard: View {
 
     private func tokenRows(_ t: UsageTotals) -> some View {
         Group {
-            detailRow("Fresh input", value: t.freshInput.value?.formatted() ?? "Unavailable")
-            detailRow("Cache reads", value: t.cachedInput.value?.formatted() ?? "Unavailable")
-            detailRow("Cache writes", value: t.cacheCreation.value?.formatted() ?? "Unavailable")
-            detailRow("Output", value: t.output.value?.formatted() ?? "Unavailable")
-            detailRow("Reasoning within output", value: t.reasoning.value?.formatted() ?? "Unavailable")
+            detailRow("Fresh input", value: t.freshInput.value.map(numbers.exact) ?? "Unavailable")
+            detailRow("Cache reads", value: t.cachedInput.value.map(numbers.exact) ?? "Unavailable")
+            detailRow("Cache writes", value: t.cacheCreation.value.map(numbers.exact) ?? "Unavailable")
+            detailRow("Output", value: t.output.value.map(numbers.exact) ?? "Unavailable")
+            detailRow("Reasoning within output", value: t.reasoning.value.map(numbers.exact) ?? "Unavailable")
         }.monospacedDigit()
     }
 
@@ -505,7 +510,6 @@ struct WorkspaceDashboard: View {
     private func explorer(_ data: WorkspaceAnalytics) -> some View {
         let rows = explorerRows(data)
         let visible = sortOrder.isEmpty ? rows : rows.sorted(using: sortOrder)
-        let selected = selectedRow.flatMap { id in visible.first { $0.id == id } }
         return VStack(alignment: .leading, spacing: 14) {
             if data.usage.totals.requestCount > 0 {
                 if page == .models { distribution(rows: rows, total: data.usage.totals.knownTokens) }
@@ -556,35 +560,34 @@ struct WorkspaceDashboard: View {
                 }
             }
         }
-        .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selectedRow = nil } })) {
-            if let row = selected {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            AgentGlyph(provider: row.provider)
-                            Spacer()
-                            Button("Close details", systemImage: "xmark.circle") { selectedRow = nil }.labelStyle(.iconOnly)
-                        }
-                        Text(row.title).font(.title3.weight(.semibold))
-                        Text(row.agentName).foregroundStyle(.secondary)
-                        Divider()
-                        if case .session(let key) = row.id {
-                            Text("Session").font(.headline)
-                            Text(key.session).font(.caption).textSelection(.enabled)
-                            Text(row.date.formatted(date: .abbreviated, time: .shortened))
-                        }
-                        Text(row.rawModel).font(.caption).textSelection(.enabled)
-                        detailRow("Responses", value: row.responses.formatted())
-                        tokenRows(row.totals)
-                        detailRow("Estimated API value", value: row.estimated)
-                        if row.incomplete > 0 { Text("\(row.incomplete) responses with partial counts").font(.caption) }
-                        ForEach(row.projects) { project in
-                            Button("Open " + data.projectName(project)) { openProject(project) }.buttonStyle(.link)
-                        }
-                    }.font(.callout).padding(16)
-                }.inspectorColumnWidth(min: 230, ideal: 270, max: 360)
-            }
-        }
+    }
+
+    private func inspector(_ row: ExplorerRow, data: WorkspaceAnalytics) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    AgentGlyph(provider: row.provider)
+                    Spacer()
+                    Button("Close details", systemImage: "xmark.circle") { selectedRow = nil }.labelStyle(.iconOnly)
+                }
+                Text(row.title).font(.title3.weight(.semibold))
+                Text(row.agentName).foregroundStyle(.secondary)
+                Divider()
+                if case .session(let key) = row.id {
+                    Text("Session").font(.headline)
+                    Text(key.session).font(.caption).textSelection(.enabled)
+                    Text(row.date.formatted(date: .abbreviated, time: .shortened))
+                }
+                Text(row.rawModel).font(.caption).textSelection(.enabled)
+                detailRow("Responses", value: row.responses.formatted())
+                tokenRows(row.totals)
+                detailRow("Estimated API value", value: row.estimated)
+                if row.incomplete > 0 { Text("\(row.incomplete) responses with partial counts").font(.caption) }
+                ForEach(row.projects) { project in
+                    Button("Open " + data.projectName(project)) { openProject(project) }.buttonStyle(.link)
+                }
+            }.font(.callout).padding(16)
+        }.inspectorColumnWidth(min: 230, ideal: 270, max: 360)
     }
 
     @TableColumnBuilder<ExplorerRow, KeyPathComparator<ExplorerRow>>
@@ -725,6 +728,15 @@ private struct WorkspaceHistoryChart: View {
     @Environment(\.colorScheme) private var scheme
     private var palette: TokenlyPalette { .init(colorScheme: scheme) }
     private var unit: Calendar.Component { range == .allTime ? .month : range == .today ? .hour : .day }
+    private var timeAxis: ClosedRange<Date> {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let start = range == .allTime ? data.history.keys.min() ?? today :
+            calendar.date(byAdding: .day, value: 1 - range.dayCount, to: today) ?? today
+        let end = calendar.dateInterval(of: range == .allTime ? .month : .day, for: today)?.end ?? Date.now
+        return start...max(end, start)
+    }
+
     private var categories: [(String, Color)] {
         if measure == .composition {
             return [("Fresh input", palette.tint(for: .geminiCLI)), ("Cache reads", palette.accent),
@@ -795,6 +807,7 @@ private struct WorkspaceHistoryChart: View {
                             .accessibilityValue(point.series + ", " + point.reading)
                     }
                 }
+                .chartXScale(domain: timeAxis)
                 .chartForegroundStyleScale(domain: categories.map(\.0), range: categories.map(\.1))
                 .chartXSelection(value: $selectedDate)
                 .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) {
