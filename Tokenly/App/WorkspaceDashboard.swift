@@ -30,6 +30,7 @@ struct WorkspaceDashboard: View {
     @State private var showActiveProjects = false
     @State private var chartView: OverviewChartView = .trend
     @State private var trendMeasure: OverviewUsageChart.TrendMeasure = .tokens
+    @State private var showsModelMatrix = false
     @State private var selectedDay: Date?
     @State private var selectedRow: ExplorerRow.ID?
     @State private var sortOrder: [KeyPathComparator<ExplorerRow>] = []
@@ -110,7 +111,7 @@ struct WorkspaceDashboard: View {
 
     private var subtitle: String {
         switch page {
-        case .models: "Compare recorded models across coding agents."
+        case .models: "Compare model usage, cache reuse, and estimated API value."
         case .activity: "Explore sessions by project, model, or agent."
         default: Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
         }
@@ -599,8 +600,9 @@ struct WorkspaceDashboard: View {
         let visible = sortOrder.isEmpty ? rows : rows.sorted(using: sortOrder)
         return VStack(alignment: .leading, spacing: 14) {
             if data.usage.totals.requestCount > 0 {
-                if page == .models { distribution(rows: rows, total: data.usage.totals.knownTokens) }
-                else {
+                if page == .models {
+                    modelBreakdown(rows, total: data.usage.totals.knownTokens)
+                } else {
                     let today = Calendar.current.startOfDay(for: .now)
                     ProjectHeatmap(days: range == .today ? [today: data.usage.totals] : data.buckets,
                                    showsTrend: false, today: today, range: range, selectedDay: $selectedDay)
@@ -761,38 +763,130 @@ struct WorkspaceDashboard: View {
         }.joined(separator: " ")
     }
 
-    private func distribution(rows: [ExplorerRow], total: Int64?) -> some View {
+    private func modelBreakdown(_ rows: [ExplorerRow], total: Int64?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Model distribution").font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Text("Share of recorded tokens").font(.caption).foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    modelBreakdownTitle.fixedSize()
+                    Spacer(minLength: 8)
+                    modelLayoutPicker
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    modelBreakdownTitle
+                    modelLayoutPicker
+                }
             }
-            if let total, total > 0 {
-                let measured = rows.filter { $0.tokenSort >= 0 }
-                ForEach(Array(measured.prefix(6))) { row in
-                    let fraction = Double(row.tokenSort) / Double(total)
-                    Button { selectedRow = row.id } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(row.title).fontWeight(.medium)
-                                Text(row.agentName).font(.caption).foregroundStyle(.secondary)
-                                Spacer()
-                                Text(compact(row.totals.knownTokens)).fontWeight(.semibold)
-                                Text(fraction.formatted(.percent.precision(.fractionLength(0...1)))).foregroundStyle(.secondary)
-                            }.font(.callout).monospacedDigit()
-                            ShareMeter(fraction: fraction, tint: palette.tint(for: row.provider))
-                        }.contentShape(Rectangle())
-                    }.buttonStyle(.plain).help(row.rawModel + " · " + exactTokens(row.totals.knownTokens))
-                }
-                if measured.count > 6 {
-                    let otherTokens = measured.dropFirst(6).reduce(Int64(0)) { $0 + $1.tokenSort }
-                    detailRow("\(measured.count - 6) more model and agent combinations", value: compact(otherTokens) + " tokens")
-                        .font(.caption)
-                }
-                if measured.isEmpty { Text("No matching measured models").font(.callout).foregroundStyle(.secondary) }
-            } else { Text("No measured token share for this period.").foregroundStyle(.secondary) }
+            Divider()
+            if showsModelMatrix {
+                modelMatrix(rows)
+            } else {
+                distribution(rows: rows, total: total)
+            }
         }.padding(16).dashboardSurface()
+    }
+
+    private var modelBreakdownTitle: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(showsModelMatrix ? "Model × Agent allocation" : "Model distribution").font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text(showsModelMatrix ? "Recorded tokens by model and agent" : "Share of recorded tokens")
+                .font(.caption).foregroundStyle(palette.mutedText)
+        }
+    }
+
+    private var modelLayoutPicker: some View {
+        Picker("Model view", selection: $showsModelMatrix) {
+            Text("Distribution").tag(false)
+            Text("Model × Agent Matrix").tag(true)
+        }.pickerStyle(.segmented).labelsHidden().fixedSize()
+    }
+
+    @ViewBuilder
+    private func distribution(rows: [ExplorerRow], total: Int64?) -> some View {
+        if let total, total > 0 {
+            let measured = rows.filter { $0.tokenSort >= 0 }
+            ForEach(Array(measured.prefix(6))) { row in
+                let fraction = Double(row.tokenSort) / Double(total)
+                Button { selectedRow = row.id } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 7) {
+                            Text(row.title).fontWeight(.medium).lineLimit(1)
+                            Text("· " + row.agentName).font(.caption).foregroundStyle(palette.mutedText).lineLimit(1)
+                            Spacer(minLength: 3)
+                            Text(compact(row.totals.knownTokens)).fontWeight(.semibold)
+                            Text(fraction.formatted(.percent.precision(.fractionLength(0...1))))
+                                .foregroundStyle(palette.mutedText).frame(minWidth: 45, alignment: .trailing)
+                        }.font(.callout).monospacedDigit()
+                        ShareMeter(fraction: fraction, tint: palette.tint(for: row.provider), height: 7)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).help(row.rawModel + " · " + exactTokens(row.totals.knownTokens))
+            }
+            if measured.count > 6 {
+                Divider()
+                let otherTokens = measured.dropFirst(6).reduce(Int64(0)) { $0 + $1.tokenSort }
+                detailRow("\(measured.count - 6) more model and agent combinations", value: compact(otherTokens) + " tokens")
+                    .font(.caption)
+            }
+            if measured.isEmpty { Text("No matching measured models").font(.callout).foregroundStyle(palette.mutedText) }
+        } else { Text("No measured token share for this period.").foregroundStyle(palette.mutedText) }
+    }
+
+    private func modelMatrix(_ rows: [ExplorerRow]) -> some View {
+        let agents = ProviderID.allCases.filter { agent in rows.contains { $0.provider == agent } }
+        let groups = Dictionary(grouping: rows, by: \.rawModel)
+        let models = groups.keys.sorted {
+            let lhs = groups[$0]?.first?.tokenSort ?? -1
+            let rhs = groups[$1]?.first?.tokenSort ?? -1
+            return lhs == rhs ? $0.localizedStandardCompare($1) == .orderedAscending : lhs > rhs
+        }
+        let peak = max(1, rows.map(\.tokenSort).max() ?? 1)
+        return VStack(alignment: .leading, spacing: 8) {
+            if models.isEmpty {
+                Text("No matching models").font(.callout).foregroundStyle(palette.mutedText)
+            } else {
+                ScrollView(.horizontal) {
+                    Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 5) {
+                        GridRow {
+                            Text("Model").frame(minWidth: 145, alignment: .leading)
+                            ForEach(agents, id: \.self) { agent in
+                                HStack(spacing: 4) {
+                                    DashboardSwatch(color: palette.tint(for: agent), size: 6)
+                                    Text(agent.quotaName)
+                                }.frame(minWidth: 82).fixedSize()
+                            }
+                        }.font(.caption.weight(.medium)).foregroundStyle(palette.mutedText)
+                        ForEach(models, id: \.self) { model in
+                            GridRow {
+                                Text(Self.modelName(model)).font(.callout).lineLimit(1)
+                                    .frame(minWidth: 145, maxWidth: 215, alignment: .leading).help(model)
+                                ForEach(agents, id: \.self) { agent in
+                                    matrixCell(groups[model]?.first { $0.provider == agent }, peak: peak)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func matrixCell(_ row: ExplorerRow?, peak: Int64) -> some View {
+        if let row {
+            let strength = Double(max(0, row.tokenSort)) / Double(peak)
+            Button { selectedRow = row.id } label: {
+                Text(compact(row.totals.knownTokens)).font(.caption.monospaced()).fontWeight(.medium)
+                    .frame(maxWidth: .infinity, minHeight: 26)
+                    .background(palette.tint(for: row.provider).opacity(0.10 + 0.28 * strength),
+                                in: RoundedRectangle(cornerRadius: 4))
+            }.buttonStyle(.plain).help(row.agentName + " · " + exactTokens(row.totals.knownTokens))
+                .accessibilityLabel(row.title + ", " + row.agentName + ", " + exactTokens(row.totals.knownTokens))
+        } else {
+            Text("—").font(.caption).foregroundStyle(palette.mutedText)
+                .frame(maxWidth: .infinity, minHeight: 26)
+                .background(palette.elevatedSurface.opacity(0.4), in: RoundedRectangle(cornerRadius: 4))
+                .accessibilityLabel("No recorded usage")
+        }
     }
 
     private struct ExplorerRow: Identifiable {
