@@ -227,3 +227,14 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - [x] Make Activity and Models searchable. Carry the selected agent and period from Overview into the explorers and project details.
 - [x] Apply shared native surfaces, type, and appearance controls across the dashboard. Add provider and project filters, period comparisons, finance sections, and a quota widget preview.
 - [x] Reconcile drill-down totals in a synthetic regression test. Review navigation, keyboard search, light and dark appearance, and wide and narrow layouts on macOS.
+
+## Premium macOS UI redesign
+
+1. [x] Shared design system and application shell. Use semantic colors, compact numeric presentation, native window controls, and accessible sidebar selection.
+2. [ ] Overview. Preserve the approved header, KPIs, trend and agent mix. Refine filters, project attribution, token composition, and chart options.
+3. [ ] Providers. Prioritize remaining allowance, configurable thresholds, expandable windows, and a chronological reset timeline.
+4. [ ] Projects and project details. Add grid and table presentations, recorded sparklines, and attribution tools.
+5. [ ] Activity and Models. Add sortable native tables, distribution summaries, and a session inspector.
+6. [ ] Finances, Insights and Reports. Apply the new visual hierarchy and distinguish observed costs from estimates.
+7. [ ] Menu bar and widgets. Adapt shared visual treatments to compact surfaces.
+8. [ ] Accessibility and final polish. Audit focus, contrast, resizing, chart descriptions, and appearance across all pages.

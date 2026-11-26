@@ -4,6 +4,7 @@ import SwiftUI
 struct OverviewUsageChart: View {
     @Environment(\.calendar) private var calendar
     @FocusState private var chartFocused: Bool
+    @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @State private var selectedDate: Date?
 
     @AppStorage("usageChartBars") private var bars = false
@@ -32,7 +33,7 @@ struct OverviewUsageChart: View {
 
     private var unit: String { measure?.wrappedValue == .responses ? "responses" : "tokens" }
     private func reading(_ bucket: OverviewBucket) -> String {
-        bucket.available ? "\(bucket.tokens.formatted()) " + unit : "Unavailable"
+        bucket.available ? "\(numbers.exact(Int64(bucket.tokens))) " + unit : "Unavailable"
     }
 
     var body: some View {
@@ -43,13 +44,17 @@ struct OverviewUsageChart: View {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     if let measure {
-                        Picker("Chart metric", selection: measure) {
-                            ForEach(TrendMeasure.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }.pickerStyle(.menu).labelsHidden().fixedSize().accessibilityLabel("Chart metric")
+                        DashboardMenu(title: "Chart metric", value: measure.wrappedValue.rawValue, symbol: "chart.xyaxis.line") {
+                            Picker("Chart metric", selection: measure) {
+                                ForEach(TrendMeasure.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }.pickerStyle(.inline)
+                        }
                     } else {
                         Text("Demo tokens").font(.headline).accessibilityAddTraits(.isHeader)
                     }
-                    Text(total?.formatted() ?? "Unavailable")
+                    Text(total.map { numbers.compact(Int64($0)) } ?? "Unavailable")
+                        .help(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
+                        .accessibilityLabel(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
                         .font(.system(size: 38, weight: .medium, design: .rounded))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
                 }
@@ -164,7 +169,7 @@ struct OverviewUsageChart: View {
                     .foregroundStyle(palette.mutedText.opacity(0.23))
                 if let tokens = value.as(Int.self) {
                     AxisValueLabel {
-                        Text(tokens.formatted(.number.notation(.compactName)))
+                        Text(numbers.compact(Int64(tokens)))
                             .font(.caption2)
                             .foregroundStyle(palette.mutedText)
                             .monospacedDigit()

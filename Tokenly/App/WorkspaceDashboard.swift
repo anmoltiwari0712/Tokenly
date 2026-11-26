@@ -21,6 +21,7 @@ struct WorkspaceDashboard: View {
     }
 
     @Environment(\.colorScheme) private var scheme
+    @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @State private var loaded: (Filter, WorkspaceAnalytics)?
     @State private var failure: Filter?
     @State private var retry = 0
@@ -106,22 +107,19 @@ struct WorkspaceDashboard: View {
     }
 
     private var sourcePicker: some View {
-        Picker("Agent", selection: $usage.source) {
-            Text("All agents").tag(UsageOverviewModel.Source.all)
-            ForEach(UsageOverviewModel.Source.allCases.filter { $0.providerID != nil }, id: \.self) { source in
-                Text(source.rawValue).tag(source)
-            }
-            if page == .overview { Divider(); Text("Demo data").tag(UsageOverviewModel.Source.demo) }
+        DashboardMenu(title: "Filter by agent", value: usage.source == .demo ? "Demo data" : usage.source.rawValue,
+                      symbol: usage.source.providerID?.quotaSymbol ?? "square.stack.3d.up") {
+            Picker("Agent", selection: $usage.source) {
+                Text("All agents").tag(UsageOverviewModel.Source.all)
+                ForEach(UsageOverviewModel.Source.allCases.filter { $0.providerID != nil }, id: \.self) { source in
+                    Label(source.rawValue, systemImage: source.providerID?.quotaSymbol ?? "terminal").tag(source)
+                }
+                if page == .overview { Divider(); Text("Demo data").tag(UsageOverviewModel.Source.demo) }
+            }.pickerStyle(.inline)
         }
-        .fixedSize()
     }
 
-    private var rangePicker: some View {
-        Picker("Period", selection: $range) {
-            ForEach(OverviewRange.allCases) { Text($0.rawValue).tag($0) }
-        }
-        .labelsHidden().pickerStyle(.segmented).fixedSize()
-    }
+    private var rangePicker: some View { DashboardPeriodControl(selection: $range) }
 
     private func overview(_ data: WorkspaceAnalytics, filter: Filter) -> some View {
         let totals = data.usage.totals
@@ -182,13 +180,13 @@ struct WorkspaceDashboard: View {
                      detail: shareLabel(totals.knownInputTokens, of: totals.knownTokens),
                      symbol: "arrow.down.left", color: palette.accent)
             }.buttonStyle(.plain)
-                .help("Chart recorded input including cache reads and writes: " + (totals.knownInputTokens?.formatted() ?? "Unavailable"))
+                .help("Chart recorded input including cache reads and writes: " + (totals.knownInputTokens.map(numbers.exact) ?? "Unavailable"))
             Button { trendMeasure = .output } label: {
                 StatTile(title: "Output tokens", value: compact(totals.output.value),
                      detail: shareLabel(totals.output.value, of: totals.knownTokens),
                      symbol: "arrow.up.right", color: palette.tint(for: .antigravity))
             }.buttonStyle(.plain)
-                .help("Chart recorded output including reasoning: " + (totals.output.value?.formatted() ?? "Unavailable"))
+                .help("Chart recorded output including reasoning: " + (totals.output.value.map(numbers.exact) ?? "Unavailable"))
         } else {
             Button { navigate(.activity) } label: {
                 StatTile(title: "Responses", value: totals.requestCount.formatted(), detail: "\(data.sessions.count.formatted()) identified sessions",
@@ -396,7 +394,7 @@ struct WorkspaceDashboard: View {
     }
 
     private func compact(_ value: Int64?) -> String {
-        value?.formatted(.number.notation(.compactName).precision(.significantDigits(1...4))) ?? "—"
+        value.map(numbers.compact) ?? "—"
     }
 
     private func explorer(_ data: WorkspaceAnalytics) -> some View {

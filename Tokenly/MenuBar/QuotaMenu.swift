@@ -353,8 +353,8 @@ struct QuotaPanel: View {
     private func statusColor(_ status: QuotaStatus, palette: TokenlyPalette) -> Color {
         switch status {
         case .healthy: palette.accent
-        case .nearLimit: .orange
-        case .exhausted: .red
+        case .nearLimit: palette.warning
+        case .exhausted: palette.exhausted
         case .unavailable, .awaitingRefresh, .stale: palette.mutedText
         }
     }

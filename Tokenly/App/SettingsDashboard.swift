@@ -18,6 +18,7 @@ enum WorkspaceAppearance: String, CaseIterable {
 
 struct SettingsDashboard: View {
     @AppStorage("workspaceAppearance") private var appearance: WorkspaceAppearance = .system
+    @AppStorage("dashboardNumberFormat") private var numberFormat: DashboardNumberFormat = .international
     let access: ProviderAccess
     let usage: UsageOverviewModel
     let projects: ProjectAnalyticsModel
@@ -40,6 +41,11 @@ struct SettingsDashboard: View {
                     Picker("Window appearance", selection: $appearance) {
                         ForEach(WorkspaceAppearance.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented).fixedSize()
+                    Picker("Usage number format", selection: $numberFormat) {
+                        ForEach(DashboardNumberFormat.allCases, id: \.self) { format in
+                            Text(format.rawValue + " · " + format.compact(1_234_567)).tag(format)
+                        }
+                    }.fixedSize()
                 }
                 section("Provider setup") {
                     Text("Run a session in your coding tool to record usage. Tokenly checks enabled folders automatically.")

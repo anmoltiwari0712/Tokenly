@@ -22,3 +22,5 @@
 - **Dashboard redesign** Overview starts with all agents and supports hourly and historical trends, metric selection, chart inspection, an agent mix, and ranked project and model navigation. Activity and Models share its agent and period. Project detail queries retain that scope. Settings provides a System, Light, or Dark window appearance.
 - **Dashboard verification** The standalone app built and all 52 tests passed. The new fixture reconciles filtered analytics, overlapping provider session IDs, unavailable counts, and corrected project attribution. In the native window, a filtered project drill-down retained its agent, period, and token total. Keyboard search, every sidebar destination, and narrow and zoomed layouts were checked.
 - **Most recent relevant commit** `Redesign the native multi-agent analytics workspace`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
+
+- **Premium UI foundation** The window uses a neutral sidebar with a marked selection, compact toolbar, semantic light and dark colors, and shared agent, date, and metric controls. Usage numbers default to international notation. Settings also offers Indian notation.

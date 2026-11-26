@@ -8,6 +8,7 @@ struct MainWindowView: View {
     let projects: ProjectAnalyticsModel
     let billing: LiveBillingMonitor
     let access: ProviderAccess
+    @FocusState private var focusedPage: SidebarPage?
     @State private var providerFilter: ProviderID?
     @State private var overviewRange: OverviewRange = .week
 
@@ -16,12 +17,13 @@ struct MainWindowView: View {
         let page = selection ?? .overview
 
         NavigationSplitView {
-            List(selection: $selection) {
+            List {
                 navigationSection("Workspace", [.overview, .providers, .projects, .activity, .models])
                 navigationSection("Analysis", [.finances, .insights, .reports])
                 navigationSection("Preferences", [.widgets, .settings])
             }
             .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack(spacing: 9) {
                     Image(nsImage: NSApp.applicationIconImage)
@@ -31,6 +33,7 @@ struct MainWindowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14).padding(.vertical, 10)
             }
+            .background(palette.secondarySurface)
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
         } detail: {
             Group {
@@ -91,11 +94,39 @@ struct MainWindowView: View {
     }
 
     private func navigationSection(_ title: String, _ pages: [SidebarPage]) -> some View {
-        Section(title) {
+        let palette = TokenlyPalette(colorScheme: colorScheme)
+        return Section(title) {
             ForEach(pages) { page in
-                Label(page.title, systemImage: page.symbol)
-                    .font(.system(size: 13, weight: selection == page ? .semibold : .regular))
-                    .padding(.vertical, 3).tag(page)
+                let selected = (selection ?? .overview) == page
+                Button {
+                    selection = page
+                    focusedPage = page
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: page.symbol).frame(width: 18)
+                            .foregroundStyle(selected ? palette.accent : palette.mutedText)
+                        Text(page.title).fontWeight(selected ? .semibold : .regular)
+                        Spacer()
+                        if selected {
+                            Capsule().fill(palette.accent).frame(width: 3, height: 12)
+                        }
+                    }
+                    .font(.system(size: 13)).foregroundStyle(palette.primaryText)
+                    .padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 29)
+                    .background(selected ? palette.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focused($focusedPage, equals: page)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .onMoveCommand { direction in
+                    guard direction == .up || direction == .down,
+                          let index = SidebarPage.allCases.firstIndex(of: page) else { return }
+                    let next = index + (direction == .up ? -1 : 1)
+                    guard SidebarPage.allCases.indices.contains(next) else { return }
+                    focusedPage = SidebarPage.allCases[next]
+                    selection = focusedPage
+                }
             }
         }
     }
