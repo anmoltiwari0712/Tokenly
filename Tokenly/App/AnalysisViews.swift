@@ -567,7 +567,7 @@ struct SettingsView: View {
                 }
                 Spacer()
                 Button(store.isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode") {
-                    store.isDarkMode.toggle()
+                    store.toggleTheme()
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 12.5, weight: .medium))

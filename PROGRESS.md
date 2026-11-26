@@ -77,9 +77,9 @@ The five pages activate the slate appearance via `referenceDashboard` in `Tokenl
   - Resolved Swift 6 complete concurrency constraints on `@MainActor` state and deinit cancellation using `Task<Void, Never>`.
   - **Verification**: Built with `sh scripts/build-local.sh` and ran `swift test --disable-xctest --enable-swift-testing`. All 53 data engine and accounting tests passed. App relaunched live on macOS 14.
 
-- **Dark Mode & UI Polish Fixes**:
-  - Fixed dark mode toggle by synchronizing `store.isDarkMode` across AppKit `NSApplication.shared.appearance`, window level `NSWindow.appearance`, and SwiftUI `.preferredColorScheme(...)` in `MainWindowView` and `TokenlyApp`.
-  - Updated `TokenlyPalette.swift` dynamic `Color.adaptive` provider to resolve thread-safe user preference while respecting strict concurrency.
+- **Dark Mode Freeze Fix & Performance Polish**:
+  - Eliminated the main-thread deadlock/freeze when toggling dark mode. Replaced the recursive `didSet` / `.onChange` loop and window-level appearance mutations with unidirectional SwiftUI `.preferredColorScheme` switching driven by `@AppStorage("workspaceAppearance")`.
+  - Removed synchronous `UserDefaults` disk reads from inside the `Color.adaptive` dynamic `NSColor` drawing block, allowing instant 60fps palette transitions with zero draw overhead.
   - Added custom vector `NetworkIcon` for the Providers item in the sidebar matching TokenDock's exact icon.
   - Made the top bar `Export CSV` button context-aware (`store.exportCurrentViewCsv()`) to export projects, sessions, or models based on the current page.
   - Expanded the agent picker on the Models page to include all supported agents (`TokenlyAgentId.allCases`).

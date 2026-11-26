@@ -15,15 +15,9 @@ final class TokenlyStore {
     var isDarkMode: Bool = {
         if let raw = UserDefaults.standard.string(forKey: "workspaceAppearance") {
             if raw == "Light" { return false }
-            if raw == "Dark" { return true }
         }
         return true
-    }() {
-        didSet {
-            UserDefaults.standard.set(isDarkMode ? "Dark" : "Light", forKey: "workspaceAppearance")
-            updateAppAppearance()
-        }
-    }
+    }()
     var countdownOffsetSec: Int = 0
     var lastRefreshedLabel: String = "26 Nov 2026 at 11:25 AM"
 
@@ -42,7 +36,6 @@ final class TokenlyStore {
     @ObservationIgnored private var tickerTask: Task<Void, Never>?
 
     init() {
-        updateAppAppearance()
         tickerTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -52,13 +45,9 @@ final class TokenlyStore {
         }
     }
 
-    func updateAppAppearance() {
-        let appearanceName: NSAppearance.Name = isDarkMode ? .darkAqua : .aqua
-        let appearance = NSAppearance(named: appearanceName)
-        NSApplication.shared.appearance = appearance
-        for window in NSApplication.shared.windows {
-            window.appearance = appearance
-        }
+    func toggleTheme() {
+        isDarkMode.toggle()
+        UserDefaults.standard.set(isDarkMode ? "Dark" : "Light", forKey: "workspaceAppearance")
     }
 
     deinit {

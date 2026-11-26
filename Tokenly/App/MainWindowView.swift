@@ -15,7 +15,6 @@ struct MainWindowView: View {
         RootSplitView(store: store)
             .preferredColorScheme(store.isDarkMode ? .dark : .light)
             .onAppear {
-                store.updateAppAppearance()
                 store.connect(
                     quotaMonitor: quotaMonitor,
                     usage: usage,
@@ -27,18 +26,10 @@ struct MainWindowView: View {
                     store.activePage = TokenlyPage(selection)
                 }
             }
-            .onChange(of: store.isDarkMode) { _, _ in
-                store.updateAppAppearance()
-            }
             .onChange(of: appearance) { _, newApp in
-                switch newApp {
-                case .dark:
-                    if !store.isDarkMode { store.isDarkMode = true }
-                case .light:
-                    if store.isDarkMode { store.isDarkMode = false }
-                case .system:
-                    let isSysDark = colorScheme == .dark
-                    if store.isDarkMode != isSysDark { store.isDarkMode = isSysDark }
+                let shouldBeDark = (newApp != .light)
+                if store.isDarkMode != shouldBeDark {
+                    store.isDarkMode = shouldBeDark
                 }
             }
             .onChange(of: selection) { _, newPage in

@@ -234,7 +234,7 @@ private struct RootTopBarView: View {
 
             // Theme Switch
             Button {
-                store.isDarkMode.toggle()
+                store.toggleTheme()
             } label: {
                 Image(systemName: store.isDarkMode ? "sun.max" : "moon")
                     .font(.system(size: 12, weight: .medium))
