@@ -12,6 +12,7 @@ extension EnvironmentValues {
 }
 
 struct DashboardHeading: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.referenceDashboard) private var referenceDashboard
     let title: String
     let detail: String
@@ -22,11 +23,14 @@ struct DashboardHeading: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: referenceDashboard ? 23 : 29, weight: .semibold))
+        let palette = TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard)
+        VStack(alignment: .leading, spacing: referenceDashboard ? 3 : 4) {
+            Text(title).font(.system(size: referenceDashboard ? 22 : 29, weight: .semibold))
                 .tracking(referenceDashboard ? -0.5 : -1.2)
+                .foregroundStyle(palette.primaryText)
                 .accessibilityAddTraits(.isHeader)
-            Text(detail).font(.callout).foregroundStyle(.secondary)
+            Text(detail).font(referenceDashboard ? .system(size: 13) : .callout)
+                .foregroundStyle(palette.mutedText)
         }
     }
 }
@@ -118,10 +122,10 @@ struct DashboardMenu<Content: View>: View {
             Label(value, systemImage: symbol)
         }
         .menuStyle(.borderlessButton).menuIndicator(.visible)
-        .font(.callout.weight(.medium)).tint(palette.primaryText)
-        .fixedSize().padding(.horizontal, 9).padding(.vertical, 4)
-        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 7))
-        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(palette.border).allowsHitTesting(false) }
+        .font(.system(size: referenceDashboard ? 12 : 13, weight: .medium)).tint(palette.primaryText)
+        .fixedSize().padding(.horizontal, 10).padding(.vertical, 5)
+        .background(referenceDashboard ? (scheme == .dark ? Color(red: 0x16/255.0, green: 0x19/255.0, blue: 0x20/255.0) : .white) : palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(palette.border, lineWidth: 1).allowsHitTesting(false) }
         .accessibilityLabel(title).accessibilityValue(value).help(title)
     }
 }
@@ -140,18 +144,19 @@ struct DashboardPeriodControl: View {
                     selection = range
                 } label: {
                     Text(range.rawValue)
-                        .font(.callout.weight(active ? .semibold : .regular))
-                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .font(.system(size: referenceDashboard ? 12 : 13, weight: active ? .medium : .regular))
+                        .padding(.horizontal, referenceDashboard ? 10 : 8).padding(.vertical, 4)
                         .foregroundStyle(active ? (referenceDashboard ? palette.primaryText : palette.accent) : palette.mutedText)
-                        .background(active ? (referenceDashboard ? (scheme == .dark ? palette.elevatedSurface : .white) : palette.accent.opacity(0.12)) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                        .background(active ? (referenceDashboard ? (scheme == .dark ? Color(red: 0x24/255.0, green: 0x2A/255.0, blue: 0x36/255.0) : .white) : palette.accent.opacity(0.12)) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .shadow(color: active && referenceDashboard && scheme == .light ? .black.opacity(0.04) : .clear, radius: 1, x: 0, y: 1)
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityAddTraits(active ? .isSelected : [])
                     .help("Show usage for " + range.rawValue.lowercased())
             }
         }.fixedSize().padding(2)
-        .background(referenceDashboard ? palette.background : palette.secondarySurface, in: RoundedRectangle(cornerRadius: 7))
-        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(palette.border).allowsHitTesting(false) }
+        .background(referenceDashboard ? (scheme == .dark ? Color(red: 0x17/255.0, green: 0x1B/255.0, blue: 0x22/255.0) : Color(red: 0xEC/255.0, green: 0xEE/255.0, blue: 0xF2/255.0)) : palette.secondarySurface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(palette.border, lineWidth: 1).allowsHitTesting(false) }
         .accessibilityElement(children: .contain).accessibilityLabel("Date range")
     }
 }
@@ -175,13 +180,16 @@ struct AgentFilterMenu: View {
 }
 
 struct ShareMeter: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     let fraction: Double
     let tint: Color
-    var height: CGFloat = 6
+    var height: CGFloat = 8
 
     var body: some View {
+        let trackColor = referenceDashboard ? (scheme == .dark ? Color(red: 0x22/255.0, green: 0x27/255.0, blue: 0x32/255.0) : Color(red: 0xEC/255.0, green: 0xEE/255.0, blue: 0xF2/255.0)) : Color.secondary.opacity(0.15)
         GeometryReader { geometry in
-            Capsule().fill(.secondary.opacity(0.15))
+            Capsule().fill(trackColor)
                 .overlay(alignment: .leading) {
                     Capsule().fill(tint).frame(width: geometry.size.width * min(1, max(0, fraction)))
                 }
@@ -191,10 +199,10 @@ struct ShareMeter: View {
 
 struct DashboardSwatch: View {
     let color: Color
-    var size: CGFloat = 8
+    var size: CGFloat = 10
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 2)
+        RoundedRectangle(cornerRadius: 2.5)
             .fill(color)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
@@ -202,17 +210,29 @@ struct DashboardSwatch: View {
 }
 
 struct DashboardSearch: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     let placeholder: String
     @Binding var text: String
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField(placeholder, text: $text).textFieldStyle(.plain)
+        let palette = TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard)
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13))
+                .foregroundStyle(Color(red: 0x7D/255.0, green: 0x85/255.0, blue: 0x94/255.0))
+                .accessibilityHidden(true)
+            TextField(placeholder, text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
             if !text.isEmpty {
                 Button("Clear search", systemImage: "xmark.circle.fill") { text = "" }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                    .labelStyle(.iconOnly).buttonStyle(.plain)
+                    .foregroundStyle(Color(red: 0x7D/255.0, green: 0x85/255.0, blue: 0x94/255.0))
             }
-        }.padding(.horizontal, 10).padding(.vertical, 7).dashboardSurface()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(referenceDashboard ? (scheme == .dark ? Color(red: 0x14/255.0, green: 0x17/255.0, blue: 0x1D/255.0) : .white) : palette.secondarySurface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(referenceDashboard ? (scheme == .dark ? Color(red: 0x26/255.0, green: 0x2B/255.0, blue: 0x36/255.0) : Color(red: 0xDC/255.0, green: 0xE0/255.0, blue: 0xE8/255.0)) : palette.border, lineWidth: 1).allowsHitTesting(false) }
     }
 }

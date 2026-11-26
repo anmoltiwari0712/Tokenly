@@ -111,10 +111,27 @@ struct WorkspaceDashboard: View {
 
     private var subtitle: String {
         switch page {
-        case .models: "Compare model usage, cache reuse, and estimated API value."
-        case .activity: "Explore sessions by project, model, or agent."
-        default: Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
+        case .models: "Compare recorded models, prompt cache reuse, and estimated API value across coding agents"
+        case .activity: "Explore sessions by project, model, day, or coding agent"
+        default:
+            switch range {
+            case .today:
+                "Today · " + Date.now.formatted(.dateTime.day().month(.abbreviated).year())
+            case .week:
+                "Last 7 days · " + rangeSubtitle(7)
+            case .month:
+                "Last 30 days · " + rangeSubtitle(30)
+            case .allTime:
+                "All-time recorded activity"
+            }
         }
+    }
+
+    private func rangeSubtitle(_ days: Int) -> String {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let start = calendar.date(byAdding: .day, value: 1 - days, to: today) ?? today
+        return (start..<today).formatted(.interval.day().month(.abbreviated).year())
     }
 
     private var sourcePicker: some View {
@@ -177,60 +194,98 @@ struct WorkspaceDashboard: View {
 
     @ViewBuilder private func kpis(_ data: WorkspaceAnalytics, firstPair: Bool) -> some View {
         let totals = data.usage.totals
+        let totalTokens = totals.knownTokens ?? 0
+        let inputTokens = totals.knownInputTokens ?? 0
+        let outputTokens = totals.output.value ?? 0
+        let inputShare = totalTokens > 0 ? (Double(inputTokens) / Double(totalTokens)) * 100 : 0
+        let outputShare = totalTokens > 0 ? (Double(outputTokens) / Double(totalTokens)) * 100 : 0
+        let cached = totals.cachedInput.value ?? 0
+        let cacheShare = inputTokens > 0 ? (Double(cached) / Double(inputTokens)) * 100 : 0
+        let unassignedTokens = data.projects[.unassigned]?.totals.knownTokens
+
         if firstPair {
-            Button {
-                trendMeasure = .input
-                chartView = .trend
-            } label: {
-                metric("Input tokens", compact(totals.knownInputTokens),
-                       accessory: percent(totals.knownInputTokens, of: totals.knownTokens), tint: palette.accent,
-                       detail: cacheDetail(totals))
-            }.buttonStyle(.plain)
-                .help("Chart recorded input including cache reads and writes · " + (totals.knownInputTokens.map(numbers.exact) ?? "Unavailable"))
-            Divider()
-            Button {
-                trendMeasure = .output
-                chartView = .trend
-            } label: {
-                metric("Output tokens", compact(totals.output.value),
-                       accessory: percent(totals.output.value, of: totals.knownTokens), tint: palette.tint(for: .antigravity),
-                       detail: totals.reasoning.value.map { compact($0) + " reasoning tokens included" } ?? "Reasoning unavailable")
-            }.buttonStyle(.plain)
-                .help("Chart recorded output including reasoning · " + (totals.output.value.map(numbers.exact) ?? "Unavailable"))
-        } else {
-            Button { navigate(.activity) } label: {
-                metric("Responses", totals.requestCount.formatted(),
-                       accessory: "Inspect log", tint: palette.tint(for: .geminiCLI),
-                       detail: "\(data.sessions.count.formatted()) sessions · \(totals.pricedRequests.formatted()) priced")
-            }.buttonStyle(.plain).help("Explore session activity")
-            Divider()
-            Button { showActiveProjects = true } label: {
-                metric("Active projects", data.projects.keys.filter { $0 != .unassigned }.count.formatted(),
-                       accessory: "View", tint: palette.accent,
-                       detail: data.projects[.unassigned]?.totals.knownTokens.map { compact($0) + " unassigned tokens" } ?? "With attributed usage")
-            }.buttonStyle(.plain).help("See projects active in this period")
-            .popover(isPresented: $showActiveProjects) {
-                let projects = data.projects.keys.filter { $0 != .unassigned }
-                    .sorted { data.projectName($0).localizedStandardCompare(data.projectName($1)) == .orderedAscending }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Active projects · " + range.rawValue).font(.headline)
-                    if projects.isEmpty { Text("No attributed projects in this period.").foregroundStyle(.secondary) }
-                    else {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 10) {
-                                ForEach(projects) { id in
-                                    Button {
-                                        showActiveProjects = false
-                                        openProject(id)
-                                    } label: {
-                                        HStack { Text(data.projectName(id)); Spacer(); Image(systemName: "chevron.right") }
-                                    }.buttonStyle(.plain)
-                                }
-                            }
-                        }.frame(height: CGFloat(min(projects.count, 8)) * 27)
-                    }
-                }.padding(16).frame(width: 265)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 4) {
+                    Text("Input tokens").font(.system(size: 12)).foregroundStyle(palette.mutedText)
+                    Spacer(minLength: 0)
+                    Text(String(format: "%.1f%% share", inputShare))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(palette.accent)
+                }
+                Text(compact(totals.knownInputTokens))
+                    .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                Text(String(format: "%.1f%% served from prompt cache", cacheShare))
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(palette.mutedText).lineLimit(1)
             }
+            .frame(maxWidth: .infinity, minHeight: 82, alignment: .topLeading)
+            .padding(16).contentShape(Rectangle())
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 4) {
+                    Text("Output tokens").font(.system(size: 12)).foregroundStyle(palette.mutedText)
+                    Spacer(minLength: 0)
+                    Text(String(format: "%.1f%% share", outputShare))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(palette.tint(for: .antigravity))
+                }
+                Text(compact(totals.output.value))
+                    .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                Text(totals.reasoning.value.map { "Includes " + compact($0) + " reasoning tokens" } ?? "Reasoning unavailable")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(palette.mutedText).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 82, alignment: .topLeading)
+            .padding(16).contentShape(Rectangle())
+        } else {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 4) {
+                    Text("Responses").font(.system(size: 12)).foregroundStyle(palette.mutedText)
+                    Spacer(minLength: 0)
+                    Button { navigate(.activity) } label: {
+                        Text("Inspect log")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Color(red: 0x25/255.0, green: 0x63/255.0, blue: 0xEB/255.0))
+                    }.buttonStyle(.plain)
+                }
+                Text(totals.requestCount.formatted())
+                    .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                Text("\(data.sessions.count.formatted()) identified sessions · \(totals.pricedRequests.formatted()) priced")
+                    .font(.system(size: 12)).foregroundStyle(palette.mutedText).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 82, alignment: .topLeading)
+            .padding(16).contentShape(Rectangle())
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 4) {
+                    Text("Active projects").font(.system(size: 12)).foregroundStyle(palette.mutedText)
+                    Spacer(minLength: 0)
+                    Button { navigate(.projects) } label: {
+                        Text("Directory")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Color(red: 0x25/255.0, green: 0x63/255.0, blue: 0xEB/255.0))
+                    }.buttonStyle(.plain)
+                }
+                Text(data.projects.keys.filter { $0 != .unassigned }.count.formatted())
+                    .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                HStack(spacing: 2) {
+                    Text("With attributed usage · ")
+                    Text(unassignedTokens.map { compact($0) + " unassigned" } ?? "0 unassigned")
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(palette.warning)
+                }
+                .font(.system(size: 12)).foregroundStyle(palette.mutedText).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 82, alignment: .topLeading)
+            .padding(16).contentShape(Rectangle())
         }
     }
 
@@ -349,45 +404,92 @@ struct WorkspaceDashboard: View {
     private func agentMix(_ data: WorkspaceAnalytics) -> some View {
         let total = data.usage.totals.knownTokens ?? 0
         let agents = ProviderID.allCases
-        return VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Text("Agent mix").font(.headline).accessibilityAddTraits(.isHeader)
+        let activeAgentCount = agents.filter { (data.agents[$0]?.totals.knownTokens ?? 0) > 0 }.count
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Agent mix")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Share of recorded tokens by coding agent")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.mutedText)
+                }
                 Spacer()
-                Text("Recorded tokens").font(.caption).foregroundStyle(palette.mutedText)
+                Button {
+                    navigate(.providers)
+                } label: {
+                    Text("Quotas")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.accent)
+                }.buttonStyle(.plain)
             }
             Divider()
             if total > 0 {
                 Chart(agents, id: \.self) { agent in
                     if let tokens = data.agents[agent]?.totals.knownTokens, tokens > 0 {
-                        SectorMark(angle: .value("Recorded tokens", tokens), innerRadius: .ratio(0.73), angularInset: 1)
+                        SectorMark(angle: .value("Recorded tokens", tokens), innerRadius: .ratio(0.68), angularInset: 1.5)
                             .foregroundStyle(palette.tint(for: agent))
                             .accessibilityLabel(agent.quotaName).accessibilityValue(numbers.exact(tokens))
                     }
                 }
-                .frame(height: 117)
+                .frame(height: 140)
                 .overlay {
-                    VStack(spacing: 0) {
-                        Text(data.agents.count.formatted()).font(.system(size: 26, weight: .semibold, design: .rounded))
-                        Text(data.agents.count == 1 ? "agent" : "agents").font(.caption).foregroundStyle(.secondary)
+                    VStack(spacing: 2) {
+                        Text(activeAgentCount.formatted())
+                            .font(.system(size: 24, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(palette.primaryText)
+                        Text(activeAgentCount == 1 ? "active agent" : "active agents")
+                            .font(.system(size: 11))
+                            .foregroundStyle(palette.mutedText)
                     }.allowsHitTesting(false)
                 }
             }
-            ForEach(agents, id: \.self) { agent in
-                let amount = data.agents[agent]?.totals.knownTokens
-                Button {
-                    usage.selectProvider(agent)
-                } label: {
-                    HStack {
-                        DashboardSwatch(color: palette.tint(for: agent))
-                        Text(agent.quotaName)
-                        Spacer()
-                        Text(compact(amount)).monospacedDigit().font(.caption)
-                        Text(percent(amount, of: total) ?? "—").monospacedDigit()
-                            .foregroundStyle(palette.mutedText).frame(minWidth: 43, alignment: .trailing)
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain).help("Filter by \(agent.quotaName)")
+            VStack(spacing: 0) {
+                ForEach(agents, id: \.self) { agent in
+                    let amount = data.agents[agent]?.totals.knownTokens
+                    let hasUsage = (amount ?? 0) > 0
+                    Button {
+                        usage.selectProvider(agent)
+                    } label: {
+                        HStack(spacing: 8) {
+                            DashboardSwatch(color: palette.tint(for: agent), size: 10)
+                            Text(agent.quotaName)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(palette.primaryText)
+                            Spacer()
+                            Text(hasUsage ? (percent(amount, of: total) ?? "—") : "—")
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(hasUsage ? palette.primaryText : palette.mutedText)
+                        }
+                        .padding(.vertical, 7).padding(.horizontal, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Filter by \(agent.quotaName)")
+                    if agent != agents.last {
+                        Divider()
+                    }
+                }
             }
-        }.font(.callout).padding(16).dashboardSurface().accessibilityElement(children: .contain)
+            Divider()
+            HStack {
+                Text("Click an agent row to filter workspace")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(palette.mutedText)
+                Spacer()
+                if usage.source.providerID != nil {
+                    Button {
+                        usage.source = .all
+                    } label: {
+                        Text("Reset")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(palette.accent)
+                    }.buttonStyle(.plain)
+                }
+            }
+        }.padding(16).dashboardSurface().accessibilityElement(children: .contain)
     }
 
     private func topProjects(_ data: WorkspaceAnalytics) -> some View {
@@ -395,43 +497,89 @@ struct WorkspaceDashboard: View {
             let lhs = a.value.totals.knownTokens ?? -1, rhs = b.value.totals.knownTokens ?? -1
             return lhs == rhs ? data.projectName(a.key) < data.projectName(b.key) : lhs > rhs
         }
-        let attributedTokens = ranked.compactMap { $0.value.totals.knownTokens }.reduce(0, +)
+        let maxProjectTokens = max(1, ranked.compactMap { $0.value.totals.knownTokens }.max() ?? 1)
         return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Project usage").font(.headline).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Project usage")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Attributed workspace volume vs unassigned sessions")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.mutedText)
+                }
                 Spacer()
-                Button("View all") { navigate(.projects) }.buttonStyle(.link)
-            }
-            if ranked.isEmpty {
-                Text("No usage attributed to a project in this period.").foregroundStyle(.secondary)
-            }
-            ForEach(Array(ranked.prefix(4)), id: \.key) { id, usage in
-                Button { openProject(id) } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "folder").foregroundStyle(palette.accent)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(data.projectName(id)).font(.callout.weight(.medium)).lineLimit(1)
-                            if let count = usage.totals.knownTokens, attributedTokens > 0 {
-                                ProgressView(value: Double(count) / Double(attributedTokens))
-                                    .progressViewStyle(.linear).controlSize(.mini).accessibilityHidden(true)
-                            }
-                        }
-                        Text(compact(usage.totals.knownTokens)).monospacedDigit().frame(minWidth: 55, alignment: .trailing)
-                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
-                    }.contentShape(Rectangle())
+                Button {
+                    navigate(.projects)
+                } label: {
+                    Text("View all")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color(red: 0x25/255.0, green: 0x63/255.0, blue: 0xEB/255.0))
                 }.buttonStyle(.plain)
-                    .help(data.projectName(id) + " · " + exactTokens(usage.totals.knownTokens) + " · Bars show share of attributed tokens")
+            }
+            Divider()
+            if ranked.isEmpty {
+                Text("No usage attributed to a project in this period.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(palette.mutedText)
+            }
+            VStack(spacing: 12) {
+                ForEach(Array(ranked.prefix(4)), id: \.key) { id, projectUsage in
+                    let agent = primaryAgent(for: id, in: data)
+                    let agentTint = palette.tint(for: agent)
+                    let count = projectUsage.totals.knownTokens ?? 0
+                    let pct = Double(count) / Double(maxProjectTokens)
+                    Button { openProject(id) } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline) {
+                                HStack(spacing: 6) {
+                                    Text(data.projectName(id))
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(palette.primaryText)
+                                        .lineLimit(1)
+                                    Text("· " + agent.quotaName)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(palette.mutedText)
+                                }
+                                Spacer()
+                                HStack(spacing: 4) {
+                                    Text(compact(projectUsage.totals.knownTokens))
+                                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(palette.primaryText)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(palette.mutedText)
+                                }
+                            }
+                            ShareMeter(fraction: pct, tint: agentTint, height: 6)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .help(data.projectName(id) + " · " + exactTokens(projectUsage.totals.knownTokens))
+                }
             }
             if let unassigned = data.projects[.unassigned] {
                 Divider()
                 Button { openProject(.unassigned) } label: {
                     HStack {
-                        Image(systemName: "tray")
-                        Text("Unassigned activity")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Unassigned activity")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(palette.primaryText)
+                            Text("Sessions without workspace directory attribution")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(palette.mutedText)
+                        }
                         Spacer()
-                        Text(compact(unassigned.totals.knownTokens)).monospacedDigit()
-                        Image(systemName: "chevron.right").font(.caption2)
-                    }.foregroundStyle(.secondary).contentShape(Rectangle())
+                        HStack(spacing: 4) {
+                            Text(compact(unassigned.totals.knownTokens))
+                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(palette.warning)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(palette.warning)
+                        }
+                    }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .help(exactTokens(unassigned.totals.knownTokens) + " without an attributed project")
             }
@@ -440,6 +588,13 @@ struct WorkspaceDashboard: View {
 
     private func exactTokens(_ count: Int64?) -> String {
         count.map { numbers.exact($0) + " tokens" } ?? "Count unavailable"
+    }
+
+    private func primaryAgent(for project: ProjectSelection, in data: WorkspaceAnalytics) -> ProviderID {
+        if let source = usage.source.providerID { return source }
+        let matchedSessions = data.sessions.values.filter { data.sessionProjects[$0.id]?.contains(project) == true }
+        let counts = Dictionary(grouping: matchedSessions, by: \.id.provider).mapValues { $0.count }
+        return counts.max(by: { $0.value < $1.value })?.key ?? .codex
     }
 
     private struct CompositionPart: Identifiable {
@@ -452,65 +607,96 @@ struct WorkspaceDashboard: View {
     private func accounting(_ data: WorkspaceAnalytics) -> some View {
         let totals = data.usage.totals
         let parts = [
-            CompositionPart(title: "Fresh input", color: palette.tint(for: .geminiCLI), count: totals.freshInput),
+            CompositionPart(title: "Fresh input", color: Color(red: 0x25/255.0, green: 0x63/255.0, blue: 0xEB/255.0), count: totals.freshInput),
             CompositionPart(title: "Cache reads", color: palette.accent, count: totals.cachedInput),
-            CompositionPart(title: "Cache writes", color: palette.tint(for: .claudeCode), count: totals.cacheCreation),
+            CompositionPart(title: "Cache writes", color: palette.warning, count: totals.cacheCreation),
             CompositionPart(title: "Output", color: palette.tint(for: .antigravity), count: totals.output)
         ]
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Token composition").font(.headline).accessibilityAddTraits(.isHeader)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Token composition")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Fresh input, cache reads, cache writes, output, and reasoning")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.mutedText)
+                }
                 Spacer()
                 if data.usage.incompleteRequests > 0 {
-                    Label("Partial counts", systemImage: "exclamationmark.circle").font(.caption.weight(.medium))
+                    Text("Partial counts")
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(palette.warning)
-                        .accessibilityValue("\(data.usage.incompleteRequests.formatted()) of \(totals.requestCount.formatted()) responses")
-                        .help("\(data.usage.incompleteRequests.formatted()) of \(totals.requestCount.formatted()) responses have partial counts.")
                 }
             }
+            Divider()
             if let total = totals.knownTokens, total > 0 {
                 GeometryReader { geometry in
-                    HStack(spacing: 0) {
+                    HStack(spacing: 2) {
                         ForEach(parts) { part in
                             if let count = part.count.value, count > 0 {
-                                Rectangle().fill(part.color)
-                                    .frame(width: geometry.size.width * CGFloat(Double(count) / Double(total)))
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(part.color)
+                                    .frame(width: max(4, geometry.size.width * CGFloat(Double(count) / Double(total))))
                             }
                         }
-                    }.clipShape(Capsule())
-                }.frame(height: 10).accessibilityHidden(true)
+                    }
+                }.frame(height: 10).clipShape(Capsule()).accessibilityHidden(true)
             }
-            ForEach(parts) { part in
-                HStack(spacing: 8) {
-                    Circle().fill(part.color).frame(width: 7, height: 7)
-                    Text(part.title)
-                    Spacer()
-                    Text(part.count.value.map(numbers.compact) ?? "Unavailable").monospacedDigit()
-                }.accessibilityElement(children: .combine)
-                    .help(exactTokens(part.count.value) + " · \(part.count.recordedRequests.formatted()) of \(totals.requestCount.formatted()) responses reported this field")
+            VStack(spacing: 0) {
+                ForEach(parts) { part in
+                    HStack(spacing: 8) {
+                        DashboardSwatch(color: part.color, size: 10)
+                        Text(part.title)
+                            .font(.system(size: 13))
+                            .foregroundStyle(palette.primaryText)
+                        Spacer()
+                        Text(part.count.value.map(numbers.compact) ?? "0")
+                            .font(.system(size: 13, weight: .medium, design: .monospaced))
+                            .foregroundStyle(palette.primaryText)
+                    }
+                    .padding(.vertical, 6)
+                    .accessibilityElement(children: .combine)
+                }
             }
             Divider()
             let cacheShare: String = {
                 guard let read = totals.cachedInput.value, let input = totals.knownInputTokens, input > 0 else { return "Unavailable" }
-                return (Double(read) / Double(input)).formatted(.percent.precision(.fractionLength(0...2)))
+                return (Double(read) / Double(input)).formatted(.percent.precision(.fractionLength(0...1)))
             }()
-            detailRow("Cache share of recorded input", value: cacheShare)
-            detailRow("Reasoning within output", value: totals.reasoning.value.map(numbers.compact) ?? "Unavailable")
-                .help(exactTokens(totals.reasoning.value) + " included in output")
-        }.font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(16).dashboardSurface()
+            HStack {
+                Text("Cache share of recorded input")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(palette.mutedText)
+                Spacer()
+                Text(cacheShare)
+                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(palette.accent)
+            }
+            HStack {
+                Text("Reasoning within output")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(palette.mutedText)
+                Spacer()
+                Text(totals.reasoning.value.map(numbers.compact) ?? "0")
+                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(palette.primaryText)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16).dashboardSurface()
     }
 
     private func modelAndValue(_ data: WorkspaceAnalytics) -> some View {
-        let models = Array(rankedModels(data).prefix(3))
+        let models = Array(rankedModels(data).prefix(5))
         let leading = modelLeaders(models).padding(16).dashboardSurface()
-        let trailing = VStack(alignment: .leading, spacing: 11) {
+        let trailing = VStack(alignment: .leading, spacing: 14) {
             valueSummary(data.usage.totals)
             Divider()
             quotaPulse
         }.padding(16).dashboardSurface()
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 14) {
-                leading.frame(minWidth: 265)
+                leading.frame(minWidth: 320)
                 trailing.frame(minWidth: 265)
             }
             VStack(spacing: 14) { leading; trailing }
@@ -519,57 +705,180 @@ struct WorkspaceDashboard: View {
 
     private var quotaPulse: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let agents = usage.source.providerID.map { [$0] } ?? ProviderID.allCases
-            Text("Live quota windows").font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(agents, id: \.self) { agent in
-                let quota = quotas.snapshot.quota(for: agent)
-                let window = quota?.tightestWindow
-                Button { openQuotas(agent) } label: {
-                    HStack {
-                        DashboardSwatch(color: palette.tint(for: agent))
-                        Text(agent.quotaName)
-                        Spacer()
-                        if let window, quota?.remaining(for: window, at: context.date) != nil {
-                            Text(window.percentLabel + " left").monospacedDigit()
-                        } else {
-                            Text(quota?.status(for: window, at: context.date).rawValue ?? "Unavailable")
-                        }
-                    }.font(.caption).contentShape(Rectangle())
-                }.buttonStyle(.plain).help("View " + agent.quotaName + " allowance windows")
+            let agents = usage.source.providerID.map { [$0] } ?? ProviderID.allCases.filter { quotas.snapshot.quota(for: $0)?.tightestWindow != nil }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Live Provider Windows")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.mutedText)
+                    Spacer()
+                    Button {
+                        navigate(.providers)
+                    } label: {
+                        Text("All windows")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.accent)
+                    }.buttonStyle(.plain)
+                }
+                ForEach(agents, id: \.self) { agent in
+                    let quota = quotas.snapshot.quota(for: agent)
+                    let window = quota?.tightestWindow
+                    let remaining = window.flatMap { quota?.remaining(for: $0, at: context.date) }
+                    Button { openQuotas(agent) } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(agent.quotaName)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(palette.primaryText)
+                                if let window {
+                                    Text("· " + window.title)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(palette.mutedText)
+                                }
+                                Spacer()
+                                if let remaining {
+                                    Text(String(format: "%.0f%% left", remaining))
+                                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(palette.primaryText)
+                                } else {
+                                    Text(quota?.status(for: window, at: context.date).rawValue ?? "Unavailable")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(palette.mutedText)
+                                }
+                            }
+                            if let remaining {
+                                ShareMeter(fraction: remaining / 100.0, tint: palette.tint(for: agent), height: 5)
+                            }
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).help("View " + agent.quotaName + " allowance windows")
+                }
             }
         }
     }
 
     private func modelLeaders(_ models: [(key: ProjectModelKey, value: ProjectUsage)]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Model usage").font(.headline).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Model usage")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Highest-volume models across Codex and Antigravity")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.mutedText)
+                }
                 Spacer()
-                Button("Compare models") { navigate(.models) }.buttonStyle(.link)
+                Button {
+                    navigate(.models)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("Compare models")
+                        Image(systemName: "arrow.up.right")
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color(red: 0x25/255.0, green: 0x63/255.0, blue: 0xEB/255.0))
+                }.buttonStyle(.plain)
             }
-            ForEach(models, id: \.key) { key, usage in
-                HStack(spacing: 8) {
-                    Image(systemName: key.provider.quotaSymbol).foregroundStyle(palette.tint(for: key.provider))
-                        .frame(width: 16)
-                    Text(key.model ?? "Unknown model").lineLimit(1)
-                    Spacer()
-                    Text(compact(usage.totals.knownTokens)).monospacedDigit()
-                }.font(.callout).accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(key.provider.quotaName), \(key.model ?? "Unknown model"), \(exactTokens(usage.totals.knownTokens))")
-                    .help("\(key.provider.quotaName) · \(key.model ?? "Unknown model") · \(exactTokens(usage.totals.knownTokens))")
+            Divider()
+            if models.isEmpty {
+                Text("No recorded models in this period.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(palette.mutedText)
+            } else {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("Model").frame(minWidth: 100, alignment: .leading)
+                        Text("Agent").frame(minWidth: 80, alignment: .leading)
+                        Text("Cached").frame(minWidth: 50, alignment: .trailing)
+                        Text("Tokens").frame(minWidth: 60, alignment: .trailing)
+                        Text("Est. API Value").frame(minWidth: 80, alignment: .trailing)
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(palette.mutedText)
+                    .padding(.bottom, 6)
+
+                    Divider()
+
+                    ForEach(models, id: \.key) { key, usage in
+                        let raw = key.model ?? "Unknown model"
+                        let name = Self.modelName(raw)
+                        let cached = usage.totals.cachedInput.value ?? 0
+                        let input = usage.totals.knownInputTokens ?? 0
+                        let cachePct = input > 0 ? (Double(cached) / Double(input)) * 100 : 0
+                        Button {
+                            navigate(.models)
+                        } label: {
+                            HStack {
+                                Text(name)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(palette.primaryText)
+                                    .lineLimit(1)
+                                    .frame(minWidth: 100, alignment: .leading)
+                                HStack(spacing: 5) {
+                                    DashboardSwatch(color: palette.tint(for: key.provider), size: 8)
+                                    Text(key.provider.quotaName)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(palette.mutedText)
+                                }
+                                .frame(minWidth: 80, alignment: .leading)
+                                Text(String(format: "%.0f%%", cachePct))
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(palette.mutedText)
+                                    .frame(minWidth: 50, alignment: .trailing)
+                                Text(compact(usage.totals.knownTokens))
+                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(palette.primaryText)
+                                    .frame(minWidth: 60, alignment: .trailing)
+                                Text(BillingAmount.summary(usage.totals.estimatedCosts, requests: usage.totals.requestCount))
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(palette.mutedText)
+                                    .frame(minWidth: 80, alignment: .trailing)
+                            }
+                            .padding(.vertical, 7)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if key != models.last?.key {
+                            Divider()
+                        }
+                    }
+                }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func valueSummary(_ totals: UsageTotals) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("Estimated API-equivalent value").font(.headline).accessibilityAddTraits(.isHeader)
-            Text(BillingAmount.summary(totals.estimatedCosts, requests: totals.requestCount))
-                .font(.title2.weight(.medium)).monospacedDigit()
-            Text("\(totals.pricedRequests.formatted()) of \(totals.requestCount.formatted()) responses priced")
-                .font(.caption).foregroundStyle(.secondary)
-            detailRow("Recorded charges", value: BillingAmount.summary(totals.actualCosts, requests: totals.requestCount))
-                .font(.callout)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Estimated API-equivalent value")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    navigate(.finances)
+                } label: {
+                    Text("Finances")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color(red: 0x25/255.0, green: 0x63/255.0, blue: 0xEB/255.0))
+                }.buttonStyle(.plain)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(BillingAmount.summary(totals.estimatedCosts, requests: totals.requestCount))
+                    .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(palette.primaryText)
+                Text("USD (partial)")
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.mutedText)
+            }
+            HStack {
+                Text("\(totals.pricedRequests.formatted()) of \(totals.requestCount.formatted()) responses priced")
+                Spacer()
+                Text("Recorded charges: Unavailable")
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(palette.mutedText)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -660,41 +969,126 @@ struct WorkspaceDashboard: View {
 
     private func inspector(_ row: ExplorerRow, data: WorkspaceAnalytics) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text(page == .activity ? "Session inspector" : "Model inspector")
-                        .font(.caption.weight(.semibold)).foregroundStyle(palette.mutedText)
+                    Text(page == .activity ? "Session inspector · \(row.date.formatted(date: .abbreviated, time: .shortened))" : "Model inspector")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(palette.mutedText)
                     Spacer()
-                    Button("Close details", systemImage: "xmark.circle") { selectedRow = nil }.labelStyle(.iconOnly)
+                    Button {
+                        selectedRow = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundStyle(palette.mutedText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close details")
                 }
-                Text(row.title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                HStack(spacing: 6) {
-                    DashboardSwatch(color: palette.tint(for: row.provider))
-                    Text(row.agentName).foregroundStyle(palette.mutedText)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 6) {
+                        DashboardSwatch(color: palette.tint(for: row.provider), size: 10)
+                        Text(row.agentName + " · " + (row.rawModel.isEmpty ? "Model unavailable" : row.modelName))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(palette.mutedText)
+                    }
                 }
+
                 Divider()
+
+                VStack(alignment: .leading, spacing: 0) {
+                    metricRow("Recorded tokens", value: exactTokens(row.totals.knownTokens), highlight: true)
+                    Divider()
+                    metricRow("Responses", value: row.responses.formatted(), highlight: true)
+                    if row.responses > 0, let tokens = row.totals.knownTokens {
+                        Divider()
+                        let avg = Double(tokens) / Double(row.responses)
+                        metricRow("Avg tokens / response", value: numbers.compact(Int64(avg)))
+                    }
+                    if let cachePct = cachePercent(row.totals) {
+                        Divider()
+                        metricRow("Cached input share", value: cachePct, valueColor: palette.accent)
+                    }
+                    Divider()
+                    metricRow("Est. API value", value: row.estimated, highlight: true)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 4)
+                .dashboardSurface()
+
                 if case .session(let key) = row.id {
-                    Text("Session").font(.headline)
-                    Text(key.session).font(.caption.monospaced()).textSelection(.enabled)
-                    Text(row.date.formatted(date: .abbreviated, time: .shortened))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Session ID").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.mutedText)
+                        Text(key.session).font(.system(size: 11, design: .monospaced)).foregroundStyle(palette.primaryText).textSelection(.enabled)
+                    }
                 }
-                Text(row.rawModel.isEmpty ? "Model unavailable" : row.rawModel)
-                    .font(.caption.monospaced()).foregroundStyle(palette.mutedText).textSelection(.enabled)
-                VStack(alignment: .leading, spacing: 9) {
-                    Text("Recorded usage").font(.headline).accessibilityAddTraits(.isHeader)
-                    detailRow("Recorded tokens", value: exactTokens(row.totals.knownTokens))
-                    detailRow("Responses", value: row.responses.formatted())
-                    Divider()
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Token breakdown").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.primaryText)
                     tokenRows(row.totals)
-                    Divider()
-                    detailRow("Estimated API value", value: row.estimated)
-                }.padding(11).dashboardSurface()
-                if row.incomplete > 0 { Text("\(row.incomplete) responses with partial counts").font(.caption) }
-                ForEach(row.projects) { project in
-                    Button("Open " + data.projectName(project)) { openProject(project) }.buttonStyle(.link)
                 }
-            }.font(.callout).padding(16)
-        }.background(palette.background).inspectorColumnWidth(min: 230, ideal: 277, max: 360)
+                .padding(12)
+                .dashboardSurface()
+
+                if row.title == "Unassigned" || row.projects.contains(.unassigned) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.warning)
+                        Text("No Git root or workspace folder was captured for this session. Bind an Antigravity workspace rule in Settings to attribute future runs.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(palette.warning)
+                    }
+                    .padding(10)
+                    .background(palette.warning.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.warning.opacity(0.25), lineWidth: 1))
+                }
+
+                if row.incomplete > 0 {
+                    Text("\(row.incomplete) responses with partial counts").font(.caption).foregroundStyle(palette.mutedText)
+                }
+
+                ForEach(row.projects) { project in
+                    Button {
+                        openProject(project)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("Open " + data.projectName(project))
+                            Image(systemName: "arrow.up.right")
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                    }
+                    .buttonStyle(.link)
+                }
+            }
+            .padding(16)
+        }
+        .background(palette.background)
+        .inspectorColumnWidth(min: 240, ideal: 280, max: 360)
+    }
+
+    private func metricRow(_ title: String, value: String, highlight: Bool = false, valueColor: Color? = nil) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 12))
+                .foregroundStyle(palette.mutedText)
+            Spacer()
+            Text(value)
+                .font(.system(size: 12.5, weight: highlight ? .semibold : .regular, design: .monospaced))
+                .foregroundStyle(valueColor ?? palette.primaryText)
+        }
+        .padding(.vertical, 8)
+    }
+
+    private func cachePercent(_ totals: UsageTotals) -> String? {
+        guard let cached = totals.cachedInput.value, let total = totals.knownTokens, total > 0 else { return nil }
+        let pct = (Double(cached) / Double(total)) * 100.0
+        return String(format: "%.1f%%", pct)
     }
 
     @TableColumnBuilder<ExplorerRow, KeyPathComparator<ExplorerRow>>
@@ -786,11 +1180,14 @@ struct WorkspaceDashboard: View {
     }
 
     private var modelBreakdownTitle: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(showsModelMatrix ? "Model × Agent allocation" : "Model distribution").font(.headline)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(showsModelMatrix ? "Model × Agent Allocation Matrix" : "Model distribution")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(palette.primaryText)
                 .accessibilityAddTraits(.isHeader)
-            Text(showsModelMatrix ? "Recorded tokens by model and agent" : "Share of recorded tokens")
-                .font(.caption).foregroundStyle(palette.mutedText)
+            Text(showsModelMatrix ? "Intensity scaled by recorded volume" : "Share of recorded tokens")
+                .font(.system(size: 12))
+                .foregroundStyle(palette.mutedText)
         }
     }
 
@@ -805,30 +1202,51 @@ struct WorkspaceDashboard: View {
     private func distribution(rows: [ExplorerRow], total: Int64?) -> some View {
         if let total, total > 0 {
             let measured = rows.filter { $0.tokenSort >= 0 }
-            ForEach(Array(measured.prefix(6))) { row in
-                let fraction = Double(row.tokenSort) / Double(total)
-                Button { selectedRow = row.id } label: {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 7) {
-                            Text(row.title).fontWeight(.medium).lineLimit(1)
-                            Text("· " + row.agentName).font(.caption).foregroundStyle(palette.mutedText).lineLimit(1)
-                            Spacer(minLength: 3)
-                            Text(compact(row.totals.knownTokens)).fontWeight(.semibold)
-                            Text(fraction.formatted(.percent.precision(.fractionLength(0...1))))
-                                .foregroundStyle(palette.mutedText).frame(minWidth: 45, alignment: .trailing)
-                        }.font(.callout).monospacedDigit()
-                        ShareMeter(fraction: fraction, tint: palette.tint(for: row.provider), height: 7)
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain).help(row.rawModel + " · " + exactTokens(row.totals.knownTokens))
+            let maxTokens = max(1, measured.map(\.tokenSort).max() ?? 1)
+            VStack(spacing: 12) {
+                ForEach(Array(measured.prefix(6))) { row in
+                    let fraction = Double(row.tokenSort) / Double(total)
+                    let widthPct = Double(row.tokenSort) / Double(maxTokens)
+                    Button { selectedRow = row.id } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 7) {
+                                Text(row.title)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(palette.primaryText)
+                                    .lineLimit(1)
+                                Text("· " + row.agentName)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(palette.mutedText)
+                                    .lineLimit(1)
+                                Spacer(minLength: 3)
+                                Text(compact(row.totals.knownTokens))
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(palette.primaryText)
+                                Text(fraction.formatted(.percent.precision(.fractionLength(0...1))))
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(palette.mutedText)
+                                    .frame(minWidth: 44, alignment: .trailing)
+                            }
+                            ShareMeter(fraction: widthPct, tint: palette.tint(for: row.provider), height: 7)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).help(row.rawModel + " · " + exactTokens(row.totals.knownTokens))
+                }
             }
             if measured.count > 6 {
                 Divider()
                 let otherTokens = measured.dropFirst(6).reduce(Int64(0)) { $0 + $1.tokenSort }
-                detailRow("\(measured.count - 6) more model and agent combinations", value: compact(otherTokens) + " tokens")
-                    .font(.caption)
+                HStack {
+                    Text("\(measured.count - 6) more model and agent combinations")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.mutedText)
+                    Spacer()
+                    Text(compact(otherTokens) + " tokens")
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(palette.mutedText)
+                }
             }
-            if measured.isEmpty { Text("No matching measured models").font(.callout).foregroundStyle(palette.mutedText) }
-        } else { Text("No measured token share for this period.").foregroundStyle(palette.mutedText) }
+            if measured.isEmpty { Text("No matching measured models").font(.system(size: 12.5)).foregroundStyle(palette.mutedText) }
+        } else { Text("No measured token share for this period.").font(.system(size: 12.5)).foregroundStyle(palette.mutedText) }
     }
 
     private func modelMatrix(_ rows: [ExplorerRow]) -> some View {

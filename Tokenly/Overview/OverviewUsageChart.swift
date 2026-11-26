@@ -35,17 +35,17 @@ struct OverviewUsageChart: View {
     }
 
     private var unit: String { measure?.wrappedValue == .responses ? "responses" : "tokens" }
+    private var palette: TokenlyPalette { TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard) }
     private func reading(_ bucket: OverviewBucket) -> String {
         bucket.available ? "\(numbers.exact(Int64(bucket.tokens))) " + unit : "Unavailable"
     }
 
     var body: some View {
-        let palette = TokenlyPalette(colorScheme: scheme, referenceDashboard: referenceDashboard)
         let selected = selectedBucket
 
         VStack(alignment: .leading, spacing: 12) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     headline.fixedSize()
                     Spacer(minLength: 4)
                     chartControls
@@ -56,15 +56,30 @@ struct OverviewUsageChart: View {
                 }
             }
             Divider()
-            HStack {
-                Text(dateLabel).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                HStack(spacing: 14) {
+                    ForEach(ProviderID.allCases, id: \.self) { agent in
+                        HStack(spacing: 5) {
+                            DashboardSwatch(color: palette.tint(for: agent), size: 9)
+                            Text(agent.quotaName)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(palette.mutedText)
+                        }
+                    }
+                }
                 Spacer(minLength: 6)
                 if let selected {
                     Text(bucketLabel(selected) + " · " + reading(selected))
-                        .monospacedDigit().fontWeight(.medium)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(palette.primaryText)
+                        .fontWeight(.medium)
+                } else {
+                    Text(dateLabel)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(palette.mutedText)
                 }
-            }.font(.caption)
-            usageChart(palette: palette, selected: selected).frame(height: 182)
+            }
+            usageChart(palette: palette, selected: selected).frame(height: 220)
         }
         .padding(embedded ? 0 : 16)
         .modifier(OptionalChartSurface(embedded: embedded))
@@ -72,18 +87,25 @@ struct OverviewUsageChart: View {
 
     private var headline: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(total.map { numbers.compact(Int64($0)) } ?? "Unavailable")
-                .help(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
-                .accessibilityLabel(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
-                .font(.system(size: 25, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
-            Text(measure?.wrappedValue.rawValue ?? "Demo tokens")
-                .font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(total.map { numbers.compact(Int64($0)) } ?? "Unavailable")
+                    .help(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
+                    .accessibilityLabel(total.map { numbers.exact(Int64($0)) + " " + unit } ?? "Unavailable")
+                    .font(.system(size: 24, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(palette.primaryText)
+                    .monospacedDigit()
+                Text(measure?.wrappedValue.rawValue ?? "Recorded tokens")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.mutedText)
+            }
+            Text("Daily trajectory & agent split · Standardized M scale")
+                .font(.system(size: 12))
+                .foregroundStyle(palette.mutedText)
         }
     }
 
     private var chartControls: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             if let measure {
                 DashboardMenu(title: "Chart metric", value: measure.wrappedValue.rawValue, symbol: "chart.xyaxis.line") {
                     Picker("Chart metric", selection: measure) {
@@ -92,8 +114,8 @@ struct OverviewUsageChart: View {
                 }
             }
             Picker("Chart style", selection: $bars) {
-                Image(systemName: "chart.xyaxis.line").accessibilityLabel("Trend").tag(false)
-                Image(systemName: "chart.bar.fill").accessibilityLabel("Bars").tag(true)
+                Label("Trend", systemImage: "chart.xyaxis.line").tag(false)
+                Label("Agent Split", systemImage: "chart.bar.fill").tag(true)
             }.pickerStyle(.segmented).labelsHidden().fixedSize()
         }
     }

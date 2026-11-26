@@ -140,19 +140,26 @@ struct QuotaPanel: View {
 
     private func resetLedger(_ resets: [Reset], now: Date, palette: TokenlyPalette) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Upcoming resets").font(.headline).accessibilityAddTraits(.isHeader)
-                    Text("Reported quota replenishment windows").font(.caption).foregroundStyle(palette.mutedText)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Upcoming quota resets")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Reported quota replenishment windows")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.mutedText)
                 }
                 Spacer()
-                Text("\(resets.count.formatted()) windows").font(.caption).monospacedDigit()
+                Text("\(resets.count.formatted()) windows")
+                    .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(palette.mutedText)
-            }.padding(15)
+            }.padding(16)
             Divider()
             if resets.isEmpty {
                 Text("No upcoming resets reported for this selection.")
-                    .font(.callout).foregroundStyle(palette.mutedText).padding(15)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(palette.mutedText).padding(16)
             } else {
                 resetRows(resets, now: now, palette: palette)
             }
@@ -222,9 +229,10 @@ struct QuotaPanel: View {
     }
 
     private func heading(palette: TokenlyPalette) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             if dashboard {
-                DashboardHeading("Provider quotas", "Allowance windows, reset times, and recorded usage.")
+                DashboardHeading("Provider quotas",
+                                 "Allowance windows, live reset timers, and lifetime recorded usage · Last sync \(monitor.indicatorDate.formatted(date: .omitted, time: .shortened))")
             } else {
                 Text("Provider quotas").font(.headline).accessibilityAddTraits(.isHeader)
             }
@@ -237,38 +245,49 @@ struct QuotaPanel: View {
     private var headerActions: some View {
         HStack(spacing: 9) {
             if dashboard { AgentFilterMenu(provider: $selectedAgent) }
-            Button(action: monitor.refresh) { Label("Refresh live quotas", systemImage: "arrow.clockwise") }
-                .disabled(monitor.isRefreshing)
+            Button(action: monitor.refresh) {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.clockwise")
+                        .rotationEffect(.degrees(monitor.isRefreshing ? 360 : 0))
+                        .animation(monitor.isRefreshing ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: monitor.isRefreshing)
+                    Text("Refresh live quotas")
+                }
+            }
+            .disabled(monitor.isRefreshing)
         }.fixedSize()
     }
 
     private func providerCard(_ provider: ProviderID, quota: ProviderQuota?, now: Date, palette: TokenlyPalette) -> some View {
         let primary = quota?.tightestWindow
         return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 13) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 7) {
-                            DashboardSwatch(color: palette.tint(for: provider), size: 10)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            DashboardSwatch(color: palette.tint(for: provider), size: 12)
                             Text(provider.quotaName).font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(palette.primaryText)
                         }
                         if let quota, primary != nil {
                             Text("Observed " + quota.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption).foregroundStyle(palette.mutedText)
+                                .font(.system(size: 12)).foregroundStyle(palette.mutedText)
                         } else if monitor.refreshIssues[provider] == nil {
-                            Text(unavailableMessage(for: provider)).font(.caption).foregroundStyle(palette.mutedText)
+                            Text(unavailableMessage(for: provider))
+                                .font(.system(size: 12)).foregroundStyle(palette.mutedText)
                         }
                     }
                     Spacer(minLength: 5)
                     if let quota, let primary, quota.remaining(for: primary, at: now) != nil {
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text(primary.percentLabel).font(.system(size: 25, weight: .semibold, design: .monospaced))
-                            Text("remaining").font(.caption).foregroundStyle(palette.mutedText)
+                            Text(primary.percentLabel)
+                                .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(palette.primaryText)
+                            Text("remaining").font(.system(size: 11.5)).foregroundStyle(palette.mutedText)
                         }.fixedSize().accessibilityElement(children: .combine)
                     } else {
                         Text(provider == .claudeCode && primary == nil ? "Setup needed" :
                              provider == .geminiCLI && primary == nil ? "CLI check" : (quota?.status(for: primary, at: now).rawValue ?? "Unavailable"))
-                            .font(.caption.weight(.medium)).foregroundStyle(palette.mutedText)
+                            .font(.system(size: 12, weight: .medium)).foregroundStyle(palette.mutedText)
                     }
                 }
                 if let issue = monitor.refreshIssues[provider] {
@@ -279,23 +298,38 @@ struct QuotaPanel: View {
                     let others = quota.windows.filter { $0.id != primary.id }
                     if !others.isEmpty {
                         Divider()
-                        DisclosureGroup("Other quota windows (\(others.count))", isExpanded: Binding(
+                        DisclosureGroup(isExpanded: Binding(
                             get: { expandedProviders.contains(provider) },
                             set: { if $0 { expandedProviders.insert(provider) } else { expandedProviders.remove(provider) } }
                         )) {
-                            ForEach(others) { window in
-                                allowance(window, quota: quota, now: now, isPrimary: false, palette: palette)
-                                    .padding(.top, 10)
+                            VStack(spacing: 10) {
+                                ForEach(others) { window in
+                                    allowance(window, quota: quota, now: now, isPrimary: false, palette: palette)
+                                }
                             }
-                        }.font(.callout)
+                            .padding(.top, 8)
+                        } label: {
+                            Text("Other quota windows (\(others.count))")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(palette.primaryText)
+                        }
                     }
                 }
                 if provider == .claudeCode, quota == nil {
-                    Button(copiedClaudeSetup ? "Setup copied" : "Copy Claude Code setup", action: copyClaudeSetup)
-                        .font(.caption)
-                        .help("Add the copied statusLine entry to Claude Code’s user settings.")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Add Tokenly to your Claude Code statusLine in user settings:")
+                            .font(.system(size: 12)).foregroundStyle(palette.mutedText)
+                        Text("\"statusLine\": { \"type\": \"command\", \"command\": \"tokenly --capture-claude-quota\" }")
+                            .font(.system(size: 11, design: .monospaced))
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(palette.border, lineWidth: 1) }
+                        Button(copiedClaudeSetup ? "Setup copied" : "Copy setup command", action: copyClaudeSetup)
+                            .font(.system(size: 12, weight: .medium))
+                    }
                 }
-            }.padding(15)
+            }.padding(16)
             if let recorded = history?(provider) {
                 Divider()
                 ViewThatFits(in: .horizontal) {
@@ -309,7 +343,7 @@ struct QuotaPanel: View {
                         historyLabel(recorded, palette: palette)
                         HStack { quotaLink(for: provider); usageButton(provider, recorded: recorded) }
                     }
-                }.font(.caption).padding(.horizontal, 15).padding(.vertical, 10)
+                }.font(.system(size: 12)).padding(.horizontal, 16).padding(.vertical, 10)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).dashboardSurface()
             .accessibilityElement(children: .contain)
@@ -321,12 +355,14 @@ struct QuotaPanel: View {
         let remaining = quota.remaining(for: window, at: now)
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(window.title).fontWeight(.medium)
+                Text(window.title).font(.system(size: isPrimary ? 12.5 : 12, weight: .medium))
+                    .foregroundStyle(palette.primaryText)
                 Spacer(minLength: 5)
                 if let remaining {
                     Text(isPrimary ? ((100 - remaining) / 100).formatted(.percent.precision(.fractionLength(0...2))) + " consumed"
-                         : window.percentLabel + " remaining")
-                        .monospacedDigit().foregroundStyle(palette.mutedText)
+                         : window.percentLabel + " left")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(palette.mutedText)
                 }
             }
             if let remaining {
@@ -339,13 +375,17 @@ struct QuotaPanel: View {
                 Spacer()
                 if remaining != nil {
                     if let reset = window.resetsAt, reset > now {
-                        resetTime(reset, now: now).monospacedDigit().foregroundStyle(palette.mutedText)
+                        resetTime(reset, now: now)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundStyle(palette.mutedText)
                     } else {
-                        Text("Reset unavailable").foregroundStyle(palette.mutedText)
+                        Text("Reset unavailable")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(palette.mutedText)
                     }
                 }
             }
-        }.font(.caption).accessibilityElement(children: .combine)
+        }.accessibilityElement(children: .combine)
     }
 
     private func quotaRow(_ provider: ProviderID, snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {

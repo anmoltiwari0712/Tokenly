@@ -17,8 +17,8 @@ struct TokenlyPalette {
     var border: Color { referenceDashboard ? adaptive(0x222731, 0xE2E5EB) : adaptive(0x292D2C, 0xD9DDD6) }
     var primaryText: Color { referenceDashboard ? adaptive(0xF1F3F6, 0x111418) : adaptive(0xF2F3F2, 0x202521) }
     var mutedText: Color { referenceDashboard ? adaptive(0x9AA2B1, 0x5F6673) : adaptive(0x909590, 0x586159) }
-    var accent: Color { referenceDashboard ? adaptive(0x86EFAC, 0x16713A) : adaptive(0xB7F58B, 0x336443) }
-    var warning: Color { referenceDashboard ? adaptive(0xFBBF24, 0x895304) : adaptive(0xE9B66F, 0x865516) }
+    var accent: Color { referenceDashboard ? adaptive(0x86EFAC, 0x16A34A) : adaptive(0xB7F58B, 0x336443) }
+    var warning: Color { referenceDashboard ? adaptive(0xFBBF24, 0xD97706) : adaptive(0xE9B66F, 0x865516) }
     var exhausted: Color { adaptive(0xF87171, 0xA43333) }
 
     func color(for status: QuotaStatus) -> Color {
@@ -33,9 +33,9 @@ struct TokenlyPalette {
     func tint(for provider: ProviderID) -> Color {
         switch provider {
         case .codex: accent
-        case .claudeCode: referenceDashboard ? adaptive(0xFBBF24, 0x895304) : adaptive(0xE9A273, 0xA2512A)
-        case .antigravity: referenceDashboard ? adaptive(0xA78BFA, 0x554BCE) : adaptive(0xAD9CFA, 0x68509F)
-        case .geminiCLI: referenceDashboard ? adaptive(0x38BDF8, 0x036EAB) : adaptive(0x81C9FF, 0x276C94)
+        case .claudeCode: referenceDashboard ? adaptive(0xFBBF24, 0xD97706) : adaptive(0xE9A273, 0xA2512A)
+        case .antigravity: referenceDashboard ? adaptive(0xA78BFA, 0x6366F1) : adaptive(0xAD9CFA, 0x68509F)
+        case .geminiCLI: referenceDashboard ? adaptive(0x38BDF8, 0x0284C7) : adaptive(0x81C9FF, 0x276C94)
         }
     }
 }

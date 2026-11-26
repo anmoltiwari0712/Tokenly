@@ -216,22 +216,42 @@ struct ProjectsDashboard: View {
     private func projectTable(_ projects: [ProjectDirectoryEntry]) -> some View {
         Table(projects) {
             TableColumn("Project") { entry in
-                Button(entry.name) { model.open(entry.id) }.buttonStyle(.link)
-            }.width(min: 100, ideal: 150)
-            TableColumn("Agents") { entry in
-                Text(ProviderID.allCases.filter(entry.activity.providers.contains).map(\.quotaName).joined(separator: ", "))
-            }.width(min: 78, ideal: 100)
-            TableColumn("Last active") { entry in
+                Button(entry.name) { model.open(entry.id) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(palette.primaryText)
+            }.width(min: 110, ideal: 160)
+            TableColumn("Primary Agent") { entry in
+                let agent = entry.activity.providers.first ?? .codex
+                HStack(spacing: 5) {
+                    DashboardSwatch(color: palette.tint(for: agent), size: 8)
+                    Text(agent.quotaName)
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.mutedText)
+                }
+            }.width(min: 90, ideal: 110)
+            TableColumn("Last Active") { entry in
                 Text(entry.activity.lastActivity?.formatted(date: .abbreviated, time: .omitted) ?? "Unavailable")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(palette.mutedText)
             }.width(min: 75, ideal: 100)
-            TableColumn("Recorded tokens") { entry in
-                tableCount(entry.activity.totals.knownTokens)
-            }.width(min: 88, ideal: 105)
-            TableColumn("Input tokens") { tableCount($0.activity.totals.knownInputTokens) }.width(min: 72, ideal: 90)
-            TableColumn("Output tokens") { tableCount($0.activity.totals.output.value) }.width(min: 75, ideal: 90)
-            TableColumn("Est. API value") { entry in
-                Text(costLabel(entry.activity.totals.estimatedCosts, requests: entry.activity.totals.requestCount)).monospacedDigit()
-            }.width(min: 77, ideal: 110)
+            TableColumn("Recorded Tokens") { entry in
+                Text(entry.activity.totals.knownTokens.map(numbers.compact) ?? "Unavailable")
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(palette.primaryText)
+            }.width(min: 88, ideal: 110)
+            TableColumn("Input / Output") { entry in
+                let input = entry.activity.totals.knownInputTokens.map(numbers.compact) ?? "—"
+                let output = entry.activity.totals.output.value.map(numbers.compact) ?? "—"
+                Text("\(input) / \(output)")
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(palette.mutedText)
+            }.width(min: 85, ideal: 115)
+            TableColumn("Est. API Value") { entry in
+                Text(costLabel(entry.activity.totals.estimatedCosts, requests: entry.activity.totals.requestCount))
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(palette.mutedText)
+            }.width(min: 80, ideal: 110)
         }.scrollContentBackground(.hidden)
             .frame(height: CGFloat(min(14, projects.count)) * 26 + 42)
             .clipShape(RoundedRectangle(cornerRadius: 10)).dashboardSurface()
@@ -257,137 +277,143 @@ struct ProjectsDashboard: View {
         let activity = entry.activity
         let totals = activity.totals
         let agents = ProviderID.allCases.filter(activity.providers.contains)
-        let tint = agents.first.map(palette.tint(for:)) ?? palette.mutedText
+        let primaryAgent = agents.first ?? .codex
+        let tint = palette.tint(for: primaryAgent)
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
         let weekStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
         let recent = activity.dailyTotals.filter { $0.key >= weekStart && $0.key <= today }
             .values.compactMap(\.knownTokens)
+        let recentSum = recent.reduce(0, +)
+        let isAvailable = totals.knownTokens != nil
+
         return Button { model.open(entry.id) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 11) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(entry.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).help(entry.name)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(entry.name)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(palette.primaryText)
+                            .lineLimit(1).help(entry.name)
                         Spacer(minLength: 4)
                         if let day = activity.lastActivity {
                             Text(day, format: .dateTime.month(.abbreviated).day().year())
-                                .font(.caption2.monospaced()).foregroundStyle(palette.mutedText).fixedSize()
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(palette.mutedText).fixedSize()
                         }
-                        Image(systemName: "arrow.up.right").font(.caption2).foregroundStyle(palette.mutedText)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(palette.mutedText)
                     }
+
                     HStack(alignment: .bottom) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Recorded tokens").font(.caption).foregroundStyle(palette.mutedText)
+                            Text("Recorded tokens")
+                                .font(.system(size: 11))
+                                .foregroundStyle(palette.mutedText)
                             Text(totals.knownTokens.map(numbers.compact) ?? "Unavailable")
-                                .font(.system(size: 22, weight: .semibold, design: .monospaced)).lineLimit(1)
+                                .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(isAvailable ? palette.primaryText : palette.mutedText)
+                                .lineLimit(1)
                                 .minimumScaleFactor(0.65).help(tokenLabel(totals.knownTokens))
                         }
                         Spacer()
                         if activity.dailyTotals.count > 1 {
-                            let days = activity.dailyTotals.keys.sorted().suffix(14)
-                            Chart(Array(days), id: \.self) { day in
-                                if let count = activity.dailyTotals[day]?.knownTokens {
-                                    BarMark(x: .value("Day", day.formatted(.iso8601.year().month().day())),
-                                            y: .value("Tokens", count), width: 4)
-                                        .foregroundStyle(tint).cornerRadius(1.5)
+                            let days = activity.dailyTotals.keys.sorted().suffix(7)
+                            let maxDaily = max(1, days.compactMap { activity.dailyTotals[$0]?.knownTokens }.max() ?? 1)
+                            HStack(alignment: .bottom, spacing: 3) {
+                                ForEach(Array(days), id: \.self) { day in
+                                    let count = activity.dailyTotals[day]?.knownTokens ?? 0
+                                    let h = max(2.0, (Double(count) / Double(maxDaily)) * 26.0)
+                                    RoundedRectangle(cornerRadius: 1.5)
+                                        .fill(count > 0 ? tint : palette.elevatedSurface)
+                                        .frame(width: 5, height: h)
                                 }
-                            }.chartXAxis(.hidden).chartYAxis(.hidden).frame(width: 76, height: 28)
-                                .accessibilityLabel("Tokens on the last 14 recorded days")
+                            }
+                            .frame(height: 28, alignment: .bottom)
+                            .accessibilityLabel("Tokens on the last 7 recorded days")
                         }
                     }
-                    if totals.knownTokens != nil {
-                        Text((totals.knownInputTokens.map(numbers.compact) ?? "—") + " in · " +
-                             (totals.output.value.map(numbers.compact) ?? "—") + " out")
-                            .monospacedDigit()
-                            .help("Input: " + tokenLabel(totals.knownInputTokens) + " · Output: " + tokenLabel(totals.output.value))
-                    } else {
-                        Text("No token counts recorded")
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        if isAvailable {
+                            Text((totals.knownInputTokens.map(numbers.compact) ?? "—") + " in · " +
+                                 (totals.output.value.map(numbers.compact) ?? "—") + " out")
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(palette.mutedText)
+                            if !totals.estimatedCosts.isEmpty {
+                                HStack(spacing: 3) {
+                                    Text("Est. API value · ")
+                                        .foregroundStyle(palette.mutedText)
+                                    Text(costLabel(totals.estimatedCosts, requests: totals.requestCount))
+                                        .foregroundStyle(palette.primaryText)
+                                }
+                                .font(.system(size: 11.5, design: .monospaced))
+                            }
+                        } else {
+                            Text("No token counts recorded")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(palette.mutedText)
+                        }
                     }
-                    if !totals.estimatedCosts.isEmpty {
-                        Text("Est. API value · " + costLabel(totals.estimatedCosts, requests: totals.requestCount))
-                    }
-                }.font(.caption).padding(15)
+                }.padding(16)
+
                 Spacer(minLength: 0)
+
                 Divider()
+
                 HStack(spacing: 6) {
-                    ForEach(agents, id: \.self) { agent in DashboardSwatch(color: palette.tint(for: agent)) }
-                    Text(agents.isEmpty ? "No agent recorded" : agents.map(\.quotaName).joined(separator: " · "))
+                    DashboardSwatch(color: tint, size: 8)
+                    Text(primaryAgent.quotaName)
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.mutedText)
                         .lineLimit(1)
                     Spacer(minLength: 3)
-                    if !recent.isEmpty {
-                        Text(numbers.compact(recent.reduce(0, +)) + " (7d)")
-                            .monospacedDigit().foregroundStyle(palette.accent)
+                    if recentSum > 0 {
+                        Text(numbers.compact(recentSum) + " (7d)")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(palette.accent)
                             .help("Recorded tokens over the last seven calendar days")
                     }
-                }.font(.caption).foregroundStyle(palette.mutedText)
-                    .padding(.horizontal, 15).padding(.vertical, 10)
-            }.frame(maxWidth: .infinity, minHeight: 155, maxHeight: .infinity, alignment: .topLeading)
-                .dashboardSurface().contentShape(Rectangle())
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+            }
+            .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity, alignment: .topLeading)
+            .dashboardSurface().contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityElement(children: .combine)
     }
 
     private func directoryRow(_ entry: ProjectDirectoryEntry) -> some View {
         let activity = entry.activity
-        let providers = ProviderID.allCases.filter(activity.providers.contains)
-        return Button { model.open(entry.id) } label: {
-            HStack(alignment: .center, spacing: 12) {
-                Image(systemName: entry.id == .unassigned ? "tray" : "folder")
+        let count = activity.totals.knownTokens
+        let cost = costLabel(activity.totals.estimatedCosts, requests: activity.totals.requestCount)
+        return HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Activity without a project")
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                Text("Sessions recorded outside a tracked workspace folder · \(cost) est. value")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.mutedText)
+            }
+            Spacer()
+            HStack(spacing: 12) {
+                Text(count.map(numbers.compact) ?? "0")
+                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
                     .foregroundStyle(palette.warning)
-                    .accessibilityHidden(true)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) {
-                        directoryTitle("Activity without a project", providers: providers, lastActivity: activity.lastActivity)
-                            .frame(minWidth: 110, alignment: .leading)
-                        Spacer(minLength: 0)
-                        directoryMetrics(activity)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        directoryTitle("Activity without a project", providers: providers, lastActivity: activity.lastActivity)
-                        directoryMetrics(activity)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func directoryTitle(_ name: String, providers: [ProviderID], lastActivity: Date?) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(name).font(.headline).lineLimit(1)
-            if !providers.isEmpty {
-                Text(providers.map(\.quotaName).joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if let lastActivity {
-                Text(lastActivity, format: .dateTime.day().month(.abbreviated).year())
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .accessibilityLabel("Last active \(lastActivity.formatted(date: .abbreviated, time: .omitted))")
+                Button {
+                    model.open(entry.id)
+                } label: {
+                    Text("Inspect unassigned")
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(palette.border, lineWidth: 1) }
+                }.buttonStyle(.plain)
             }
         }
-    }
-
-    private func directoryMetrics(_ activity: ProjectDirectoryActivity) -> some View {
-        HStack(spacing: 14) {
-            directoryMetric("Input tokens", value: activity.totals.knownInputTokens)
-            directoryMetric("Output tokens", value: activity.totals.output.value)
-        }
-    }
-
-    private func directoryMetric(_ title: String, value: Int64?) -> some View {
-        VStack(alignment: .trailing, spacing: 3) {
-            Text(tokenLabel(value)).font(.callout.weight(.semibold)).monospacedDigit()
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-        }
-        .frame(minWidth: 88, alignment: .trailing)
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .dashboardSurface()
     }
 
     private func summary(_ report: ProjectReport) -> some View {

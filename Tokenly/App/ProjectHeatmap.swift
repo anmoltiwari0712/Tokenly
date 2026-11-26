@@ -37,47 +37,74 @@ struct ProjectHeatmap: View {
         let buckets = showsTrend ? trend(calendar: calendar) : []
         let start = range == .allTime ? days.keys.min() ?? today : dates.first ?? today
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Activity heatmap").font(.headline).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Activity heatmap")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
                     if let selectedDay {
-                        Text(selectedDay.wrappedValue.map { "Sessions last active " + $0.formatted(date: .abbreviated, time: .omitted) }
-                             ?? "Choose a day to filter by last session activity.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(selectedDay.wrappedValue.map { "Filtering sessions recorded on " + $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + " · Click again to clear" }
+                             ?? "Click any day bar to filter sessions below")
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.mutedText)
                     }
                 }
                 Spacer()
-                if selectedDay?.wrappedValue != nil {
-                    Button("Clear day") { selectedDay?.wrappedValue = nil }.buttonStyle(.link)
-                }
-                if range == .allTime, selectedDay?.wrappedValue == nil {
-                    Text("Last 12 weeks").font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text("Fewer").font(.system(size: 11)).foregroundStyle(palette.mutedText)
+                    HStack(spacing: 3) {
+                        ForEach([0.15, 0.38, 0.65, 0.95], id: \.self) { alpha in
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(palette.accent.opacity(alpha))
+                                .frame(width: 10, height: 10)
+                        }
+                    }
+                    Text("More tokens").font(.system(size: 11)).foregroundStyle(palette.mutedText)
                 }
             }
             if dates.count <= 7 {
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: 8) {
                     ForEach(dates, id: \.self) { day in
-                        let dayTile = VStack(alignment: .leading, spacing: 6) {
-                            Text(day, format: .dateTime.weekday(.abbreviated)).foregroundStyle(.secondary)
-                            cell(for: day, maximum: maximum, palette: palette)
-                            let tokens = days[day]?.knownTokens
-                            Text(tokens.map(numbers.compact) ?? (days[day] == nil ? "0" : "—")).monospacedDigit()
-                        }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
-                        if let selectedDay {
-                            let active = selectedDay.wrappedValue == day
-                            Button { selectedDay.wrappedValue = active ? nil : day } label: {
-                                dayTile.padding(6)
-                                    .background(palette.elevatedSurface.opacity(active ? 1 : 0.5),
-                                                in: RoundedRectangle(cornerRadius: 6))
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 6).strokeBorder(active ? palette.accent : palette.border)
-                                    }
-                            }.buttonStyle(.plain).accessibilityElement(children: .combine)
-                                .accessibilityAddTraits(active ? .isSelected : [])
-                        } else {
-                            dayTile
+                        let active = selectedDay?.wrappedValue == day
+                        let tokens = days[day]?.knownTokens ?? 0
+                        let ratio = maximum > 0 ? Double(tokens) / Double(maximum) : 0
+                        let alpha = tokens == 0 ? 0 : 0.16 + ratio * 0.78
+                        Button {
+                            if let selectedDay {
+                                selectedDay.wrappedValue = active ? nil : day
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(day, format: .dateTime.weekday(.abbreviated))
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .foregroundStyle(palette.primaryText)
+                                    Spacer()
+                                    Text(day, format: .dateTime.month(.abbreviated).day())
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(palette.mutedText)
+                                }
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(tokens > 0 ? palette.accent.opacity(alpha) : palette.elevatedSurface)
+                                    .frame(height: 12)
+                                    .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.border.opacity(0.3), lineWidth: 0.5) }
+                                Text(tokens > 0 ? numbers.compact(tokens) : "0")
+                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(palette.primaryText)
+                            }
+                            .padding(8)
+                            .background(active ? (colorScheme == .dark ? Color(red: 0x1A/255.0, green: 0x1F/255.0, blue: 0x28/255.0) : Color(red: 0xF7/255.0, green: 0xF8/255.0, blue: 0xFA/255.0)) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 8))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .strokeBorder(active ? palette.accent : Color.clear, lineWidth: active ? 2 : 0)
+                            }
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(active ? .isSelected : [])
                     }
                 }
             } else {
