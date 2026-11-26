@@ -873,20 +873,31 @@ struct WorkspaceDashboard: View {
     @ViewBuilder
     private func matrixCell(_ row: ExplorerRow?, peak: Int64) -> some View {
         if let row {
-            let strength = Double(max(0, row.tokenSort)) / Double(peak)
-            Button { selectedRow = row.id } label: {
-                Text(compact(row.totals.knownTokens)).font(.caption.monospaced()).fontWeight(.medium)
-                    .frame(maxWidth: .infinity, minHeight: 26)
-                    .background(palette.tint(for: row.provider).opacity(0.10 + 0.28 * strength),
-                                in: RoundedRectangle(cornerRadius: 4))
-            }.buttonStyle(.plain).help(row.agentName + " · " + exactTokens(row.totals.knownTokens))
-                .accessibilityLabel(row.title + ", " + row.agentName + ", " + exactTokens(row.totals.knownTokens))
+            measuredMatrixCell(row, peak: peak)
         } else {
-            Text("—").font(.caption).foregroundStyle(palette.mutedText)
-                .frame(maxWidth: .infinity, minHeight: 26)
-                .background(palette.elevatedSurface.opacity(0.4), in: RoundedRectangle(cornerRadius: 4))
+            matrixTile("—", tint: palette.elevatedSurface.opacity(0.4))
+                .foregroundStyle(palette.mutedText)
                 .accessibilityLabel("No recorded usage")
         }
+    }
+
+    private func measuredMatrixCell(_ row: ExplorerRow, peak: Int64) -> some View {
+        let strength = Double(max(0, row.tokenSort)) / Double(peak)
+        let tint = palette.tint(for: row.provider).opacity(0.10 + 0.28 * strength)
+        let count = exactTokens(row.totals.knownTokens)
+        let detail = row.agentName + " · " + count
+        return Button {
+            selectedRow = row.id
+        } label: {
+            matrixTile(compact(row.totals.knownTokens), tint: tint)
+        }.buttonStyle(.plain).help(detail)
+            .accessibilityLabel(row.title + ", " + detail)
+    }
+
+    private func matrixTile(_ text: String, tint: Color) -> some View {
+        Text(text).font(.system(.caption, design: .monospaced, weight: .medium))
+            .frame(maxWidth: .infinity, minHeight: 26)
+            .background(tint, in: RoundedRectangle(cornerRadius: 4))
     }
 
     private struct ExplorerRow: Identifiable {
