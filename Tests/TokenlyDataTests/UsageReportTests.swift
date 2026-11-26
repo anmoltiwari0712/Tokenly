@@ -94,6 +94,9 @@ struct UsageReportTests {
             #expect(slices.compactMap(\.knownTokens).reduce(0, +) == 170)
             #expect(slices.compactMap { $0.cachedInput.value }.reduce(0, +) == 50)
             #expect(slices.reduce(0) { $0 + $1.requestCount } == 2)
+            #expect(slices.compactMap { $0.estimatedCosts["USD"]?.amount }.reduce(0, +) == Decimal(string: "1.20"))
+            #expect(slices.reduce(0) { $0 + ($1.estimatedCosts["USD"]?.recordedRequests ?? 0) } == 2)
+            #expect(slices.allSatisfy { $0.actualCosts.isEmpty })
         }
         #expect(all.sessions.count == 2)
         #expect(all.models.count == 2)

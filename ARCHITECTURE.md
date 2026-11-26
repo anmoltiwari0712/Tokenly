@@ -25,6 +25,8 @@ The recorded Overview, Activity, and Models views share a provider and period se
 
 `WorkspaceDashboard` renders the filtered `WorkspaceAnalytics` snapshot. The Projects directory and detail pages consume `ProjectAnalyticsModel`, and the Providers page consumes `QuotaMonitor` through the dashboard branch of `QuotaPanel`. The TokenDock palette is applied through the `referenceDashboard` SwiftUI environment value for Overview, Providers, Projects, Activity, and Models. The default palette serves the other pages, the menu bar, and widgets.
 
+The current `OverviewView` chart and Agent mix read `WorkspaceAnalytics.history`. Both use the same visible agents and selected measure. History is grouped by local hour for Today, by day for trailing ranges, and by month for All time. Estimated API value uses USD estimates and labels partial request coverage. The other Overview cards still use the converted reference data.
+
 ## Live quota monitoring
 
 Tokenly asks the installed Codex CLI or the CLI bundled with ChatGPT for `account/rateLimits/read` using App Server over stdio. Codex manages its own sign-in. The client initializes the connection, sends the read request, and bounds the time and output it accepts from the subprocess. Tokenly stores only the normalized windows and local observation time. [Codex App Server rate limits](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)

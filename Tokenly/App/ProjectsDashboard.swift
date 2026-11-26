@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -31,6 +30,9 @@ struct ProjectsDashboard: View {
         guard case .project(let id) = model.selection else { return nil }
         return projects.first { $0.id == id }
     }
+    private var directoryEntry: ProjectDirectoryEntry? {
+        model.directory?.first { $0.id == model.selection }
+    }
 
     var body: some View {
         if embedded {
@@ -50,13 +52,14 @@ struct ProjectsDashboard: View {
                 }.font(.callout)
             }
             if let selection = model.selection {
-                detailControls
-                detailAgentPicker
+                detailHeader(selection)
                 if let reports = model.reports {
                     let report = reports.reports[selection] ?? ProjectReport()
                     summary(report)
-                    ProjectHeatmap(days: report.days.mapValues(\.totals), today: reports.today, range: model.range)
-                        .padding(16).dashboardSurface()
+                    ProjectHeatmap(days: report.days.mapValues(\.totals), today: reports.today, range: model.range,
+                                   workspaceTint: model.provider.map { TokenlyAgentId($0).tint(for: colorScheme) } ?? TokenlyPalette.green)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .tokenlyCard()
                     breakdowns(report)
                     sessions(report)
                 } else if model.issue == nil {
@@ -80,65 +83,75 @@ struct ProjectsDashboard: View {
         .onChange(of: model.range) { sessionLimit = 20 }
     }
 
-    private var detailAgentPicker: some View {
-        Picker("Usage from", selection: Binding(get: { model.provider }, set: {
-            model.open(model.selection, range: model.range, provider: $0)
-        })) {
-            Text("All agents").tag(nil as ProviderID?)
-            ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag(Optional($0)) }
-        }.fixedSize()
-    }
+    private func detailHeader(_ selection: ProjectSelection) -> some View {
+        let name = directoryEntry?.name ?? currentProject?.name
+        let agents = TokenlyAgentId.allCases.filter { directoryEntry?.activity.providers.contains($0.providerID) == true }
+        return VStack(alignment: .leading, spacing: 12) {
+            Button { model.open(nil) } label: {
+                Label("All projects", systemImage: "chevron.left")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(TokenlyPalette.textSecondary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .tokenlyControlSurface()
 
-    private var detailControls: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack {
-                backButton
-                Spacer(minLength: 12)
-                datePicker
+            TokenlyHeader {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(name ?? (selection == .unassigned ? "Unassigned activity" : "Project details"))
+                        .font(.system(size: 25, weight: .semibold))
+                        .foregroundStyle(TokenlyPalette.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    if !agents.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) {
+                                ForEach(agents) { AgentSwatchLabel(agentId: $0) }
+                            }.fixedSize()
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(agents) { AgentSwatchLabel(agentId: $0) }
+                            }
+                        }
+                    }
+                }
+            } actions: {
                 managementMenu
             }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    backButton
-                    Spacer()
-                    managementMenu
-                }
-                datePicker
+
+            TokenlyHeader {
+                TokenlyAgentMenuPicker(selection: Binding(
+                    get: { model.provider.map(TokenlyAgentId.init) },
+                    set: { model.open(model.selection, range: model.range, provider: $0?.providerID) }
+                ), width: 140, height: 36)
+                .help("Filter project usage by agent")
+            } actions: {
+                TokenlySegmentedControl(
+                    options: OverviewRange.allCases,
+                    selection: Binding(get: { model.range }, set: { model.selectRange($0) }),
+                    title: "Date range", height: 36, label: \.rawValue
+                )
             }
         }
-    }
-
-    private var backButton: some View {
-        Button("All projects", systemImage: "chevron.left") { model.open(nil) }
-            .fixedSize()
-    }
-
-    private var datePicker: some View {
-        DashboardPeriodControl(selection: Binding(get: { model.range }, set: { model.selectRange($0) }))
     }
 
     private var managementMenu: some View {
-        Menu {
-            Button("Add workspace…", systemImage: "folder.badge.plus") { addingFolder = true }
-            if let currentProject {
-                Button("Rename…", systemImage: "pencil") { edit = .rename(currentProject) }
-                Button("Merge into another project…", systemImage: "arrow.triangle.merge") {
-                    edit = .merge(currentProject)
-                }.disabled(projects.count < 2)
-            }
-            let merged = model.reports?.catalog.projects.filter { $0.mergedInto != nil } ?? []
-            if !merged.isEmpty {
-                Menu("Restore merged project") {
-                    ForEach(merged) { project in
-                        Button(project.name) { apply(.restore(project.id)) }
-                    }
-                }
-            }
-        } label: {
-            Label("Manage projects", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+        var items: [TokenlyMenuItem] = [.action("Add workspace…", icon: "folder.badge.plus") { addingFolder = true }]
+        if let currentProject {
+            items.append(.action("Rename…", icon: "pencil") { edit = .rename(currentProject) })
+            items.append(.action("Merge into another project…", icon: "arrow.triangle.merge", enabled: projects.count >= 2) {
+                edit = .merge(currentProject)
+            })
         }
-        .fixedSize()
-        .disabled(model.isSaving)
+        let merged = model.reports?.catalog.projects.filter { $0.mergedInto != nil } ?? []
+        if !merged.isEmpty {
+            items.append(.submenu("Restore merged project", merged.map { project in
+                .action(project.name) { apply(.restore(project.id)) }
+            }))
+        }
+        return TokenlyMenuPicker(title: "Manage projects", selectedLabel: "Manage projects",
+                                 leadingIcon: "ellipsis.circle", height: 36, items: items)
+            .disabled(model.isSaving)
     }
 
     private var directory: some View {
@@ -424,33 +437,58 @@ struct ProjectsDashboard: View {
 
     private func summary(_ report: ProjectReport) -> some View {
         let totals = report.usage.totals
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(currentProject?.name ?? "Unassigned")
-                .font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            HStack(alignment: .top, spacing: 18) {
-                metric("Recorded tokens", tokenLabel(totals.knownTokens))
-                metric("Model requests", totals.requestCount.formatted())
-                metric("Sessions", report.sessions.count.formatted())
+        return VStack(alignment: .leading, spacing: 12) {
+            TokenlyCardGrid(minimumColumnWidth: 158, maximumColumns: 4, spacing: 12) {
+                metric("Recorded tokens", value: totals.knownTokens, icon: "waveform.path.ecg", tint: TokenlyPalette.green)
+                metric("Input tokens", value: totals.knownInputTokens, icon: "arrow.down.left", tint: TokenlyPalette.indigo)
+                metric("Output tokens", value: totals.output.value, icon: "arrow.up.right", tint: TokenlyPalette.blue)
+                metric("Sessions", value: Int64(report.sessions.count), icon: "rectangle.stack",
+                       tint: TokenlyPalette.amber, subtitle: requestLabel(totals.requestCount))
             }
-            if report.usage.incompleteRequests > 0 {
-                Text("\(report.usage.incompleteRequests.formatted()) requests with partial or missing token counts")
-                    .font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 12) {
+                    Divider().overlay(TokenlyPalette.divider)
+                    tokenDetails(totals)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Token and cost breakdown").font(.system(size: 13, weight: .semibold))
+                    if report.usage.incompleteRequests > 0 {
+                        Text("\(report.usage.incompleteRequests.formatted()) requests with partial or missing token counts")
+                            .font(.caption).foregroundStyle(TokenlyPalette.textSecondary)
+                    }
+                }
             }
-            Divider()
-            DisclosureGroup("Token and cost breakdown") { tokenDetails(totals).padding(.top, 8) }
+            .disclosureGroupStyle(ProjectDisclosureStyle())
+            .tokenlySurface()
         }
-        .padding(16)
-        .dashboardSurface()
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func metric(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.65)
-            Text(title).font(.caption).foregroundStyle(.secondary)
+    private func metric(_ title: String, value: Int64?, icon: String, tint: Color, subtitle: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(TokenlyPalette.textSecondary)
+                Spacer(minLength: 4)
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 24, height: 24)
+                    .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(true)
+            }
+            let display = value.map(numbers.compact) ?? "Unavailable"
+            Text(display)
+                .font(.system(size: 25, weight: .semibold, design: .monospaced))
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.68)
+                .foregroundStyle(TokenlyPalette.textPrimary)
+                .tokenlyMetricTransition(display)
+                .accessibilityLabel(tokenLabel(value))
+                .help(tokenLabel(value))
+            if let subtitle {
+                Text(subtitle).font(.caption).foregroundStyle(TokenlyPalette.textSecondary)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .tokenlyCard(padding: 15, fillRow: true)
         .accessibilityElement(children: .combine)
     }
 
@@ -461,7 +499,7 @@ struct ProjectsDashboard: View {
         let cached = totals.cachedInput.value ?? 0
         let input = Double(cached) + Double(totals.freshInput.value ?? 0) + Double(totals.cacheCreation.value ?? 0)
         let cacheShare = inputCoverage && input > 0 ? (Double(cached) / input).formatted(.percent.precision(.fractionLength(0...1))) : nil
-        return Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 5) {
+        return Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 9) {
             GridRow {
                 detail("Fresh input", tokenLabel(totals.freshInput.value))
                 detail("Cached input", tokenLabel(totals.cachedInput.value))
@@ -483,8 +521,15 @@ struct ProjectsDashboard: View {
 
     private func detail(_ title: String, _ value: String) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack { Text(title).foregroundStyle(.secondary); Spacer(minLength: 6); Text(value).monospacedDigit() }
-            VStack(alignment: .leading) { Text(title).foregroundStyle(.secondary); Text(value).monospacedDigit() }
+            HStack {
+                Text(title).foregroundStyle(TokenlyPalette.textSecondary)
+                Spacer(minLength: 6)
+                Text(value).monospacedDigit()
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(TokenlyPalette.textSecondary)
+                Text(value).monospacedDigit()
+            }
         }.accessibilityElement(children: .combine)
     }
 
@@ -505,7 +550,7 @@ struct ProjectsDashboard: View {
         breakdown("Providers") {
             ForEach(ProviderID.allCases.filter { report.providers[$0] != nil }, id: \.self) { provider in
                 if let usage = report.providers[provider] {
-                    breakdownRow(provider.quotaName, usage: usage, total: report.usage.totals.knownTokens)
+                    breakdownRow(provider.quotaName, provider: provider, usage: usage, total: report.usage.totals.knownTokens)
                 }
             }
             if report.providers.isEmpty { Text("No recorded activity").font(.caption).foregroundStyle(.secondary) }
@@ -522,7 +567,8 @@ struct ProjectsDashboard: View {
         return breakdown("Models") {
             ForEach(keys, id: \.self) { key in
                 if let usage = report.models[key] {
-                    breakdownRow("\(key.model ?? "Model unavailable") · \(key.provider.quotaName)", usage: usage,
+                    breakdownRow(key.model ?? "Model unavailable", provider: key.provider, usage: usage,
+                                 agentName: key.provider.quotaName,
                                  total: report.usage.totals.knownTokens)
                 }
             }
@@ -531,24 +577,42 @@ struct ProjectsDashboard: View {
     }
 
     private func breakdown<Content: View>(_ heading: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(heading).font(.headline).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 14) {
+            Text(heading)
+                .font(.system(size: 15, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
             content()
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(16).dashboardSurface()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tokenlyCard()
     }
 
-    private func breakdownRow(_ name: String, usage: ProjectUsage, total: Int64?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(name).lineLimit(1).help(name)
-                Spacer()
-                Text(tokenLabel(usage.totals.knownTokens)).monospacedDigit()
+    private func breakdownRow(_ name: String, provider: ProviderID, usage: ProjectUsage, agentName: String? = nil, total: Int64?) -> some View {
+        let tint = TokenlyAgentId(provider).tint(for: colorScheme)
+        let tokens = usage.totals.knownTokens
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(tint)
+                    .frame(width: 7, height: 7)
+                    .padding(.top, 4)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).fontWeight(.medium)
+                    if let agentName { Text(agentName).foregroundStyle(TokenlyPalette.textSecondary) }
+                }
+                Spacer(minLength: 6)
+                Text(tokens.map(numbers.compact) ?? "Unavailable")
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .monospacedDigit()
+                    .fixedSize()
+                    .accessibilityLabel(tokenLabel(tokens))
+                    .help(tokenLabel(tokens))
             }
             if let total, total > 0, let tokens = usage.totals.knownTokens {
-                ProgressView(value: Double(tokens), total: Double(total))
-                    .accessibilityHidden(true)
+                HairlineProgressBar(progress: 100 * Double(tokens) / Double(total), color: tint, height: 5)
             }
-            Text(requestLabel(usage.totals.requestCount)).foregroundStyle(.secondary)
+            Text(requestLabel(usage.totals.requestCount)).foregroundStyle(TokenlyPalette.textSecondary)
         }.font(.caption).accessibilityElement(children: .combine)
     }
 
@@ -557,67 +621,102 @@ struct ProjectsDashboard: View {
             if $0.last != $1.last { return $0.last > $1.last }
             return ($0.id.provider.rawValue, $0.id.session) < ($1.id.provider.rawValue, $1.id.session)
         }
-        return LazyVStack(alignment: .leading, spacing: 10) {
-            Text("Sessions").font(.headline).accessibilityAddTraits(.isHeader)
-            if sorted.isEmpty { Text("No sessions in this range").font(.caption).foregroundStyle(.secondary) }
-            if report.requestsWithoutSession > 0 {
-                Text("\(report.requestsWithoutSession.formatted()) requests have no reported session")
-                    .font(.caption).foregroundStyle(.secondary)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Sessions").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                if sorted.isEmpty {
+                    Text("No sessions in this range").font(.caption).foregroundStyle(TokenlyPalette.textSecondary)
+                }
+                if report.requestsWithoutSession > 0 {
+                    Text("\(report.requestsWithoutSession.formatted()) requests have no reported session")
+                        .font(.caption).foregroundStyle(TokenlyPalette.textSecondary)
+                }
             }
+            .padding(16)
             ForEach(sorted.prefix(sessionLimit)) { session in
+                Divider().overlay(TokenlyPalette.divider)
                 sessionRow(session)
-                Divider()
             }
             if sorted.count > sessionLimit {
                 Button("Show more sessions") { sessionLimit += 20 }
+                    .padding(16)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tokenlySurface()
     }
 
     private func sessionRow(_ session: ProjectSessionReport) -> some View {
         DisclosureGroup {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(session.id.session).font(.caption.monospaced()).textSelection(.enabled)
-                    .accessibilityLabel("Session ID \(session.id.session)")
-                Text("First recorded \(session.first.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption)
-                if !session.models.isEmpty {
-                    Text(session.models.sorted().joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
-                }
-                tokenDetails(session.usage.totals)
-                Menu("Correct project") {
-                    Button("Use recorded workspace") { apply(.assign(session.id, nil)) }
-                    Button("Move to Unassigned") { apply(.assign(session.id, .unassigned)) }
-                    if !projects.isEmpty { Divider() }
-                    ForEach(projects) { project in
-                        Button(project.name) { apply(.assign(session.id, .project(project.id))) }
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    if !session.models.isEmpty {
+                        Text(session.models.sorted().joined(separator: ", "))
+                            .font(.system(size: 12, weight: .medium))
                     }
-                }.fixedSize().disabled(model.isSaving)
+                    Text("First recorded \(session.first.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption)
+                    Text(session.id.session)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Session ID \(session.id.session)")
+                }
+                .foregroundStyle(TokenlyPalette.textSecondary)
+
+                tokenDetails(session.usage.totals)
+                TokenlyMenuPicker(title: "Correct project", selectedLabel: "Correct project",
+                                  leadingIcon: "folder", height: 36, items: correctionItems(for: session.id))
+                .disabled(model.isSaving)
                 if model.reports?.catalog.corrections[session.id] != nil {
                     Text("Manual assignment").font(.caption).foregroundStyle(.secondary)
                 }
-            }.padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(TokenlyPalette.surfaceMuted, in: RoundedRectangle(cornerRadius: 8))
         } label: {
-            HStack {
-                Label(session.id.provider.quotaName, systemImage: session.id.provider.quotaSymbol)
-                Text(session.last, format: .dateTime.month(.abbreviated).day().hour().minute())
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(session.usage.totals.knownTokens.map { "\($0.formatted()) tokens" } ?? "Tokens unavailable")
-                    .monospacedDigit()
-                if session.usage.totals.requestCount > 0 {
-                    Text(requestLabel(session.usage.totals.requestCount))
-                        .monospacedDigit().foregroundStyle(.secondary)
+            TokenlyHeader {
+                VStack(alignment: .leading, spacing: 4) {
+                    AgentSwatchLabel(agentId: TokenlyAgentId(session.id.provider))
+                    Text(session.last, format: .dateTime.month(.abbreviated).day().hour().minute())
+                        .font(.caption).foregroundStyle(TokenlyPalette.textSecondary)
                 }
-            }.font(.callout).accessibilityElement(children: .combine)
+            } actions: {
+                VStack(alignment: .trailing, spacing: 4) {
+                    let tokens = session.usage.totals.knownTokens
+                    Text(tokens.map { "\(numbers.compact($0)) tokens" } ?? "Tokens unavailable")
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .monospacedDigit()
+                        .accessibilityLabel(tokens.map { "\(numbers.exact($0)) tokens" } ?? "Tokens unavailable")
+                        .help(tokenLabel(tokens))
+                    Text(requestLabel(session.usage.totals.requestCount))
+                        .font(.caption).foregroundStyle(TokenlyPalette.textSecondary)
+                }
+            }
         }
+        .disclosureGroupStyle(ProjectDisclosureStyle())
+    }
+
+    private func correctionItems(for session: ProjectSessionKey) -> [TokenlyMenuItem] {
+        let correction = model.reports?.catalog.corrections[session]
+        var actions: [TokenlyMenuItem] = [
+            .action("Use recorded workspace", checked: correction == nil) { apply(.assign(session, nil)) },
+            .action("Move to Unassigned", checked: correction == .unassigned) { apply(.assign(session, .unassigned)) }
+        ]
+        if !projects.isEmpty {
+            actions.append(.separator)
+            actions += projects.map { project in
+                .action(project.name, checked: correction == .project(project.id)) { apply(.assign(session, .project(project.id))) }
+            }
+        }
+        return actions
     }
 
     private func apply(_ change: ProjectAnalyticsModel.Change) {
         Task { _ = await model.apply(change, usage: usage) }
     }
 
-    private func tokenLabel(_ value: Int64?) -> String { value?.formatted() ?? "Unavailable" }
+    private func tokenLabel(_ value: Int64?) -> String { value.map(numbers.exact) ?? "Unavailable" }
 
     private func requestLabel(_ count: Int) -> String {
         count == 1 ? "1 request" : "\(count.formatted()) requests"
@@ -625,6 +724,42 @@ struct ProjectsDashboard: View {
 
     private func costLabel(_ totals: [String: CurrencyTotal], requests: Int) -> String {
         BillingAmount.summary(totals, requests: requests)
+    }
+}
+
+private struct ProjectDisclosureStyle: DisclosureGroupStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+                    configuration.isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    configuration.label
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: configuration.isExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(TokenlyPalette.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(TokenlyPalette.textPrimary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+
+            if configuration.isExpanded {
+                configuration.content
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+            }
+        }
     }
 }
 
@@ -672,12 +807,11 @@ private struct ProjectEditSheet: View {
                 Text("Merge \(project.name)").font(.headline)
                 Text("This moves its workspace activity and manual assignments into the selected project.")
                     .font(.callout).foregroundStyle(.secondary)
-                Picker("Destination", selection: $target) {
-                    Text("Choose a project").tag(nil as UUID?)
-                    ForEach(projects.filter { $0.id != project.id }) { candidate in
-                        Text(candidate.name).tag(candidate.id as UUID?)
-                    }
-                }
+                TokenlyMenuPicker(title: "Destination", selectedLabel: projects.first { $0.id == target }?.name ?? "Choose a project",
+                                  leadingIcon: "folder", width: 220, height: 36,
+                                  items: projects.filter { $0.id != project.id }.map { candidate in
+                    .action(candidate.name, checked: candidate.id == target) { target = candidate.id }
+                })
                 HStack {
                     Spacer()
                     cancel

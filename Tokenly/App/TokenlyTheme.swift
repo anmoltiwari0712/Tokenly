@@ -141,6 +141,7 @@ struct TokenlySegmentedControl<Option: Hashable>: View {
     let options: [Option]
     @Binding var selection: Option
     let title: String
+    var height: CGFloat = 28
     let label: (Option) -> String
 
     var body: some View {
@@ -153,13 +154,14 @@ struct TokenlySegmentedControl<Option: Hashable>: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(selection == option ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
                         .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
+                        .frame(height: height - 4)
                         .background(
                             selection == option
                                 ? TokenlyPalette.segmentedActive
                                 : Color.clear
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selection == option ? .isSelected : [])
@@ -169,24 +171,32 @@ struct TokenlySegmentedControl<Option: Hashable>: View {
         .accessibilityLabel(title)
         .fixedSize(horizontal: true, vertical: false)
         .padding(2)
-        .frame(height: 28)
+        .frame(height: height)
         .background(TokenlyPalette.segmentedBg)
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
+                .allowsHitTesting(false)
         )
     }
 }
 
 // MARK: - Custom Dropdown / Menu Pickers
 
-struct TokenlyMenuPicker<Content: View>: View {
+enum TokenlyMenuItem {
+    case action(String, icon: String? = nil, checked: Bool = false, enabled: Bool = true, perform: () -> Void)
+    case separator
+    case submenu(String, [TokenlyMenuItem])
+}
+
+struct TokenlyMenuPicker: View {
     let title: String
     let selectedLabel: String
     var leadingIcon: String? = nil
     var width: CGFloat? = nil
-    @ViewBuilder let content: () -> Content
+    var height: CGFloat = 28
+    let items: [TokenlyMenuItem]
 
     var body: some View {
         HStack(spacing: 6) {
@@ -195,68 +205,126 @@ struct TokenlyMenuPicker<Content: View>: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
-
             Text(selectedLabel)
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
                 .foregroundStyle(TokenlyPalette.textPrimary)
-
-            if width != nil {
-                Spacer(minLength: 2)
-            }
-
+            if width != nil { Spacer(minLength: 2) }
             Image(systemName: "chevron.down")
                 .font(.system(size: 8.5, weight: .semibold))
                 .foregroundStyle(TokenlyPalette.textMuted)
         }
         .padding(.horizontal, 9)
-        .frame(width: width)
-        .frame(height: 28)
-        .background(TokenlyPalette.segmentedBg)
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
-        )
+        .frame(width: width, height: height)
+        .fixedSize()
+        .tokenlyControlSurface()
         .accessibilityHidden(true)
         .overlay {
-            Menu {
-                content()
-            } label: {
-                Color.white.opacity(0.0001)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .accessibilityLabel(title)
-            .accessibilityValue(selectedLabel)
-            .help(title)
+            TokenlyPullDownButton(title: title, selection: selectedLabel == title ? nil : selectedLabel, items: items)
         }
+    }
+}
+
+private struct TokenlyPullDownButton: NSViewRepresentable {
+    let title: String
+    let selection: String?
+    let items: [TokenlyMenuItem]
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: true)
+        // The SwiftUI label supplies the appearance. The native button tracks its entire frame.
+        button.isTransparent = true
+        button.isBordered = false
+        (button.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.delegate = context.coordinator
+        menu.addItem(withTitle: "", action: nil, keyEquivalent: "")
+        button.menu = menu
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.items = items
+        button.isEnabled = context.environment.isEnabled
+        button.setAccessibilityLabel(title)
+        button.setAccessibilityValue(selection)
+        button.toolTip = title
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    final class Coordinator: NSObject, NSMenuDelegate {
+        var items: [TokenlyMenuItem] = []
+        private var actions: [ObjectIdentifier: () -> Void] = [:]
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            actions.removeAll(keepingCapacity: true)
+            menu.removeAllItems()
+            menu.addItem(withTitle: "", action: nil, keyEquivalent: "")
+            populate(menu, with: items)
+        }
+
+        private func populate(_ menu: NSMenu, with items: [TokenlyMenuItem]) {
+            for item in items {
+                switch item {
+                case let .action(title, icon, checked, enabled, perform):
+                    let row = NSMenuItem(title: title, action: #selector(selectItem(_:)), keyEquivalent: "")
+                    row.target = self
+                    row.state = checked ? .on : .off
+                    row.isEnabled = enabled
+                    if let icon { row.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
+                    actions[ObjectIdentifier(row)] = perform
+                    menu.addItem(row)
+                case .separator:
+                    menu.addItem(.separator())
+                case let .submenu(title, children):
+                    let row = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                    let submenu = NSMenu(title: title)
+                    submenu.autoenablesItems = false
+                    populate(submenu, with: children)
+                    row.submenu = submenu
+                    menu.addItem(row)
+                }
+            }
+        }
+
+        @objc private func selectItem(_ item: NSMenuItem) { actions[ObjectIdentifier(item)]?() }
+    }
+}
+
+extension View {
+    func tokenlyControlSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        return background(TokenlyPalette.segmentedBg, in: shape)
+            .overlay { shape.strokeBorder(TokenlyPalette.controlBorder).allowsHitTesting(false) }
     }
 }
 
 struct TokenlyAgentMenuPicker: View {
     @Binding var selection: TokenlyAgentId?
     var width: CGFloat? = nil
+    var height: CGFloat = 28
 
     var body: some View {
         TokenlyMenuPicker(
             title: "Agent",
             selectedLabel: selection?.displayName ?? "All agents",
             leadingIcon: "square.stack.3d.up",
-            width: width
-        ) {
-            Button("All agents") {
-                selection = nil
+            width: width,
+            height: height,
+            items: [
+                .action("All agents", checked: selection == nil) { selection = nil },
+                .separator
+            ] + TokenlyAgentId.allCases.map { agent in
+                .action(agent.displayName, checked: selection == agent) { selection = agent }
             }
-            Divider()
-            ForEach(TokenlyAgentId.allCases) { agent in
-                Button(agent.displayName) {
-                    selection = agent
-                }
-            }
-        }
+        )
     }
 }
 
@@ -269,14 +337,11 @@ struct TokenlyMeasureMenuPicker: View {
             title: "Measure",
             selectedLabel: selection.label,
             leadingIcon: selection == .tokens ? "waveform.path.ecg" : (selection == .cost ? "dollarsign" : "bubble.left.and.bubble.right"),
-            width: width
-        ) {
-            ForEach(OverviewMeasure.allCases) { m in
-                Button(m.label) {
-                    selection = m
-                }
+            width: width,
+            items: OverviewMeasure.allCases.map { measure in
+                .action(measure.label, checked: selection == measure) { selection = measure }
             }
-        }
+        )
     }
 }
 

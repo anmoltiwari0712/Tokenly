@@ -104,6 +104,10 @@ enum DashboardNumberFormat: String, CaseIterable {
         value.formatted(.number.locale(locale).notation(.compactName).precision(.fractionLength(0...2)))
     }
 
+    func compactQuantity(_ value: Double) -> String {
+        value.formatted(.number.locale(locale).notation(.compactName).precision(.fractionLength(0...2)))
+    }
+
     func exact(_ value: Int64) -> String { value.formatted(.number.locale(locale)) }
 }
 

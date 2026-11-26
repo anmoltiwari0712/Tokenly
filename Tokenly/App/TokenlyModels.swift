@@ -143,14 +143,6 @@ enum TokenlyRange: String, CaseIterable, Identifiable {
         }
     }
 
-    var subtitle: String {
-        switch self {
-        case .today: return "Thursday, 26 November 2026"
-        case .sevenDays: return "20 – 26 Nov 2026 · Thursday, 26 November 2026"
-        case .thirtyDays: return "28 Oct – 26 Nov 2026"
-        case .all: return "May – Nov 2026 · 935.88M lifetime recorded"
-        }
-    }
 }
 
 enum OverviewMeasure: String, CaseIterable, Identifiable {

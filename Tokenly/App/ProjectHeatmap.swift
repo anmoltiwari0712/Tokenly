@@ -2,13 +2,12 @@ import Charts
 import SwiftUI
 
 struct ProjectHeatmap: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.referenceDashboard) private var referenceDashboard
     let days: [Date: UsageTotals]
     var showsTrend = true
     let today: Date
     let range: OverviewRange
     var selectedDay: Binding<Date?>? = nil
+    var workspaceTint = TokenlyPalette.green
     @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @State private var grouping: Grouping = .day
 
@@ -29,7 +28,6 @@ struct ProjectHeatmap: View {
 
     var body: some View {
         let calendar = Calendar.current
-        let palette = TokenlyPalette(colorScheme: colorScheme, referenceDashboard: referenceDashboard)
         let count = range == .allTime ? 84 : range.dayCount
         let dates = (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
         let maximum = dates.compactMap { days[$0]?.knownTokens }.max() ?? 0
@@ -42,74 +40,49 @@ struct ProjectHeatmap: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Activity heatmap")
                         .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(palette.primaryText)
+                        .foregroundStyle(TokenlyPalette.textPrimary)
                         .accessibilityAddTraits(.isHeader)
                     if let selectedDay {
                         Text(selectedDay.wrappedValue.map { "Filtering sessions recorded on " + $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + " · Click again to clear" }
                              ?? "Click any day bar to filter sessions below")
                             .font(.system(size: 12))
-                            .foregroundStyle(palette.mutedText)
+                            .foregroundStyle(TokenlyPalette.textSecondary)
                     }
                 }
                 Spacer()
                 HStack(spacing: 6) {
-                    Text("Fewer").font(.system(size: 11)).foregroundStyle(palette.mutedText)
+                    Text("Fewer").font(.system(size: 11)).foregroundStyle(TokenlyPalette.textSecondary)
                     HStack(spacing: 3) {
                         ForEach([0.15, 0.38, 0.65, 0.95], id: \.self) { alpha in
                             RoundedRectangle(cornerRadius: 2)
-                                .fill(palette.accent.opacity(alpha))
+                                .fill(workspaceTint.opacity(alpha))
                                 .frame(width: 10, height: 10)
                         }
                     }
-                    Text("More tokens").font(.system(size: 11)).foregroundStyle(palette.mutedText)
+                    Text("More tokens").font(.system(size: 11)).foregroundStyle(TokenlyPalette.textSecondary)
                 }
             }
             if dates.count <= 7 {
-                HStack(alignment: .top, spacing: 8) {
+                TokenlyCardGrid(minimumColumnWidth: 76, maximumColumns: max(dates.count, 1), spacing: 8) {
                     ForEach(dates, id: \.self) { day in
-                        let active = selectedDay?.wrappedValue == day
-                        let tokens = days[day]?.knownTokens ?? 0
-                        let ratio = maximum > 0 ? Double(tokens) / Double(maximum) : 0
-                        let alpha = tokens == 0 ? 0 : 0.16 + ratio * 0.78
-                        Button {
-                            if let selectedDay {
-                                selectedDay.wrappedValue = active ? nil : day
+                        if let selectedDay {
+                            let active = selectedDay.wrappedValue == day
+                            Button { selectedDay.wrappedValue = active ? nil : day } label: {
+                                dayTile(day, maximum: maximum, active: active)
+                                    .contentShape(Rectangle())
                             }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(day, format: .dateTime.weekday(.abbreviated))
-                                        .font(.system(size: 11.5, weight: .medium))
-                                        .foregroundStyle(palette.primaryText)
-                                    Spacer()
-                                    Text(day, format: .dateTime.month(.abbreviated).day())
-                                        .font(.system(size: 10, design: .monospaced))
-                                        .foregroundStyle(palette.mutedText)
-                                }
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(tokens > 0 ? palette.accent.opacity(alpha) : palette.elevatedSurface)
-                                    .frame(height: 12)
-                                    .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.border.opacity(0.3), lineWidth: 0.5) }
-                                Text(tokens > 0 ? numbers.compact(tokens) : "0")
-                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(palette.primaryText)
-                            }
-                            .padding(8)
-                            .background(active ? (colorScheme == .dark ? Color(red: 0x1A/255.0, green: 0x1F/255.0, blue: 0x28/255.0) : Color(red: 0xF7/255.0, green: 0xF8/255.0, blue: 0xFA/255.0)) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 8))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .strokeBorder(active ? palette.accent : Color.clear, lineWidth: active ? 2 : 0)
-                            }
+                            .buttonStyle(.plain)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(active ? .isSelected : [])
+                        } else {
+                            dayTile(day, maximum: maximum, active: false)
+                                .accessibilityElement(children: .combine)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(active ? .isSelected : [])
                     }
                 }
             } else {
                 let weeks = (dates.count + offset + 6) / 7
-                HStack(alignment: .top, spacing: 22) {
+                VStack(alignment: .leading, spacing: 14) {
                     Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                         ForEach(0..<7, id: \.self) { weekday in
                             GridRow {
@@ -122,51 +95,44 @@ struct ProjectHeatmap: View {
                                         if let selectedDay {
                                             let active = selectedDay.wrappedValue == day
                                             Button { selectedDay.wrappedValue = active ? nil : day } label: {
-                                                cell(for: day, maximum: maximum, palette: palette)
-                                                    .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(active ? palette.accent : .clear) }
+                                                cell(for: day, maximum: maximum)
+                                                    .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(active ? workspaceTint : .clear) }
                                             }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
                                                 .frame(maxWidth: 24)
                                         } else {
-                                            cell(for: day, maximum: maximum, palette: palette).frame(maxWidth: 24)
+                                            cell(for: day, maximum: maximum).frame(maxWidth: 24)
                                         }
                                     } else { Color.clear.frame(maxWidth: 24, minHeight: 15, maxHeight: 15) }
                                 }
                             }
                         }
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Active days").font(.caption).foregroundStyle(.secondary)
-                        Text(dates.filter { days[$0] != nil }.count.formatted()).font(.title2.weight(.semibold)).monospacedDigit()
+                    HStack(spacing: 18) {
+                        Label("\(dates.count { days[$0] != nil }) active days", systemImage: "calendar")
                         if let peak = dates.first(where: { days[$0]?.knownTokens == maximum }), maximum > 0 {
-                            Text("Peak day").font(.caption).foregroundStyle(.secondary).padding(.top, 6)
-                            Text(peak, format: .dateTime.month(.abbreviated).day()).font(.headline)
-                            Text(numbers.compact(maximum) + " tokens").font(.caption).foregroundStyle(.secondary)
+                            Label("Peak \(peak.formatted(.dateTime.month(.abbreviated).day())) · \(numbers.compact(maximum)) tokens",
+                                  systemImage: "chart.bar.xaxis")
                         }
                     }
-                    Spacer(minLength: 0)
+                    .font(.caption)
+                    .foregroundStyle(TokenlyPalette.textSecondary)
                 }
             }
-            HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 2).fill(palette.accent.opacity(0.18)).frame(width: 10, height: 10)
-                RoundedRectangle(cornerRadius: 2).fill(palette.accent.opacity(0.55)).frame(width: 10, height: 10)
-                RoundedRectangle(cornerRadius: 2).fill(palette.accent).frame(width: 10, height: 10)
-                Text("Fewer to more recorded tokens").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-            }.accessibilityHidden(true)
-
             if !buckets.isEmpty, let first = calendar.dateInterval(of: grouping.unit, for: start)?.start,
                let last = calendar.dateInterval(of: grouping.unit, for: today)?.end {
                 Divider().padding(.vertical, 3)
-                HStack {
-                    Text("Usage by period").font(.headline).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Picker("Group by", selection: $grouping) {
-                        ForEach(Grouping.allCases) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Group usage by")
+                TokenlyHeader {
+                    Text("Usage by period")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                } actions: {
+                    TokenlySegmentedControl(options: Grouping.allCases, selection: $grouping,
+                                            title: "Group usage by", height: 34, label: \.rawValue)
                 }
                 Chart(buckets) { bucket in
                     BarMark(x: .value("Period", bucket.day, unit: grouping.unit), y: .value("Recorded tokens", bucket.tokens))
-                        .foregroundStyle(palette.accent)
+                        .foregroundStyle(workspaceTint.gradient)
+                        .cornerRadius(3)
                         .accessibilityLabel(bucket.day.formatted(date: .abbreviated, time: .omitted))
                         .accessibilityValue("\(bucket.tokens.formatted()) recorded tokens")
                 }
@@ -182,13 +148,48 @@ struct ProjectHeatmap: View {
                         }
                     }
                 }
-                .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
-                .frame(height: 130)
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+                        AxisGridLine(stroke: StrokeStyle(dash: [3, 4])).foregroundStyle(TokenlyPalette.border)
+                        if let count = value.as(Int64.self) {
+                            AxisValueLabel {
+                                Text(numbers.compact(count))
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(TokenlyPalette.textSecondary)
+                            }
+                        }
+                    }
+                }
+                .frame(height: 150)
             }
         }
     }
 
-    private func cell(for day: Date, maximum: Int64, palette: TokenlyPalette) -> some View {
+    private func dayTile(_ day: Date, maximum: Int64, active: Bool) -> some View {
+        let usage = days[day]
+        let tokens = usage?.knownTokens
+        let ratio = maximum > 0 ? Double(tokens ?? 0) / Double(maximum) : 0
+        let display = tokens.map(numbers.compact) ?? (usage == nil ? "0" : "—")
+        return VStack(alignment: .leading, spacing: 7) {
+            Text(day, format: .dateTime.weekday(.abbreviated).day())
+                .font(.caption).foregroundStyle(TokenlyPalette.textSecondary)
+            Capsule()
+                .fill(TokenlyPalette.track)
+                .overlay {
+                    Capsule().fill(workspaceTint).tokenlyBarFill(ratio)
+                }
+                .frame(height: 5)
+                .accessibilityHidden(true)
+            Text(display)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .foregroundStyle(TokenlyPalette.textPrimary)
+                .accessibilityLabel(tokens.map(numbers.exact) ?? (usage == nil ? "No recorded activity" : "Token count unavailable"))
+        }
+        .padding(8)
+        .background(active ? workspaceTint.opacity(0.12) : TokenlyPalette.surfaceMuted, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func cell(for day: Date, maximum: Int64) -> some View {
         let usage = days[day]
         let count = usage?.knownTokens
         let intensity = count.map { maximum > 0 ? Double($0) / Double(maximum) : 0 } ?? 0
@@ -199,7 +200,7 @@ struct ProjectHeatmap: View {
         }
         let detail = "\(day.formatted(date: .abbreviated, time: .omitted)) · \(value)"
         return RoundedRectangle(cornerRadius: 3)
-            .fill(intensity > 0 ? palette.accent.opacity(0.18 + 0.82 * intensity.squareRoot()) : .secondary.opacity(0.12))
+            .fill(intensity > 0 ? workspaceTint.opacity(0.18 + 0.82 * intensity.squareRoot()) : .secondary.opacity(0.12))
             .overlay {
                 if usage != nil && count == nil {
                     Image(systemName: "minus").font(.caption2).foregroundStyle(.secondary)

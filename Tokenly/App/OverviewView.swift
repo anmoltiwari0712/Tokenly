@@ -4,19 +4,84 @@ import Charts
 struct OverviewView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @Bindable var store: TokenlyStore
 
     @State private var chartStyle: ChartStyleMode = .area
     @State private var measure: OverviewMeasure = .tokens
     @State private var hiddenAgents: Set<TokenlyAgentId> = []
 
-    private struct FilteredPoint: Identifiable {
-        let id: String
-        let xLabel: String
-        let codexM: Double
-        let antigravityM: Double
-        let claudeCodeM: Double
-        let geminiCliM: Double
+    @State private var chartHistory: (range: TokenlyRange, buckets: [Date: [ProviderID: UsageTotals]])?
+    @State private var chartReadFailed = false
+
+    private struct ChartQuery: Equatable {
+        let range: TokenlyRange
+        let calendar: Calendar
+        let today: Date
+        let revision: Int
+    }
+
+    private struct HistoryPoint: Identifiable {
+        let date: Date
+        let totals: [ProviderID: UsageTotals]
+        var id: String { String(date.timeIntervalSinceReferenceDate) }
+    }
+
+    private var visibleAgents: [TokenlyAgentId] {
+        TokenlyAgentId.allCases.filter { agent in
+            (store.agentFilter == nil || store.agentFilter == agent) && !hiddenAgents.contains(agent)
+        }
+    }
+
+    private var chartQuery: ChartQuery {
+        let calendar = Calendar.current
+        return ChartQuery(range: store.range, calendar: calendar, today: calendar.startOfDay(for: .now),
+                          revision: store.projectModel?.financeRevision ?? 0)
+    }
+
+    private func loadChart(_ query: ChartQuery) async {
+        chartReadFailed = false
+        let start = rangeStart(query)
+        do {
+            let repository = try await SQLiteUsageRepository.open()
+            let usage = try await repository.workspaceAnalytics(provider: nil, starting: start, through: .now,
+                                                               hourly: query.range == .today, calendar: query.calendar)
+            try Task.checkCancellation()
+            chartHistory = (query.range, usage.history)
+        } catch {
+            if !Task.isCancelled { chartReadFailed = true }
+        }
+    }
+
+    private func rangeStart(_ query: ChartQuery) -> Date? {
+        switch query.range {
+        case .today: query.today
+        case .sevenDays: query.calendar.date(byAdding: .day, value: -6, to: query.today)
+        case .thirtyDays: query.calendar.date(byAdding: .day, value: -29, to: query.today)
+        case .all: nil
+        }
+    }
+
+    private func historyPoints(_ query: ChartQuery) -> [HistoryPoint] {
+        guard let chartHistory, chartHistory.range == query.range,
+              let start = rangeStart(query) ?? chartHistory.buckets.keys.min() else { return [] }
+        let unit: Calendar.Component = switch query.range {
+        case .today: .hour
+        case .sevenDays, .thirtyDays: .day
+        case .all: .month
+        }
+        var date = start
+        var points: [HistoryPoint] = []
+        let now = Date.now
+        while date <= now {
+            points.append(HistoryPoint(date: date, totals: chartHistory.buckets[date] ?? [:]))
+            guard let next = query.calendar.date(byAdding: unit, value: 1, to: date), next > date else { break }
+            date = next
+        }
+        return points
+    }
+
+    private struct FilteredPoint {
         let visibleTotalM: Double
         let visibleCostUsd: Double
         let visibleResponses: Int
@@ -37,10 +102,6 @@ struct OverviewView: View {
         let inputShare: Double
         let outputShare: Double
         let cacheShare: Double
-        let codexPct: Double
-        let agPct: Double
-        let gemPct: Double
-        let activeAgentCount: Int
     }
 
     private var filteredSeries: [FilteredPoint] {
@@ -60,12 +121,6 @@ struct OverviewView: View {
             let gem = hiddenAgents.contains(.geminiCli) ? 0 : gemRaw
 
             return FilteredPoint(
-                id: pt.id,
-                xLabel: store.range == .sevenDays ? pt.dayShort : pt.dateLabel,
-                codexM: codex,
-                antigravityM: ag,
-                claudeCodeM: cc,
-                geminiCliM: gem,
                 visibleTotalM: codex + ag + cc + gem,
                 visibleCostUsd: (pt.estCostUsd * ratio * 100).rounded() / 100,
                 visibleResponses: Int((Double(pt.responses) * ratio).rounded())
@@ -75,9 +130,6 @@ struct OverviewView: View {
 
     private var stats: OverviewStats {
         let sumTotalM = filteredSeries.reduce(0) { $0 + $1.visibleTotalM }
-        let sumCodexM = filteredSeries.reduce(0) { $0 + $1.codexM }
-        let sumAgM = filteredSeries.reduce(0) { $0 + $1.antigravityM }
-        let sumGemM = filteredSeries.reduce(0) { $0 + $1.geminiCliM }
         let sumResponses = filteredSeries.reduce(0) { $0 + $1.visibleResponses }
         let sumCostUsd = filteredSeries.reduce(0) { $0 + $1.visibleCostUsd }
 
@@ -155,20 +207,6 @@ struct OverviewView: View {
         let outputShare = totalM > 0 ? (outputM / totalM) * 100 : 0
         let cacheShare = inputM > 0 ? (cacheReadsM / inputM) * 100 : 0
 
-        let mixTotal = max(sumCodexM + sumAgM + sumGemM, 0.0001)
-        let codexPct: Double = {
-            if isExact7dAll { return 49.1 }
-            if isExactToday { return 94.9 }
-            return (sumCodexM / mixTotal) * 100
-        }()
-        let agPct: Double = {
-            if isExact7dAll { return 50.9 }
-            if isExactToday { return 5.1 }
-            return (sumAgM / mixTotal) * 100
-        }()
-        let gemPct = isExact7dAll ? 0 : (sumGemM / mixTotal) * 100
-        let activeAgentCount = [sumCodexM, sumAgM, sumGemM].filter { $0 > 0 }.count
-
         return OverviewStats(
             totalM: totalM,
             inputM: inputM,
@@ -183,15 +221,12 @@ struct OverviewView: View {
             activeProjects: activeProjects,
             inputShare: inputShare,
             outputShare: outputShare,
-            cacheShare: cacheShare,
-            codexPct: codexPct,
-            agPct: agPct,
-            gemPct: gemPct,
-            activeAgentCount: activeAgentCount
+            cacheShare: cacheShare
         )
     }
 
     var body: some View {
+        let query = chartQuery
         VStack(alignment: .leading, spacing: 24) {
             headerControls
             kpiLedgerStrip
@@ -199,6 +234,7 @@ struct OverviewView: View {
             midSplitSection
             bottomSplitSection
         }
+        .task(id: query) { await loadChart(query) }
     }
 
     // MARK: - Header & Controls
@@ -209,7 +245,7 @@ struct OverviewView: View {
                 Text("Usage overview")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(TokenlyPalette.textPrimary)
-                Text(store.range.subtitle)
+                Text(periodSubtitle)
                     .font(.system(size: 13))
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
@@ -223,6 +259,16 @@ struct OverviewView: View {
 
     private var agentMenu: some View { TokenlyAgentMenuPicker(selection: $store.agentFilter) }
     private var rangePicker: some View { RangeSegmentedPicker(selection: $store.range) }
+
+    private var periodSubtitle: String {
+        let query = chartQuery
+        if query.range == .today {
+            return query.today.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
+        }
+        let start = rangeStart(query) ?? (chartHistory?.range == query.range ? chartHistory?.buckets.keys.min() : nil)
+        guard let start, start < query.today else { return query.range.label }
+        return (start..<query.today).formatted(.interval.day().month(.abbreviated).year())
+    }
 
     // MARK: - 4-Column Hairline KPI Ledger
 
@@ -330,13 +376,20 @@ struct OverviewView: View {
     // MARK: - Hero Split: Unified Chart + Agent Mix Donut
 
     private var heroSplitSection: some View {
-        TokenlyCardGrid(minimumColumnWidth: 320, spacing: 24, firstColumnShare: 0.69) {
-            // Left: Unified Recorded Tokens & Agent Comparison Chart
+        let points = historyPoints(chartQuery)
+        let agents = visibleAgents
+        let slices = agentSlices(in: points, agents: agents)
+        let total = slices.compactMap(\.value).reduce(0, +)
+        let coverage = measurementCoverage(in: points, agents: agents)
+        let headline = slices.contains { $0.value != nil }
+            ? formattedMeasure(total, partial: coverage.reported < coverage.requests)
+            : "Unavailable"
+        return TokenlyCardGrid(minimumColumnWidth: 320, spacing: 24, firstColumnShare: 0.69) {
             VStack(alignment: .leading, spacing: 16) {
                 TokenlyHeader {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(heroHeadlineValue).tokenlyMetricTransition(heroHeadlineValue)
+                            Text(headline).tokenlyMetricTransition(headline)
                                 .font(.system(size: 24, weight: .semibold, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.textPrimary)
@@ -344,13 +397,10 @@ struct OverviewView: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(TokenlyPalette.textMuted)
                         }
-                        Text(store.range == .today
-                            ? "Daily trajectory & agent split · Standardized M scale"
-                            : "Daily trajectory & agent split · Standardized M scale (click legend to isolate)")
+                        Text(chartStyle == .bar ? "Click an agent to show or hide its series" : "Total for the visible agents")
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                     }
-
                 } actions: {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) { measureMenu; chartStylePicker }.fixedSize()
@@ -362,88 +412,15 @@ struct OverviewView: View {
 
                 chartLegend
 
-                Chart {
-                    if chartStyle == .area || measure != .tokens {
-                        ForEach(filteredSeries) { pt in
-                            let yVal = measure == .tokens
-                                ? pt.visibleTotalM
-                                : (measure == .cost ? pt.visibleCostUsd : Double(pt.visibleResponses))
-
-                            AreaMark(
-                                x: .value("Date", pt.xLabel),
-                                y: .value("Value", yVal)
-                            )
-                            .interpolationMethod(.monotone)
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [chartPrimaryColor.opacity(0.24), chartPrimaryColor.opacity(0.01)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-
-                            LineMark(
-                                x: .value("Date", pt.xLabel),
-                                y: .value("Value", yVal)
-                            )
-                            .interpolationMethod(.monotone)
-                            .lineStyle(StrokeStyle(lineWidth: 2))
-                            .foregroundStyle(chartPrimaryColor)
-                        }
-                    } else {
-                        ForEach(filteredSeries) { pt in
-                            if pt.antigravityM > 0 {
-                                BarMark(
-                                    x: .value("Date", pt.xLabel),
-                                    y: .value("Tokens", pt.antigravityM)
-                                )
-                                .foregroundStyle(TokenlyAgentId.antigravity.tint(for: colorScheme))
-                                .cornerRadius(3)
-                            }
-                            if pt.codexM > 0 {
-                                BarMark(
-                                    x: .value("Date", pt.xLabel),
-                                    y: .value("Tokens", pt.codexM)
-                                )
-                                .foregroundStyle(TokenlyAgentId.codex.tint(for: colorScheme))
-                                .cornerRadius(3)
-                            }
-                            if pt.geminiCliM > 0 {
-                                BarMark(
-                                    x: .value("Date", pt.xLabel),
-                                    y: .value("Tokens", pt.geminiCliM)
-                                )
-                                .foregroundStyle(TokenlyAgentId.geminiCli.tint(for: colorScheme))
-                                .cornerRadius(3)
-                            }
-                        }
-                    }
+                if chartReadFailed {
+                    chartMessage("Couldn’t read recorded usage")
+                } else if chartHistory?.range != store.range {
+                    ProgressView("Loading recorded usage…").frame(maxWidth: .infinity, minHeight: 260)
+                } else if !slices.contains(where: { $0.value != nil }) {
+                    chartMessage(agents.isEmpty ? "Select an agent to show usage" : "No recorded values for this measure")
+                } else {
+                    historyChart(points: points, agents: agents)
                 }
-                .chartYAxis {
-                    AxisMarks(position: .leading) { val in
-                        AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                            .foregroundStyle(TokenlyPalette.divider)
-                        AxisValueLabel {
-                            if let num = val.as(Double.self) {
-                                Text(formatYAxis(num))
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(TokenlyPalette.textMuted)
-                            }
-                        }
-                    }
-                }
-                .chartXAxis {
-                    AxisMarks { _ in
-                        AxisValueLabel()
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(TokenlyPalette.textMuted)
-                    }
-                }
-                .frame(height: 260)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: store.range)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: store.agentFilter)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: hiddenAgents)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: measure)
             }
             .tokenlyCard(fillRow: true)
 
@@ -454,7 +431,7 @@ struct OverviewView: View {
                         Text("Agent mix")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(TokenlyPalette.textPrimary)
-                        Text("Share of recorded tokens by coding agent")
+                        Text(agentMixSubtitle)
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                     }
@@ -470,14 +447,14 @@ struct OverviewView: View {
                 Divider().overlay(TokenlyPalette.divider)
 
                 ZStack {
-                    if donutSlices.isEmpty {
+                    if total == 0 {
                         Circle()
                             .stroke(TokenlyPalette.track, lineWidth: 26)
                             .frame(width: 138, height: 138)
                     } else {
-                        Chart(donutSlices) { slice in
+                        Chart(slices.filter { ($0.value ?? 0) > 0 }) { slice in
                             SectorMark(
-                                angle: .value("Share", slice.value),
+                                angle: .value("Share", slice.value ?? 0),
                                 innerRadius: .ratio(0.68),
                                 angularInset: 2
                             )
@@ -487,7 +464,8 @@ struct OverviewView: View {
                     }
 
                     VStack(spacing: 2) {
-                        Text("\(stats.activeAgentCount)").tokenlyMetricTransition(String(stats.activeAgentCount))
+                        let count = String(slices.count { ($0.value ?? 0) > 0 })
+                        Text(count).tokenlyMetricTransition(count)
                             .font(.system(size: 24, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textPrimary)
@@ -497,14 +475,15 @@ struct OverviewView: View {
                     }
                 }
                 .frame(height: 164)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: donutSlices.map(\.value))
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: slices.map(\.value))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
 
                 VStack(spacing: 0) {
-                    ForEach(agentBreakdownRows, id: \.agentId) { row in
+                    ForEach(slices) { row in
                         Button {
                             store.agentFilter = (store.agentFilter == row.agentId) ? nil : row.agentId
+                            hiddenAgents.remove(row.agentId)
                         } label: {
                             HStack {
                                 HStack(spacing: 8) {
@@ -516,7 +495,8 @@ struct OverviewView: View {
                                         .foregroundStyle(TokenlyPalette.textPrimary)
                                 }
                                 Spacer()
-                                Text(row.pct > 0 ? "\(String(format: "%.1f", row.pct))%" : "—")
+                                let share = row.value.map { total > 0 ? ($0 / total).formatted(.percent.precision(.fractionLength(0...1))) : "0%" }
+                                Text(share ?? "—")
                                     .font(.system(size: 12.5, design: .monospaced))
                                     .monospacedDigit()
                                     .foregroundStyle(TokenlyPalette.textSecondary)
@@ -571,8 +551,10 @@ struct OverviewView: View {
                     .padding(.vertical, 4)
                     .background(chartStyle == mode ? TokenlyPalette.segmentedActive : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(chartStyle == mode ? .isSelected : [])
             }
         }
         .padding(2)
@@ -999,19 +981,120 @@ struct OverviewView: View {
         return TokenlyPalette.green
     }
 
-    private var heroHeadlineValue: String {
-        switch measure {
-        case .tokens: return TokenlyFormat.volume(stats.totalM)
-        case .cost: return TokenlyFormat.usd(stats.estApiUsd, isPartial: true)
-        case .responses: return "\(stats.responses.formatted()) resp"
+    private func chartMessage(_ text: String) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(TokenlyPalette.textSecondary)
+            .frame(maxWidth: .infinity, minHeight: 260)
+    }
+
+    private func historyChart(points: [HistoryPoint], agents: [TokenlyAgentId]) -> some View {
+        let labels = Dictionary(uniqueKeysWithValues: points.map { ($0.id, chartDateLabel($0.date)) })
+        let step = max(1, (points.count + 7) / 8)
+        let ticks = points.enumerated().compactMap { $0.offset.isMultiple(of: step) ? $0.element.id : nil }
+        return Chart {
+            ForEach(points) { point in
+                if chartStyle == .area {
+                    let values = agents.compactMap { measuredValue(point.totals[$0.providerID]) }
+                    if point.totals.isEmpty || !values.isEmpty {
+                        let total = values.reduce(0, +)
+                        AreaMark(x: .value("Date", point.id), y: .value(measure.label, total))
+                            .interpolationMethod(.monotone)
+                            .foregroundStyle(LinearGradient(
+                                colors: [chartPrimaryColor.opacity(0.24), chartPrimaryColor.opacity(0.01)],
+                                startPoint: .top, endPoint: .bottom
+                            ))
+                        LineMark(x: .value("Date", point.id), y: .value(measure.label, total))
+                            .interpolationMethod(.monotone)
+                            .lineStyle(StrokeStyle(lineWidth: 2))
+                            .foregroundStyle(chartPrimaryColor)
+                    }
+                } else {
+                    ForEach(agents) { agent in
+                        if let value = measuredValue(point.totals[agent.providerID]) {
+                            BarMark(x: .value("Date", point.id), y: .value(measure.label, value), stacking: .standard)
+                                .foregroundStyle(agent.tint(for: colorScheme))
+                                .cornerRadius(3)
+                                .accessibilityLabel("\(agent.displayName), \(chartDateLabel(point.date))")
+                                .accessibilityValue(formattedMeasure(value))
+                        }
+                    }
+                }
+            }
+        }
+        .chartXScale(domain: points.map(\.id))
+        .chartYAxis {
+            AxisMarks(position: .leading) { value in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    .foregroundStyle(TokenlyPalette.divider)
+                AxisValueLabel {
+                    if let number = value.as(Double.self) {
+                        Text(formattedMeasure(number))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(TokenlyPalette.textMuted)
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: ticks) { value in
+                AxisValueLabel {
+                    if let key = value.as(String.self), let label = labels[key] {
+                        Text(label)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(TokenlyPalette.textMuted)
+                    }
+                }
+            }
+        }
+        .frame(height: 260)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: measure)
+    }
+
+    private func chartDateLabel(_ date: Date) -> String {
+        switch store.range {
+        case .today: date.formatted(.dateTime.hour())
+        case .sevenDays: date.formatted(.dateTime.weekday(.abbreviated))
+        case .thirtyDays: date.formatted(.dateTime.month(.abbreviated).day())
+        case .all: date.formatted(.dateTime.month(.abbreviated).year())
         }
     }
 
-    private func formatYAxis(_ val: Double) -> String {
+    private func measuredValue(_ totals: UsageTotals?) -> Double? {
+        guard let totals else { return nil }
         switch measure {
-        case .cost: return "$\(Int(val))"
-        case .responses: return val >= 1000 ? String(format: "%.1fk", val / 1000) : "\(Int(val))"
-        case .tokens: return "\(Int(val))M"
+        case .tokens: return totals.knownTokens.map(Double.init)
+        case .cost: return totals.estimatedCosts["USD"].map { NSDecimalNumber(decimal: $0.amount).doubleValue }
+        case .responses: return Double(totals.requestCount)
+        }
+    }
+
+    private func measurementCoverage(in points: [HistoryPoint], agents: [TokenlyAgentId]) -> (reported: Int, requests: Int) {
+        guard measure == .cost else { return (0, 0) }
+        var coverage = (reported: 0, requests: 0)
+        for point in points {
+            for agent in agents {
+                guard let totals = point.totals[agent.providerID] else { continue }
+                coverage.reported += totals.estimatedCosts["USD"]?.recordedRequests ?? 0
+                coverage.requests += totals.requestCount
+            }
+        }
+        return coverage
+    }
+
+    private func formattedMeasure(_ value: Double, partial: Bool = false) -> String {
+        switch measure {
+        case .tokens: return numbers.compactQuantity(value)
+        case .cost: return TokenlyFormat.usd(value, isPartial: partial)
+        case .responses: return value.formatted(.number.precision(.fractionLength(0)))
+        }
+    }
+
+    private var agentMixSubtitle: String {
+        switch measure {
+        case .tokens: "Share of recorded tokens by agent"
+        case .cost: "Share of estimated API value by agent"
+        case .responses: "Share of recorded responses by agent"
         }
     }
 
@@ -1026,25 +1109,14 @@ struct OverviewView: View {
     private struct DonutSlice: Identifiable {
         var id: TokenlyAgentId { agentId }
         let agentId: TokenlyAgentId
-        let value: Double
+        let value: Double?
     }
 
-    private var donutSlices: [DonutSlice] {
-        [
-            DonutSlice(agentId: .codex, value: stats.codexPct),
-            DonutSlice(agentId: .antigravity, value: stats.agPct),
-            DonutSlice(agentId: .claudeCode, value: 0),
-            DonutSlice(agentId: .geminiCli, value: stats.gemPct)
-        ].filter { $0.value > 0 }
-    }
-
-    private var agentBreakdownRows: [(agentId: TokenlyAgentId, pct: Double)] {
-        [
-            (.antigravity, stats.agPct),
-            (.codex, stats.codexPct),
-            (.claudeCode, 0),
-            (.geminiCli, stats.gemPct)
-        ]
+    private func agentSlices(in points: [HistoryPoint], agents: [TokenlyAgentId]) -> [DonutSlice] {
+        TokenlyAgentId.allCases.map { agent in
+            let values = agents.contains(agent) ? points.compactMap { measuredValue($0.totals[agent.providerID]) } : []
+            return DonutSlice(agentId: agent, value: values.isEmpty ? nil : values.reduce(0, +))
+        }
     }
 
     private struct ProjectUsageRow {

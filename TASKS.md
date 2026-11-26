@@ -34,6 +34,7 @@ The TokenDock reference pass is the baseline for the next UI brief. See the [cur
 
 - [x] Build Overview and reusable metric components.
 - [x] Add Swift Charts and date-range filtering with visibly labeled demo data.
+- [x] Use recorded provider buckets in Trend and Agent Split for tokens, responses, and estimated API value.
 - [x] Verify light and dark appearance and resizing.
 
 - **Dependencies** 1.
@@ -161,6 +162,7 @@ The TokenDock reference pass is the baseline for the next UI brief. See the [cur
 - [x] Reconcile Antigravity workspace attribution with existing transcript counts by conversation ID.
 - [x] Adapt the Projects and Providers layouts to full screen and refresh project usage and attribution automatically.
 - [x] Show all recorded agents on each live project and provide an on-demand provider scan from the directory.
+- [x] Match project details to the workspace design and make agent, management, and session correction menus reachable across their full controls.
 - [ ] Verify project selection, reload, and deep linking in a signed WidgetKit build.
 
 - **Dependencies** 4–6.

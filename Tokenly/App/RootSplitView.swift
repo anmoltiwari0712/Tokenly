@@ -297,7 +297,8 @@ private struct RootTopBarView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(TokenlyPalette.controlBorder)
                 }
-                Text(store.activePage.breadcrumbTitle)
+                Text(store.activePage == .projects && store.projectModel?.selection != nil
+                     ? "Project details" : store.activePage.breadcrumbTitle)
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(TokenlyPalette.textPrimary)
                     .lineLimit(1)
