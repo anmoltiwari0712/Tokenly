@@ -91,11 +91,12 @@ struct ModelsView: View {
 
                     Picker("Agent", selection: $agentFilter) {
                         Text("All agents").tag(TokenlyAgentId?.none)
-                        Text("Codex").tag(TokenlyAgentId?.some(.codex))
-                        Text("Antigravity").tag(TokenlyAgentId?.some(.antigravity))
+                        ForEach(TokenlyAgentId.allCases) { agent in
+                            Text(agent.displayName).tag(TokenlyAgentId?.some(agent))
+                        }
                     }
                     .labelsHidden()
-                    .frame(width: 128)
+                    .frame(width: 136)
 
                     RangeSegmentedPicker(selection: $store.range)
                 }

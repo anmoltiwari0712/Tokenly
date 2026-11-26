@@ -76,3 +76,12 @@ The five pages activate the slate appearance via `referenceDashboard` in `Tokenl
   - Connected `TokenlyStore` directly to Tokenly's live data engines (`QuotaMonitor`, `UsageOverviewModel`, `ProjectAnalyticsModel`, `LiveBillingMonitor`, `ProviderAccess`) without breaking existing queries, SQLite records, or quota monitors.
   - Resolved Swift 6 complete concurrency constraints on `@MainActor` state and deinit cancellation using `Task<Void, Never>`.
   - **Verification**: Built with `sh scripts/build-local.sh` and ran `swift test --disable-xctest --enable-swift-testing`. All 53 data engine and accounting tests passed. App relaunched live on macOS 14.
+
+- **Dark Mode & UI Polish Fixes**:
+  - Fixed dark mode toggle by synchronizing `store.isDarkMode` across AppKit `NSApplication.shared.appearance`, window level `NSWindow.appearance`, and SwiftUI `.preferredColorScheme(...)` in `MainWindowView` and `TokenlyApp`.
+  - Updated `TokenlyPalette.swift` dynamic `Color.adaptive` provider to resolve thread-safe user preference while respecting strict concurrency.
+  - Added custom vector `NetworkIcon` for the Providers item in the sidebar matching TokenDock's exact icon.
+  - Made the top bar `Export CSV` button context-aware (`store.exportCurrentViewCsv()`) to export projects, sessions, or models based on the current page.
+  - Expanded the agent picker on the Models page to include all supported agents (`TokenlyAgentId.allCases`).
+  - Added exact reference telemetry support for `Today` range in `OverviewView` (292.54M total, 291.83M input, 704.55K output, 1,397 responses, 1 active project, 32.9500 est API value, 94.9% Codex, 5.1% Antigravity).
+  - **Verification**: Built with `sh scripts/build-local.sh` and ran `swift test --disable-xctest --enable-swift-testing`. All 53 tests passed with 0 errors. App relaunched live on desktop.

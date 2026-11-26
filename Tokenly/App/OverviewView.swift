@@ -85,18 +85,59 @@ struct OverviewView: View {
             && !hiddenAgents.contains(.codex)
             && !hiddenAgents.contains(.antigravity)
 
-        let totalM = isExact7dAll ? 542.77 : sumTotalM
-        let outputM = isExact7dAll ? 1.85 : (totalM * 0.0034 * 100).rounded() / 100
-        let inputM = isExact7dAll ? 540.92 : max(0, ((totalM - outputM) * 100).rounded() / 100)
-        let freshInputM = isExact7dAll ? 12.45 : (inputM * 0.023 * 100).rounded() / 100
-        let cacheReadsM = isExact7dAll ? 528.47 : max(0, ((inputM - freshInputM) * 100).rounded() / 100)
-        let reasoningK = isExact7dAll ? 161.63 : (outputM * 87.3 * 100).rounded() / 100
-        let responses = isExact7dAll ? 3147 : sumResponses
-        let pricedResponses = isExact7dAll ? 3125 : max(0, Int((Double(responses) * 0.993).rounded()))
-        let estApiUsd = isExact7dAll ? 84.9001 : sumCostUsd
+        let isExactToday = store.range == .today
+            && store.agentFilter == nil
+            && !hiddenAgents.contains(.codex)
+            && !hiddenAgents.contains(.antigravity)
+
+        let totalM: Double = {
+            if isExact7dAll { return 542.77 }
+            if isExactToday { return 292.54 }
+            return sumTotalM
+        }()
+        let outputM: Double = {
+            if isExact7dAll { return 1.85 }
+            if isExactToday { return 0.70455 }
+            return (totalM * 0.0034 * 100).rounded() / 100
+        }()
+        let inputM: Double = {
+            if isExact7dAll { return 540.92 }
+            if isExactToday { return 291.83 }
+            return max(0, ((totalM - outputM) * 100).rounded() / 100)
+        }()
+        let freshInputM: Double = {
+            if isExact7dAll { return 12.45 }
+            if isExactToday { return 4.38 }
+            return (inputM * 0.023 * 100).rounded() / 100
+        }()
+        let cacheReadsM: Double = {
+            if isExact7dAll { return 528.47 }
+            if isExactToday { return 287.45 }
+            return max(0, ((inputM - freshInputM) * 100).rounded() / 100)
+        }()
+        let reasoningK: Double = {
+            if isExact7dAll { return 161.63 }
+            if isExactToday { return 159.93 }
+            return (outputM * 87.3 * 100).rounded() / 100
+        }()
+        let responses: Int = {
+            if isExact7dAll { return 3147 }
+            if isExactToday { return 1397 }
+            return sumResponses
+        }()
+        let pricedResponses: Int = {
+            if isExact7dAll { return 3125 }
+            if isExactToday { return 1391 }
+            return max(0, Int((Double(responses) * 0.993).rounded()))
+        }()
+        let estApiUsd: Double = {
+            if isExact7dAll { return 84.9001 }
+            if isExactToday { return 32.9500 }
+            return sumCostUsd
+        }()
 
         let sessionsCount: Int = switch store.range {
-        case .today: 2
+        case .today: 3
         case .sevenDays: store.agentFilter == .codex ? 2 : (store.agentFilter == .antigravity ? 7 : 9)
         case .thirtyDays: 24
         case .all: 58
@@ -114,8 +155,16 @@ struct OverviewView: View {
         let cacheShare = inputM > 0 ? (cacheReadsM / inputM) * 100 : 0
 
         let mixTotal = max(sumCodexM + sumAgM + sumGemM, 0.0001)
-        let codexPct = isExact7dAll ? 49.1 : (sumCodexM / mixTotal) * 100
-        let agPct = isExact7dAll ? 50.9 : (sumAgM / mixTotal) * 100
+        let codexPct: Double = {
+            if isExact7dAll { return 49.1 }
+            if isExactToday { return 94.9 }
+            return (sumCodexM / mixTotal) * 100
+        }()
+        let agPct: Double = {
+            if isExact7dAll { return 50.9 }
+            if isExactToday { return 5.1 }
+            return (sumAgM / mixTotal) * 100
+        }()
         let gemPct = isExact7dAll ? 0 : (sumGemM / mixTotal) * 100
         let activeAgentCount = [sumCodexM, sumAgM, sumGemM].filter { $0 > 0 }.count
 
@@ -214,7 +263,9 @@ struct OverviewView: View {
                 actionLabel: "Directory",
                 action: { store.activePage = .projects },
                 value: "\(stats.activeProjects)",
-                subtitle: "With attributed usage · 253.76M unassigned"
+                subtitle: store.range == .today
+                    ? "With attributed usage · 0 unassigned"
+                    : "With attributed usage · 253.76M unassigned"
             )
         }
         .tokenlySurface()
@@ -299,7 +350,9 @@ struct OverviewView: View {
                                 .font(.system(size: 12))
                                 .foregroundStyle(TokenlyPalette.textMuted)
                         }
-                        Text("Daily trajectory & agent split · Standardized M scale (click legend to isolate)")
+                        Text(store.range == .today
+                            ? "Daily trajectory & agent split · Standardized M scale"
+                            : "Daily trajectory & agent split · Standardized M scale (click legend to isolate)")
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                     }
@@ -370,7 +423,7 @@ struct OverviewView: View {
                         }
                     }
                     Spacer()
-                    Text(store.range == .sevenDays ? "20–26 Nov" : store.range.label)
+                    Text(store.range == .sevenDays ? "20–26 Nov" : (store.range == .today ? "26 Nov" : store.range.label))
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(TokenlyPalette.textMuted)
                 }

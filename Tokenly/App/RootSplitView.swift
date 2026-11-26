@@ -150,10 +150,15 @@ private struct TokenlySidebarView: View {
                     store.activePage = page
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: page.systemImage)
-                            .font(.system(size: 13, weight: .medium))
-                            .frame(width: 16)
-                            .foregroundStyle(isActive ? TokenlyPalette.green : TokenlyPalette.textMuted)
+                        if page == .providers {
+                            NetworkIcon(tint: isActive ? TokenlyPalette.green : TokenlyPalette.textMuted)
+                                .frame(width: 16)
+                        } else {
+                            Image(systemName: page.systemImage)
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 16)
+                                .foregroundStyle(isActive ? TokenlyPalette.green : TokenlyPalette.textMuted)
+                        }
 
                         Text(page.label)
                             .font(.system(size: 13, weight: .medium))
@@ -247,7 +252,7 @@ private struct RootTopBarView: View {
 
             // Export CSV
             Button {
-                store.exportModelsCsv()
+                store.exportCurrentViewCsv()
             } label: {
                 Label("Export CSV", systemImage: "square.and.arrow.down")
                     .font(.system(size: 12, weight: .medium))

@@ -21,7 +21,7 @@ struct TokenlyApp: App {
     @NSApplicationDelegateAdaptor(TokenlyAppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @State private var selection: SidebarPage? = .overview
-    @AppStorage("workspaceAppearance") private var appearance: WorkspaceAppearance = .system
+    @AppStorage("workspaceAppearance") private var appearance: WorkspaceAppearance = .dark
     @AppStorage("hasSeenProviderSetup") private var hasSeenProviderSetup = false
     @AppStorage("quotaIndicator") private var indicator: QuotaIndicator = .icon
     @AppStorage("quotaIndicatorProvider") private var indicatorProvider: ProviderID = .codex

@@ -60,6 +60,40 @@ struct TokenlyLogoMark: View {
     }
 }
 
+struct NetworkIcon: View {
+    var tint: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+            let s = min(w, h)
+            let u = s / 24.0
+
+            let topRect = CGRect(x: 9 * u, y: 2 * u, width: 6 * u, height: 6 * u)
+            let leftRect = CGRect(x: 2 * u, y: 16 * u, width: 6 * u, height: 6 * u)
+            let rightRect = CGRect(x: 16 * u, y: 16 * u, width: 6 * u, height: 6 * u)
+
+            var path = Path()
+            path.move(to: CGPoint(x: 12 * u, y: 8 * u))
+            path.addLine(to: CGPoint(x: 12 * u, y: 12 * u))
+            path.move(to: CGPoint(x: 5 * u, y: 16 * u))
+            path.addLine(to: CGPoint(x: 5 * u, y: 13 * u))
+            path.addQuadCurve(to: CGPoint(x: 6 * u, y: 12 * u), control: CGPoint(x: 5 * u, y: 12 * u))
+            path.addLine(to: CGPoint(x: 18 * u, y: 12 * u))
+            path.addQuadCurve(to: CGPoint(x: 19 * u, y: 13 * u), control: CGPoint(x: 19 * u, y: 12 * u))
+            path.addLine(to: CGPoint(x: 19 * u, y: 16 * u))
+
+            let strokeStyle = StrokeStyle(lineWidth: 1.6 * u, lineCap: .round, lineJoin: .round)
+            context.stroke(path, with: .color(tint), style: strokeStyle)
+            context.stroke(Path(roundedRect: topRect, cornerRadius: 1.2 * u), with: .color(tint), style: strokeStyle)
+            context.stroke(Path(roundedRect: leftRect, cornerRadius: 1.2 * u), with: .color(tint), style: strokeStyle)
+            context.stroke(Path(roundedRect: rightRect, cornerRadius: 1.2 * u), with: .color(tint), style: strokeStyle)
+        }
+        .frame(width: 15, height: 15)
+    }
+}
+
 struct HairlineProgressBar: View {
     let progress: Double // 0...100
     let color: Color

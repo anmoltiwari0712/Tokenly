@@ -13,7 +13,13 @@ extension Color {
 
     static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let isDark: Bool = {
+                if let raw = UserDefaults.standard.string(forKey: "workspaceAppearance") {
+                    if raw == "Light" { return false }
+                    if raw == "Dark" { return true }
+                }
+                return appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            }()
             let hex = isDark ? dark : light
             let r = CGFloat((hex >> 16) & 0xFF) / 255.0
             let g = CGFloat((hex >> 8) & 0xFF) / 255.0
