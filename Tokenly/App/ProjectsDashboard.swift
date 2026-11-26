@@ -4,17 +4,25 @@ import UniformTypeIdentifiers
 
 struct ProjectsDashboard: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     @Bindable var model: ProjectAnalyticsModel
     let usage: UsageOverviewModel
     @State private var addingFolder = false
     @State private var edit: ProjectEditor?
     @AppStorage("projectGridLayout") private var gridLayout = true
     @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
+    @State private var hideUnavailable = false
     @State private var search = ""
     @State private var agent: ProviderID?
     @State private var sessionLimit = 20
+    @State private var gridColumns = 1
 
-    private var palette: TokenlyPalette { TokenlyPalette(colorScheme: colorScheme) }
+    private struct ProjectGridWidth: PreferenceKey {
+        static let defaultValue = 1
+        static func reduce(value: inout Int, nextValue: () -> Int) { value = nextValue() }
+    }
+
+    private var palette: TokenlyPalette { TokenlyPalette(colorScheme: colorScheme, referenceDashboard: referenceDashboard) }
     private var projects: [TrackedProject] {
         model.reports?.catalog.projects.filter { $0.mergedInto == nil } ?? []
     }
@@ -100,12 +108,7 @@ struct ProjectsDashboard: View {
     }
 
     private var datePicker: some View {
-        Picker("Date range", selection: Binding(get: { model.range }, set: { model.selectRange($0) })) {
-            ForEach(OverviewRange.allCases) { Text($0.rawValue).tag($0) }
-        }
-        .labelsHidden()
-        .pickerStyle(.segmented)
-        .fixedSize()
+        DashboardPeriodControl(selection: Binding(get: { model.range }, set: { model.selectRange($0) }))
     }
 
     private var managementMenu: some View {
@@ -133,49 +136,60 @@ struct ProjectsDashboard: View {
     }
 
     private var directory: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                DashboardHeading("Project directory", "Workspaces ordered by most recent activity.")
+        VStack(alignment: .leading, spacing: 15) {
+            let workspaces = model.directory?.filter { $0.id != .unassigned } ?? []
+            let recordedCount = workspaces.count { $0.activity.totals.knownTokens != nil }
+            HStack(alignment: .top) {
+                DashboardHeading("Project directory", model.directory == nil
+                    ? "Workspaces ordered by most recent activity."
+                    : "Recent activity first · \(recordedCount) of \(workspaces.count) projects with recorded counts")
                 Spacer()
                 managementMenu
             }
             ViewThatFits(in: .horizontal) {
-                HStack { projectSearch; agentPicker; layoutPicker }
-                VStack(alignment: .leading) { projectSearch; HStack { agentPicker; layoutPicker } }
+                HStack(spacing: 8) {
+                    projectSearch.frame(minWidth: 130, maxWidth: 350)
+                    Spacer(minLength: 4)
+                    directoryFilters
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    projectSearch
+                    directoryFilters
+                }
             }
             if let directory = model.directory {
                 let entries = directory.filter { entry in
                     (search.isEmpty || entry.name.localizedCaseInsensitiveContains(search)) &&
-                        (agent.map { entry.activity.providers.contains($0) } ?? true)
+                        (agent.map { entry.activity.providers.contains($0) } ?? true) &&
+                        (!hideUnavailable || entry.id == .unassigned || entry.activity.totals.knownTokens != nil)
                 }
-                if entries.isEmpty {
-                    ContentUnavailableView(directory.isEmpty ? "No projects yet" : "No matching projects", systemImage: "folder",
-                                           description: Text(directory.isEmpty ? "Projects appear as Tokenly finds workspace activity." : "Try another name or agent."))
-                } else {
-                    let projects = entries.filter { $0.id != .unassigned }
-                    if gridLayout {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 254), spacing: 12)], spacing: 12) {
-                            ForEach(projects) { projectCard($0) }
+                let projects = entries.filter { $0.id != .unassigned }
+                if projects.isEmpty {
+                    ContentUnavailableView {
+                        Label(directory.isEmpty ? "No projects yet" : "No matching projects", systemImage: "folder")
+                    } description: {
+                        Text(directory.isEmpty ? "Projects appear as Tokenly finds workspace activity." : "Try a different name or agent.")
+                    } actions: {
+                        if !search.isEmpty || agent != nil || hideUnavailable {
+                            Button("Reset filters") { search = ""; agent = nil; hideUnavailable = false }
                         }
-                    } else if !projects.isEmpty {
-                        Table(projects) {
-                            TableColumn("Project") { entry in
-                                Button(entry.name) { model.open(entry.id) }.buttonStyle(.link)
-                            }
-                            TableColumn("Agents") { entry in
-                                Text(ProviderID.allCases.filter(entry.activity.providers.contains).map(\.quotaName).joined(separator: ", "))
-                            }
-                            TableColumn("Input tokens") { Text(tokenLabel($0.activity.totals.knownInputTokens)).monospacedDigit() }
-                            TableColumn("Output tokens") { Text(tokenLabel($0.activity.totals.output.value)).monospacedDigit() }
-                            TableColumn("Last active") { entry in
-                                Text(entry.activity.lastActivity?.formatted(date: .abbreviated, time: .omitted) ?? "Unavailable")
-                            }
-                        }.frame(height: CGFloat(min(14, projects.count)) * 28 + 40)
+                    }.dashboardSurface()
+                } else if gridLayout {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
+                                              count: gridColumns), spacing: 14) {
+                        ForEach(projects) { projectCard($0) }
                     }
-                    if let unassigned = entries.first(where: { $0.id == .unassigned }) {
-                        Text("Activity without a project").font(.headline).padding(.top, 5)
-                        directoryRow(unassigned).dashboardSurface()
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: ProjectGridWidth.self, value: max(1, min(3, Int((geometry.size.width + 14) / 288))))
+                        }
                     }
+                    .onPreferenceChange(ProjectGridWidth.self) { gridColumns = $0 }
+                } else {
+                    projectTable(projects)
+                }
+                if let unassigned = entries.first(where: { $0.id == .unassigned }) {
+                    directoryRow(unassigned).dashboardSurface()
                 }
             } else if model.issue == nil {
                 ProgressView("Loading projects…").padding(.vertical)
@@ -183,11 +197,49 @@ struct ProjectsDashboard: View {
         }
     }
 
-    private var projectSearch: some View {
-        HStack {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Find a project", text: $search).textFieldStyle(.plain)
-        }.padding(10).dashboardSurface()
+    private var projectSearch: some View { DashboardSearch(placeholder: "Find a project", text: $search) }
+
+    private var directoryFilters: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { unavailableToggle; agentPicker; layoutPicker }.fixedSize()
+            VStack(alignment: .leading, spacing: 8) {
+                HStack { agentPicker; layoutPicker }.fixedSize()
+                unavailableToggle
+            }
+        }
+    }
+
+    private var unavailableToggle: some View {
+        Toggle("Hide unavailable", isOn: $hideUnavailable).toggleStyle(.checkbox).controlSize(.small).fixedSize()
+    }
+
+    private func projectTable(_ projects: [ProjectDirectoryEntry]) -> some View {
+        Table(projects) {
+            TableColumn("Project") { entry in
+                Button(entry.name) { model.open(entry.id) }.buttonStyle(.link)
+            }.width(min: 100, ideal: 150)
+            TableColumn("Agents") { entry in
+                Text(ProviderID.allCases.filter(entry.activity.providers.contains).map(\.quotaName).joined(separator: ", "))
+            }.width(min: 78, ideal: 100)
+            TableColumn("Last active") { entry in
+                Text(entry.activity.lastActivity?.formatted(date: .abbreviated, time: .omitted) ?? "Unavailable")
+            }.width(min: 75, ideal: 100)
+            TableColumn("Recorded tokens") { entry in
+                tableCount(entry.activity.totals.knownTokens)
+            }.width(min: 88, ideal: 105)
+            TableColumn("Input tokens") { tableCount($0.activity.totals.knownInputTokens) }.width(min: 72, ideal: 90)
+            TableColumn("Output tokens") { tableCount($0.activity.totals.output.value) }.width(min: 75, ideal: 90)
+            TableColumn("Est. API value") { entry in
+                Text(costLabel(entry.activity.totals.estimatedCosts, requests: entry.activity.totals.requestCount)).monospacedDigit()
+            }.width(min: 77, ideal: 110)
+        }.scrollContentBackground(.hidden)
+            .frame(height: CGFloat(min(14, projects.count)) * 26 + 42)
+            .clipShape(RoundedRectangle(cornerRadius: 10)).dashboardSurface()
+    }
+
+    private func tableCount(_ count: Int64?) -> some View {
+        Text(count.map(numbers.compact) ?? "—").monospacedDigit().help(tokenLabel(count))
+            .accessibilityLabel(tokenLabel(count))
     }
 
     private var agentPicker: some View {
@@ -206,52 +258,71 @@ struct ProjectsDashboard: View {
         let totals = activity.totals
         let agents = ProviderID.allCases.filter(activity.providers.contains)
         let tint = agents.first.map(palette.tint(for:)) ?? palette.mutedText
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let weekStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+        let recent = activity.dailyTotals.filter { $0.key >= weekStart && $0.key <= today }
+            .values.compactMap(\.knownTokens)
         return Button { model.open(entry.id) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(systemName: "folder").font(.headline).foregroundStyle(tint)
-                        .frame(width: 30, height: 30).background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
-                    Spacer()
-                    if let day = activity.lastActivity {
-                        Text(day, format: .dateTime.month(.abbreviated).day().year()).font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 11) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(entry.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).help(entry.name)
+                        Spacer(minLength: 4)
+                        if let day = activity.lastActivity {
+                            Text(day, format: .dateTime.month(.abbreviated).day().year())
+                                .font(.caption2.monospaced()).foregroundStyle(palette.mutedText).fixedSize()
+                        }
+                        Image(systemName: "arrow.up.right").font(.caption2).foregroundStyle(palette.mutedText)
                     }
-                    Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
-                }
-                Text(entry.name).font(.title3.weight(.semibold)).lineLimit(1).help(entry.name)
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Recorded tokens").font(.caption).foregroundStyle(.secondary)
-                        Text(totals.knownTokens.map(numbers.compact) ?? "Unavailable")
-                            .font(.system(size: 23, weight: .semibold, design: .rounded)).monospacedDigit()
-                            .help(tokenLabel(totals.knownTokens))
+                    HStack(alignment: .bottom) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Recorded tokens").font(.caption).foregroundStyle(palette.mutedText)
+                            Text(totals.knownTokens.map(numbers.compact) ?? "Unavailable")
+                                .font(.system(size: 22, weight: .semibold, design: .monospaced)).lineLimit(1)
+                                .minimumScaleFactor(0.65).help(tokenLabel(totals.knownTokens))
+                        }
+                        Spacer()
+                        if activity.dailyTotals.count > 1 {
+                            let days = activity.dailyTotals.keys.sorted().suffix(14)
+                            Chart(Array(days), id: \.self) { day in
+                                if let count = activity.dailyTotals[day]?.knownTokens {
+                                    BarMark(x: .value("Day", day.formatted(.iso8601.year().month().day())),
+                                            y: .value("Tokens", count), width: 4)
+                                        .foregroundStyle(tint).cornerRadius(1.5)
+                                }
+                            }.chartXAxis(.hidden).chartYAxis(.hidden).frame(width: 76, height: 28)
+                                .accessibilityLabel("Tokens on the last 14 recorded days")
+                        }
                     }
-                    Spacer()
-                    if activity.dailyTotals.count > 1 {
-                        let days = activity.dailyTotals.keys.sorted().suffix(14)
-                        Chart(Array(days), id: \.self) { day in
-                            if let count = activity.dailyTotals[day]?.knownTokens {
-                                BarMark(x: .value("Day", day, unit: .day), y: .value("Tokens", count)).foregroundStyle(tint)
-                            }
-                        }.chartXAxis(.hidden).chartYAxis(.hidden).frame(width: 74, height: 29)
-                            .accessibilityLabel("Tokens on the last 14 recorded days")
+                    if totals.knownTokens != nil {
+                        Text((totals.knownInputTokens.map(numbers.compact) ?? "—") + " in · " +
+                             (totals.output.value.map(numbers.compact) ?? "—") + " out")
+                            .monospacedDigit()
+                            .help("Input: " + tokenLabel(totals.knownInputTokens) + " · Output: " + tokenLabel(totals.output.value))
+                    } else {
+                        Text("No token counts recorded")
                     }
-                }
-                if totals.knownTokens != nil {
-                    HStack {
-                        Text((totals.knownInputTokens.map(numbers.compact) ?? "—") + " in")
-                        Text((totals.output.value.map(numbers.compact) ?? "—") + " out")
-                    }.font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                } else {
-                    Text("No token counts recorded").font(.caption).foregroundStyle(.secondary)
-                }
-                if !totals.estimatedCosts.isEmpty {
-                    Text("Est. API value · " + costLabel(totals.estimatedCosts, requests: totals.requestCount))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                    if !totals.estimatedCosts.isEmpty {
+                        Text("Est. API value · " + costLabel(totals.estimatedCosts, requests: totals.requestCount))
+                    }
+                }.font(.caption).padding(15)
+                Spacer(minLength: 0)
                 Divider()
-                Text(agents.map(\.quotaName).joined(separator: " · "))
-                    .font(.callout).foregroundStyle(.secondary)
-            }.padding(15).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).dashboardSurface().contentShape(Rectangle())
+                HStack(spacing: 6) {
+                    ForEach(agents, id: \.self) { agent in DashboardSwatch(color: palette.tint(for: agent)) }
+                    Text(agents.isEmpty ? "No agent recorded" : agents.map(\.quotaName).joined(separator: " · "))
+                        .lineLimit(1)
+                    Spacer(minLength: 3)
+                    if !recent.isEmpty {
+                        Text(numbers.compact(recent.reduce(0, +)) + " (7d)")
+                            .monospacedDigit().foregroundStyle(palette.accent)
+                            .help("Recorded tokens over the last seven calendar days")
+                    }
+                }.font(.caption).foregroundStyle(palette.mutedText)
+                    .padding(.horizontal, 15).padding(.vertical, 10)
+            }.frame(maxWidth: .infinity, minHeight: 155, maxHeight: .infinity, alignment: .topLeading)
+                .dashboardSurface().contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityElement(children: .combine)
     }
 
@@ -261,17 +332,17 @@ struct ProjectsDashboard: View {
         return Button { model.open(entry.id) } label: {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: entry.id == .unassigned ? "tray" : "folder")
-                    .foregroundStyle(palette.accent)
+                    .foregroundStyle(palette.warning)
                     .accessibilityHidden(true)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 14) {
-                        directoryTitle(entry.name, providers: providers, lastActivity: activity.lastActivity)
+                        directoryTitle("Activity without a project", providers: providers, lastActivity: activity.lastActivity)
                             .frame(minWidth: 110, alignment: .leading)
                         Spacer(minLength: 0)
                         directoryMetrics(activity)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        directoryTitle(entry.name, providers: providers, lastActivity: activity.lastActivity)
+                        directoryTitle("Activity without a project", providers: providers, lastActivity: activity.lastActivity)
                         directoryMetrics(activity)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
