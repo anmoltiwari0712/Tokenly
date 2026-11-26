@@ -163,11 +163,12 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - [x] Add versioned pricing, API-equivalent calculations, and currency preferences.
 - [x] Add manual subscription management, recorded charges, and saved OpenAI cost report import.
 - [x] Consolidate Finances into one page with monthly and annual plan costs, subscription value, API billing snapshots, and project cost accounting.
+- [x] Add optional OpenAI, Claude Console, and Google Cloud billing connections. Detect available plan and credit information from signed-in tools.
 
 - **Dependencies** 5–7.
 - **Acceptance** Actual API costs, subscription costs, and estimates are labeled separately with currency.
 - **Sources** `Tokenly/Domain/Usage.swift`, `Tokenly/Domain/Pricing.swift`, `Tokenly/Persistence/BillingLedger.swift`, and `Tokenly/App/BillingDashboard.swift`.
-- **Coverage** Manual billing balances and charges and saved OpenAI Costs API responses are supported. Live billing and balance synchronization depend on provider access.
+- **Coverage** Live API spending requires an authorized OpenAI or Claude Console key or a configured Google Cloud billing export table. Consumer subscription invoices and renewals and API wallets use provider portals or manual entry.
 
 ## 13. Reports and Insights
 

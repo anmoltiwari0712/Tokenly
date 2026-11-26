@@ -198,3 +198,42 @@ struct APIBillingEditor: View {
         return NSDecimalString(&amount, Locale.current)
     }
 }
+
+struct BillingConnectionSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let source: BillingConnection
+    let billing: LiveBillingMonitor
+    let onConnect: () -> Void
+    @State private var input = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Connect \(source.title)").font(.headline)
+            Text(source.setup).foregroundStyle(.secondary)
+            if source == .googleCloud {
+                TextField("project.dataset.table", text: $input)
+            } else {
+                SecureField("Billing API key", text: $input)
+                Text("Tokenly stores the key in macOS Keychain.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Link("Billing setup guide", destination: source.docs).font(.caption)
+            if let issue = billing.issues[source] {
+                Label(issue, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(billing.busy.contains(source) ? "Checking…" : "Connect") {
+                    let configuration = input.trimmingCharacters(in: .whitespacesAndNewlines)
+                    input = ""
+                    Task {
+                        if await billing.connect(source, configuration: configuration) { onConnect() }
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || billing.busy.contains(source))
+            }
+        }.padding(24).frame(width: 440)
+    }
+}

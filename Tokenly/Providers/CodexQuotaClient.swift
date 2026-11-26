@@ -5,8 +5,30 @@ struct CodexQuotaClient: Sendable {
     func fetch() async throws -> QuotaSnapshot {
         // Process and pipe I/O belong off the main actor.
         try await Task.detached(priority: .utility) {
-            try Self.read()
+            try Self.decodeSnapshot(from: Self.read(message: #"{"method":"account/rateLimits/read","id":1}"#), at: .now)
         }.value
+    }
+
+    func fetchPlan() async throws -> String? {
+        try await Task.detached(priority: .utility) {
+            let data = try Self.read(message: #"{"method":"account/read","id":1,"params":{"refreshToken":false}}"#)
+            guard let result = try JSONDecoder().decode(Reply<AccountResult>.self, from: data).result else {
+                throw Failure.unsupportedReply
+            }
+            guard let account = result.account else { return nil }
+            if account.type == "apiKey" { return "API key sign-in" }
+            guard account.type == "chatgpt", let plan = account.planType,
+                  plan.range(of: #"^[a-zA-Z0-9_-]{1,32}$"#, options: .regularExpression) != nil else { return nil }
+            return "ChatGPT " + plan.replacingOccurrences(of: "_", with: " ").capitalized
+        }.value
+    }
+
+    private struct AccountResult: Decodable {
+        struct Account: Decodable {
+            let type: String
+            let planType: String?
+        }
+        let account: Account?
     }
 
     private enum Failure: Error {
@@ -67,7 +89,7 @@ struct CodexQuotaClient: Sendable {
         return QuotaSnapshot(providers: [ProviderQuota(id: .codex, updatedAt: date, windows: windows)])
     }
 
-    private static func read() throws -> QuotaSnapshot {
+    private static func read(message: String) throws -> Data {
         let process = Process()
         let input = Pipe()
         let output = Pipe()
@@ -111,8 +133,8 @@ struct CodexQuotaClient: Sendable {
         guard try JSONDecoder().decode(Reply<Acknowledgement>.self, from: initialization).result != nil else {
             throw Failure.unsupportedReply
         }
-        try writer.write(contentsOf: Data("{\"method\":\"initialized\"}\n{\"method\":\"account/rateLimits/read\",\"id\":1}\n".utf8))
-        return try decodeSnapshot(from: readerState.response(id: 1), at: .now)
+        try writer.write(contentsOf: Data((#"{"method":"initialized"}"# + "\n" + message + "\n").utf8))
+        return try readerState.response(id: 1)
     }
 
     private struct ResponseReader {

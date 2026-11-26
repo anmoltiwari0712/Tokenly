@@ -5,6 +5,7 @@ struct BillingDashboard: View {
     let usage: UsageOverviewModel
     let quotas: QuotaMonitor
     let projects: ProjectAnalyticsModel
+    let billing: LiveBillingMonitor
 
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("billingCurrency") private var preferredCurrency = "USD"
@@ -20,6 +21,9 @@ struct BillingDashboard: View {
     @State private var reportIssue = false
     @State private var snapshotEditor: APIBillingSnapshot?
     @State private var showAllProjects = false
+    @State private var connectionEditor: BillingConnection?
+    @State private var disconnecting: BillingConnection?
+    @State private var showDetectedAccounts = true
 
     private struct ReportQuery: Equatable {
         let range: OverviewRange
@@ -43,7 +47,11 @@ struct BillingDashboard: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                currencyPicker
+                ViewThatFits(in: .horizontal) {
+                    HStack { providerPicker; rangePicker; Spacer(minLength: 8); currencyPicker }
+                    VStack(alignment: .leading, spacing: 8) { providerPicker; rangePicker; currencyPicker }
+                }
+                connectedBilling
                 if let issue {
                     Label(issue, systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
                 }
@@ -67,6 +75,9 @@ struct BillingDashboard: View {
         .task(id: ReportQuery(range: range, provider: provider, revision: projects.financeRevision)) {
             await loadFinance()
         }
+        .sheet(item: $connectionEditor) { source in
+            BillingConnectionSheet(source: source, billing: billing) { connectionEditor = nil }
+        }
         .sheet(item: $snapshotEditor) { entry in
             APIBillingEditor(snapshot: entry, isSaving: isSaving) { draft in
                 perform { try await BillingLedgerStore.shared.save(draft) }
@@ -77,16 +88,98 @@ struct BillingDashboard: View {
                 save(draft)
             }
         }
-        .confirmationDialog("Remove this billing record?", isPresented: Binding(
-            get: { removal != nil }, set: { if !$0 { removal = nil } }
-        ), presenting: removal) { entry in
-            Button("Remove", role: .destructive) { remove(entry) }
+        .confirmationDialog(disconnecting == nil ? "Remove this billing record?" : "Disconnect billing in Tokenly?",
+            isPresented: Binding(get: { removal != nil || disconnecting != nil },
+                                 set: { if !$0 { removal = nil; disconnecting = nil } })
+        ) {
+            if let disconnecting {
+                Button("Disconnect", role: .destructive) { Task { await billing.disconnect(disconnecting) } }
+            } else if let removal {
+                Button("Remove", role: .destructive) { remove(removal) }
+            }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             if case .success(let file) = result {
                 perform(failure: "Couldn’t import this file. Choose a complete, unpaginated OpenAI Costs API response.") {
                     try await BillingLedgerStore.shared.importOpenAIReport(file)
                 }
+            }
+        }
+    }
+
+    private var connectedBilling: some View {
+        section("Billing connections") {
+            HStack {
+                Text("Reported costs use complete billing days.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Refresh", systemImage: "arrow.clockwise") { Task { await billing.refresh() } }
+                    .disabled(!billing.busy.isEmpty || billing.checkingAccounts)
+            }
+            ForEach(BillingConnection.allCases.filter { $0.matches(provider) }) { source in
+                Divider()
+                connectionRow(source)
+            }
+            Divider()
+            DisclosureGroup("Detected accounts and credits", isExpanded: $showDetectedAccounts) {
+                VStack(alignment: .leading, spacing: 8) {
+                    metric("Codex · Account", billing.codexPlan ?? "Plan unavailable")
+                    metric("Claude Code · Account", billing.claudePlan ?? "Sign-in unavailable")
+                    metric("Antigravity · AI credits", billing.antigravityCredits?.formatted() ?? "Unavailable")
+                    if let observed = billing.creditsObservedAt {
+                        Text("Antigravity CLI · \(observed.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text("Subscription charges and renewal dates come from your billing portal or a manually tracked plan.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Link("ChatGPT billing", destination: URL(string: "https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform")!)
+                        Link("Claude billing", destination: URL(string: "https://support.claude.com/en/articles/8325618-paid-plan-billing-faqs")!)
+                        Link("Google AI plans", destination: URL(string: "https://antigravity.google/docs/plans")!)
+                    }.font(.caption)
+                }.padding(.top, 8)
+            }
+        }
+    }
+
+    private func connectionRow(_ source: BillingConnection) -> some View {
+        let report = billing.reports[source]
+        let connected = billing.connected.contains(source)
+        let loading = billing.busy.contains(source)
+        let status = loading ? "Checking…" : connected ? "Connected" : "Setup required"
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(source.title).font(.callout.weight(.semibold))
+                    Text(source.detail).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if connected {
+                    Menu {
+                        Button("Replace connection…") { connectionEditor = source }
+                        Button("Disconnect…", role: .destructive) { disconnecting = source }
+                    } label: {
+                        Label("Manage \(source.title)", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                    }.fixedSize().disabled(loading)
+                } else {
+                    Button("Connect…") { connectionEditor = source }
+                        .accessibilityLabel("Connect \(source.title)").disabled(loading)
+                }
+            }
+            let amounts = report?.amounts(starting: start, through: now) ?? [:]
+            let value = amounts.isEmpty ? (report == nil ? "Spending unavailable" : "No cost rows for this range")
+                : money(amounts.map { ($0.key, $0.value) })
+            metric(status, value)
+            if let report {
+                Text("Last fetched \(report.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let coverage = report.coverage {
+                    Text("Coverage \(coverage.start.formatted(date: .abbreviated, time: .omitted)) – \(coverage.end.formatted(date: .abbreviated, time: .omitted)) (end exclusive)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let issue = billing.issues[source] {
+                Label(issue, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -234,10 +327,6 @@ struct BillingDashboard: View {
             }
 
             Divider()
-            ViewThatFits(in: .horizontal) {
-                HStack { providerPicker; rangePicker }
-                VStack(alignment: .leading, spacing: 8) { providerPicker; rangePicker }
-            }
             Text("Actual API spending").font(.callout.weight(.semibold))
             metric("Manually recorded API charges", manualTotal(charges.filter { $0.kind == .api }))
             ForEach(providers, id: \.self) { provider in
@@ -248,7 +337,7 @@ struct BillingDashboard: View {
             if provider == nil || provider == .codex {
                 if let report = ledger.openAIReport, let first = report.first, let last = report.last {
                     let buckets = report.filter { $0.start >= (start ?? .distantPast) && $0.end <= now }
-                    metric("OpenAI organization report", money(buckets.flatMap { $0.amounts.map { ($0.key, $0.value) } }))
+                    metric("OpenAI organization report · saved file", money(buckets.flatMap { $0.amounts.map { ($0.key, $0.value) } }))
                     Text("Imported coverage \(first.start.formatted(date: .abbreviated, time: .omitted)) – \(last.end.formatted(date: .abbreviated, time: .omitted)) (end exclusive). Totals include complete report buckets within the selected range.")
                         .font(.caption).foregroundStyle(.secondary)
                 }

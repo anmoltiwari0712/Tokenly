@@ -6,6 +6,7 @@ struct MainWindowView: View {
     let quotaMonitor: QuotaMonitor
     let usage: UsageOverviewModel
     let projects: ProjectAnalyticsModel
+    let billing: LiveBillingMonitor
     @State private var overviewRange: OverviewRange = .week
 
     var body: some View {
@@ -47,7 +48,7 @@ struct MainWindowView: View {
                 } else if page == .projects {
                     ProjectsDashboard(model: projects, usage: usage)
                 } else if page == .finances {
-                    BillingDashboard(usage: usage, quotas: quotaMonitor, projects: projects)
+                    BillingDashboard(usage: usage, quotas: quotaMonitor, projects: projects, billing: billing)
                 } else {
                     pagePlaceholder(for: page, palette: palette)
                 }

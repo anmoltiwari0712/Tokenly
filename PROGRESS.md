@@ -9,7 +9,8 @@
 - **Outstanding verification** Signed app and widget delivery, Notification Center delivery, and the menu bar item with the main window closed. Claude Code is signed out and has no saved local transcripts. Antigravity sessions without a verified workspace remain Unassigned, and older transcripts with no metering expose unavailable counts. Gemini CLI history supports the verified main-session JSONL format.
 - **Milestone 12** Finances combines subscription tracking and value analysis, timestamped manual API balances, actual spending, and project cost accounting. Saved OpenAI organization reports and locally recorded charges remain available. The currency preference preserves original denominations.
 - **Finances verification** The standalone build and all 40 tests passed. The native app showed all four sections, an existing plan with quota usage, the API balance form, and project totals that responded to the date filter. Synthetic tests verified the 7.43× comparison, mixed-currency and free-plan cases, ledger compatibility, and corrected project attribution.
-- **Most recent relevant commit** `Unify billing and project value in Finances`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
+- **Connected billing** Finances now has live billing connectors for OpenAI, Claude Console, and Google Cloud billing exports. The macOS app detected the signed-in Codex plan and showed Antigravity AI credits. The three organization connections still require an authorized key or a configured Google billing table on this Mac. The standalone app built, and all 43 tests passed.
+- **Most recent relevant commit** `Connect live billing sources in Finances`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
 
 ## Start Milestone 13 when assigned
 

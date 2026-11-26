@@ -3,6 +3,39 @@ import Testing
 @testable import TokenlyData
 
 struct BillingTests {
+    @Test func normalizesAnthropicFractionalCentsAndSelectsWholeBillingDays() throws {
+        let data = Data("""
+            {"data":[{"starting_at":"2026-11-25T00:00:00Z","ending_at":"2026-11-26T00:00:00Z",
+                      "cost":{"amount":"123.456789","currency":"USD"}}],"has_more":false}
+            """.utf8)
+        let page = try JSONDecoder().decode(LiveBillingClient.AnthropicPage.self, from: data)
+        let buckets = try LiveBillingClient.normalizeAnthropic(page.data)
+        let bucket = try #require(buckets.first)
+        let report = LiveBillingReport(fetchedAt: .now, coverage: nil, buckets: buckets)
+        #expect(report.amounts(starting: bucket.start, through: bucket.end)["USD"] == Decimal(string: "1.23456789"))
+        #expect(report.amounts(starting: bucket.start.addingTimeInterval(1), through: bucket.end).isEmpty)
+        #expect(throws: LiveBillingError.self) { try LiveBillingClient.normalizeAnthropic(page.data + page.data) }
+    }
+
+    @Test func decodesGoogleBillingRowsInTableOrderAndRejectsRepeatedDays() throws {
+        let data = Data(#"{"rows":[{"f":[{"v":"INR"},{"v":"-0.03"},{"v":"2026-11-25"}]}]}"#.utf8)
+        let page = try JSONDecoder().decode(LiveBillingClient.GooglePage.self, from: data)
+        let rows = try #require(page.rows)
+        let columns = ["currency", "net_cost", "date"]
+        let buckets = try LiveBillingClient.normalizeGoogle(rows, columns: columns)
+        #expect(buckets.first?.amounts["INR"] == Decimal(string: "-0.03"))
+        #expect(throws: LiveBillingError.self) { try LiveBillingClient.normalizeGoogle(rows + rows, columns: columns) }
+        #expect(throws: LiveBillingError.self) { try LiveBillingClient.googleTable("example-project./dataset.table") }
+    }
+
+    @Test func acceptsOnlyReadOnlyAntigravityCreditReplies() throws {
+        let json = #"{"status":"SUCCESS","num_turns":0,"command":{"name":"credits","data":{"remaining_credits":0,"upgrade_uri":"https://example.invalid"}}}"#
+        #expect(try AntigravityQuotaClient.decodeCredits(Data(json.utf8)) == 0)
+        #expect(throws: AntigravityQuotaClient.Failure.self) {
+            try AntigravityQuotaClient.decodeCredits(Data(json.replacingOccurrences(of: #"num_turns":0"#, with: #"num_turns":1"#).utf8))
+        }
+    }
+
     @Test func comparesPlanPriceOnlyWithMatchingCurrencyAndProviderCoverage() throws {
         let plan = TrackedSubscription(provider: .codex, name: "Fixture", amount: 20, currencyCode: "USD",
                                        cadence: .monthly, renewal: nil)

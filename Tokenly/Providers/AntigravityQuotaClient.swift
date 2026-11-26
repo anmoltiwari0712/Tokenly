@@ -7,25 +7,54 @@ struct AntigravityQuotaClient: Sendable {
     }
 
     func fetch() async throws -> ProviderQuota {
-        try await Task.detached(priority: .utility) {
-            let files = FileManager.default
-            let home = files.homeDirectoryForCurrentUser
-            let environment = ProcessInfo.processInfo.environment
-            let directories = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
-                .filter { $0.hasPrefix("/") } + [home.appendingPathComponent(".local/bin").path, "/opt/homebrew/bin", "/usr/local/bin"]
-            guard let executable = directories.map({ URL(fileURLWithPath: $0).appendingPathComponent("agy") })
-                .first(where: { files.isExecutableFile(atPath: $0.path) }) else { throw Failure.executableUnavailable }
+        try Self.decode(try await command("/quota"), at: .now)
+    }
 
+    func fetchCredits() async throws -> Int64? {
+        try Self.decodeCredits(try await command("/credits"))
+    }
+
+    static func decodeCredits(_ data: Data) throws -> Int64? {
+        struct Reply: Decodable {
+            struct Command: Decodable {
+                struct Balance: Decodable { let remainingCredits: Int64? }
+                let name: String
+                let data: Balance
+            }
+            let status: String
+            let numTurns: Int
+            let command: Command
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let reply = try decoder.decode(Reply.self, from: data)
+        guard reply.status == "SUCCESS", reply.numTurns == 0, reply.command.name == "credits" else {
+            throw Failure.unreadableReply
+        }
+        return reply.command.data.remainingCredits.flatMap { $0 >= 0 ? $0 : nil }
+    }
+
+    private func command(_ command: String) async throws -> Data {
+        try await Task.detached(priority: .utility) {
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            guard let executable = Self.findExecutable("agy") else { throw Failure.executableUnavailable }
             let observedVersion = try Self.execute(executable, ["--version"], directory: home, timeout: 5)
             guard let version = String(data: observedVersion, encoding: .utf8), Self.supportsQuota(version) else {
                 throw Failure.unsupportedVersion
             }
-
-            // Google handles this built-in slash command before any agent turn.
-            let reply = try Self.execute(executable, ["-p", "/quota", "--output-format", "json"],
-                                         directory: home, timeout: 30)
-            return try Self.decode(reply, at: .now)
+            // Built-in slash commands return locally without starting an agent turn.
+            return try Self.execute(executable, ["-p", command, "--output-format", "json"], directory: home, timeout: 30)
         }.value
+    }
+
+    static func findExecutable(_ name: String) -> URL? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let directories = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+            .filter { $0.hasPrefix("/") } + [home.appendingPathComponent(".local/bin").path,
+                home.appendingPathComponent("google-cloud-sdk/bin").path,
+                "/opt/homebrew/bin", "/usr/local/bin", "/opt/homebrew/Caskroom/gcloud-cli/latest/google-cloud-sdk/bin"]
+        return directories.map { URL(fileURLWithPath: $0).appendingPathComponent(name) }
+            .first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
     static func supportsQuota(_ version: String) -> Bool {
@@ -96,7 +125,7 @@ struct AntigravityQuotaClient: Sendable {
         return ProviderQuota(id: .antigravity, updatedAt: date, windows: windows)
     }
 
-    private static func execute(_ executable: URL, _ arguments: [String], directory: URL,
+    static func execute(_ executable: URL, _ arguments: [String], directory: URL,
                                 timeout: Int) throws -> Data {
         let process = Process()
         let output = Pipe()
@@ -107,6 +136,7 @@ struct AntigravityQuotaClient: Sendable {
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = directory
+        process.environment = ProcessInfo.processInfo.environment.merging(["CLOUDSDK_CORE_DISABLE_PROMPTS": "1"]) { _, new in new }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

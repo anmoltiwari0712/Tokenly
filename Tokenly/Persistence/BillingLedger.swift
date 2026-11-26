@@ -122,25 +122,26 @@ struct ImportedAPICost: Codable, Sendable {
 }
 
 enum OpenAICostReport {
-    private struct Page: Decodable {
+    struct Page: Decodable {
         let object: String
         let has_more: Bool
+        let next_page: String?
         let data: [Bucket]
     }
 
-    private struct Bucket: Decodable {
+    struct Bucket: Decodable {
         let object: String
         let start_time: Int64
         let end_time: Int64
         let results: [Result]
     }
 
-    private struct Result: Decodable {
+    struct Result: Decodable {
         let object: String
         let amount: Amount
     }
 
-    private struct Amount: Decodable {
+    struct Amount: Decodable {
         let value: Decimal
         let currency: String
     }
@@ -149,8 +150,13 @@ enum OpenAICostReport {
         let error = CocoaError(.fileReadCorruptFile)
         let page = try JSONDecoder().decode(Page.self, from: bytes)
         guard page.object == "page", !page.has_more, !page.data.isEmpty else { throw error }
+        return try normalize(page.data)
+    }
+
+    static func normalize(_ buckets: [Bucket]) throws -> [ImportedAPICost] {
+        let error = CocoaError(.fileReadCorruptFile)
         var previousEnd: Int64 = 0
-        return try page.data.sorted { $0.start_time < $1.start_time }.map { bucket in
+        return try buckets.sorted { $0.start_time < $1.start_time }.map { bucket in
             guard bucket.object == "bucket", bucket.start_time > 0, bucket.start_time >= previousEnd,
                   bucket.end_time > bucket.start_time, bucket.end_time <= 32_503_680_000 else { throw error }
             previousEnd = bucket.end_time
