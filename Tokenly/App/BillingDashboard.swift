@@ -271,18 +271,24 @@ struct BillingDashboard: View {
                 Button("Add plan", systemImage: "plus") { editor = .plan(nil) }.disabled(isSaving)
             }
             if ledger.subscriptions.isEmpty {
-                Text("No tracked plans. Add a plan to track its price and renewal.")
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView {
+                    Label("No tracked subscriptions", systemImage: "creditcard")
+                } description: {
+                    Text("Track a plan’s price and renewal, or check your connected billing sources.")
+                } actions: {
+                    Button("View billing connections") { sectionSelection = .connections }
+                }
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 24) { subscriptionTotals(ledger.subscriptions) }
                     VStack(alignment: .leading, spacing: 12) { subscriptionTotals(ledger.subscriptions) }
                 }
-                Text("Based on your tracked plan prices. Recorded payments appear below.")
+                Text("Monthly share is calculated within each plan’s currency.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(sortedPlans(ledger.subscriptions)) { plan in
                     Divider()
                     HStack(alignment: .top, spacing: 12) {
+                        if let agent = plan.provider { AgentGlyph(provider: agent) }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(plan.name).font(.callout.weight(.semibold))
                             if let renewal = plan.renewal {
@@ -304,6 +310,13 @@ struct BillingDashboard: View {
                         } label: {
                             Label("Manage \(plan.name)", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
                         }.fixedSize().disabled(isSaving)
+                    }
+                    let total = ledger.subscriptions.filter { $0.currencyCode == plan.currencyCode }.reduce(Decimal.zero) { $0 + $1.monthlyAmount }
+                    if total > 0 {
+                        let fraction = NSDecimalNumber(decimal: plan.monthlyAmount / total).doubleValue
+                        ShareMeter(fraction: fraction, tint: plan.provider.map(palette.tint(for:)) ?? palette.accent)
+                        Text(fraction.formatted(.percent.precision(.fractionLength(0...1))) + " of monthly " + plan.currencyCode + " commitments")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -500,6 +513,14 @@ struct BillingDashboard: View {
                         VStack(alignment: .leading, spacing: 3) {
                             metric(projectName(id, in: finance),
                                    BillingAmount.summary(totals.estimatedCosts, requests: totals.requestCount))
+                            ForEach(totals.estimatedCosts.keys.sorted(), id: \.self) { currency in
+                                if let part = totals.estimatedCosts[currency], let total = finance.selectedRange.estimatedCosts[currency], total.amount > 0 {
+                                    let fraction = NSDecimalNumber(decimal: part.amount / total.amount).doubleValue
+                                    ShareMeter(fraction: fraction, tint: palette.accent)
+                                    Text(fraction.formatted(.percent.precision(.fractionLength(0...1))) + " of estimated " + currency + " value")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
                             if let tokens = totals.knownTokens {
                                 Text("\(tokens.formatted()) recorded tokens · \(totals.pricedRequests.formatted()) of \(totals.requestCount.formatted()) requests priced")
                                     .font(.caption).foregroundStyle(.secondary)
@@ -563,17 +584,10 @@ struct BillingDashboard: View {
     }
 
     private var providerPicker: some View {
-        Picker("Provider", selection: $provider) {
-            Text("All providers").tag(nil as ProviderID?)
-            ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag($0 as ProviderID?) }
-        }.fixedSize()
+        AgentFilterMenu(provider: $provider)
     }
 
-    private var rangePicker: some View {
-        Picker("Date range", selection: $range) {
-            ForEach(OverviewRange.allCases) { Text($0.rawValue).tag($0) }
-        }.pickerStyle(.segmented).labelsHidden().fixedSize()
-    }
+    private var rangePicker: some View { DashboardPeriodControl(selection: $range) }
 
     private var currencyPicker: some View {
         Picker("Preferred currency", selection: $preferredCurrency) {
