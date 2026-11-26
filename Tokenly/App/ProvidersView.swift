@@ -1,11 +1,12 @@
 import SwiftUI
 
 struct ProvidersView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var store: TokenlyStore
 
     @State private var localAgentFilter: TokenlyAgentId? = nil
-    @State private var expandedIds: Set<TokenlyAgentId> = [.antigravity]
+    @State private var expandedIds: Set<TokenlyAgentId> = []
     @State private var copiedId: TokenlyAgentId? = nil
     @State private var isRefreshing = false
 
@@ -19,15 +20,10 @@ struct ProvidersView: View {
         return store.upcomingResets.filter { $0.agentId == filter }
     }
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 20, alignment: .top),
-        GridItem(.flexible(), spacing: 20, alignment: .top)
-    ]
-
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             // Header
-            HStack(alignment: .bottom) {
+            TokenlyHeader {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Provider quotas")
                         .font(.system(size: 22, weight: .semibold))
@@ -36,9 +32,7 @@ struct ProvidersView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(TokenlyPalette.textSecondary)
                 }
-
-                Spacer()
-
+            } actions: {
                 HStack(spacing: 10) {
                     TokenlyAgentMenuPicker(selection: $localAgentFilter)
 
@@ -53,7 +47,7 @@ struct ProvidersView: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 11.5, weight: .medium))
                                 .rotationEffect(.degrees(isRefreshing ? 360 : 0))
-                                .animation(isRefreshing ? .linear(duration: 0.45) : .default, value: isRefreshing)
+                                .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: isRefreshing)
                             Text("Refresh live quotas")
                                 .font(.system(size: 12, weight: .medium))
                         }
@@ -72,7 +66,7 @@ struct ProvidersView: View {
             }
 
             // 2-Column Provider Cards Grid
-            LazyVGrid(columns: columns, spacing: 20) {
+            TokenlyCardGrid(minimumColumnWidth: 300) {
                 ForEach(visibleProviders) { provider in
                     providerCard(provider)
                 }
@@ -100,6 +94,12 @@ struct ProvidersView: View {
 
                 Divider().overlay(TokenlyPalette.divider)
 
+                if visibleResets.isEmpty {
+                    Text("No upcoming resets reported for this selection.")
+                        .font(.callout).foregroundStyle(TokenlyPalette.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                }
+
                 ForEach(Array(visibleResets.enumerated()), id: \.element.id) { index, item in
                     HStack {
                         HStack(spacing: 8) {
@@ -114,16 +114,16 @@ struct ProvidersView: View {
                             Text(item.windowLabel)
                                 .font(.system(size: 13))
                                 .foregroundStyle(TokenlyPalette.textSecondary)
-                                .lineLimit(1)
                         }
 
-                        Spacer()
+                        Spacer(minLength: 8)
 
                         let displayTime = item.countdownSeconds.map {
                             TokenlyFormat.countdown($0 - store.countdownOffsetSec)
                         } ?? item.resetText
 
                         Text(displayTime)
+                            .multilineTextAlignment(.trailing)
                             .font(.system(size: 12.5, weight: item.countdownSeconds != nil ? .semibold : .regular, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(item.countdownSeconds != nil ? TokenlyPalette.indigo : TokenlyPalette.textSecondary)
@@ -166,7 +166,8 @@ struct ProvidersView: View {
 
                     if let primary = provider.primaryWindow {
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text("\(primary.remainingPct.formatted(.number.precision(.fractionLength(0...1))))%")
+                            let percentage = primary.remainingPct.formatted(.number.precision(.fractionLength(0...1))) + "%"
+                            Text(percentage).tokenlyMetricTransition(percentage).fixedSize()
                                 .font(.system(size: 26, weight: .semibold, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.textPrimary)
@@ -196,11 +197,11 @@ struct ProvidersView: View {
 
                         HairlineProgressBar(progress: primary.remainingPct, color: swatch, height: 8)
 
-                        HStack {
-                            Text("Healthy")
+                        TokenlyHeader {
+                            Text(provider.status == .warning ? "Near limit" : "Healthy")
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(TokenlyPalette.green)
-                            Spacer()
+                                .foregroundStyle(provider.status == .warning ? TokenlyPalette.amber : TokenlyPalette.green)
+                        } actions: {
                             Text(primary.resetLabel)
                                 .font(.system(size: 12))
                                 .foregroundStyle(TokenlyPalette.textMuted)
@@ -212,8 +213,10 @@ struct ProvidersView: View {
 
                         VStack(alignment: .leading, spacing: 12) {
                             Button {
-                                if isExpanded { expandedIds.remove(provider.id) }
-                                else { expandedIds.insert(provider.id) }
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.23)) {
+                                    if isExpanded { expandedIds.remove(provider.id) }
+                                    else { expandedIds.insert(provider.id) }
+                                }
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
@@ -224,6 +227,7 @@ struct ProvidersView: View {
                                 .foregroundStyle(TokenlyPalette.textPrimary)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
                             if isExpanded {
                                 ForEach(provider.otherWindows) { win in
@@ -236,12 +240,19 @@ struct ProvidersView: View {
                                             Text(win.label)
                                                 .font(.system(size: 12))
                                                 .foregroundStyle(TokenlyPalette.textSecondary)
-                                                .lineLimit(1)
-                                            Spacer()
-                                            Text("\(win.remainingPct.formatted(.number.precision(.fractionLength(0...1))))% left · \(liveReset)")
-                                                .font(.system(size: 11.5, design: .monospaced))
-                                                .monospacedDigit()
-                                                .foregroundStyle(TokenlyPalette.textPrimary)
+                                            Spacer(minLength: 8)
+                                            let remaining = win.remainingPct.formatted(.number.precision(.fractionLength(0...1))) + "% left"
+                                            ViewThatFits(in: .horizontal) {
+                                                Text(remaining + " · " + liveReset).fixedSize()
+                                                VStack(alignment: .trailing, spacing: 3) {
+                                                    Text(remaining)
+                                                    Text(liveReset).foregroundStyle(TokenlyPalette.textMuted)
+                                                }
+                                            }
+                                            .font(.system(size: 11.5, design: .monospaced))
+                                            .monospacedDigit()
+                                            .multilineTextAlignment(.trailing)
+                                            .foregroundStyle(TokenlyPalette.textPrimary)
                                         }
                                         HairlineProgressBar(progress: win.remainingPct, color: swatch.opacity(0.78), height: 5)
                                     }
@@ -252,6 +263,7 @@ struct ProvidersView: View {
                 } else if let cmd = provider.setupCommand {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(cmd)
+                            .fixedSize(horizontal: false, vertical: true)
                             .font(.system(size: 11.5, design: .monospaced))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                             .padding(.horizontal, 12)
@@ -293,6 +305,7 @@ struct ProvidersView: View {
                 }
             }
             .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             Divider().overlay(TokenlyPalette.divider)
 

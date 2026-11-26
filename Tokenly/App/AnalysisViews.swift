@@ -43,28 +43,25 @@ struct FinancesView: View {
             }
 
             // 4-Column Financial KPI Strip
-            HStack(spacing: 0) {
+            TokenlyCardGrid(minimumColumnWidth: 190, maximumColumns: 4, spacing: 1) {
                 financeKpi(
                     label: "7-Day API-Equivalent Value",
                     value: String(format: "$%.2f", weeklyApiValue),
                     accent: TokenlyPalette.textPrimary,
                     sub: "3,125 of 3,147 responses priced (partial)"
                 )
-                Divider().overlay(TokenlyPalette.divider)
                 financeKpi(
                     label: "30-Day API Run-Rate",
                     value: String(format: "$%.2f", projected30dApiValue),
                     accent: TokenlyPalette.textPrimary,
                     sub: "At current 7-day pace ($12.13/day)"
                 )
-                Divider().overlay(TokenlyPalette.divider)
                 financeKpi(
                     label: "Subscription Value Delta",
                     value: String(format: "+$%.2f", max(0, netSubscriptionSavings)),
                     accent: TokenlyPalette.green,
                     sub: "vs $\(Int(monthlyPlanCost))/mo combined seat cost"
                 )
-                Divider().overlay(TokenlyPalette.divider)
                 financeKpi(
                     label: "Prompt Cache Cost Avoidance",
                     value: "97.7%",
@@ -72,10 +69,11 @@ struct FinancesView: View {
                     sub: "528.47M cached reads vs 12.45M fresh"
                 )
             }
+            .background(TokenlyPalette.divider)
             .tokenlySurface()
 
             // Cumulative Spend Chart + Seat Budget Benchmark
-            HStack(alignment: .top, spacing: 24) {
+            TokenlyCardGrid(minimumColumnWidth: 310, spacing: 24, firstColumnShare: 0.6) {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("7-Day Cumulative API-Equivalent Spend")
@@ -130,7 +128,7 @@ struct FinancesView: View {
                     }
                     .frame(height: 250)
                 }
-                .tokenlyCard()
+                .tokenlyCard(fillRow: true)
                 .frame(maxWidth: .infinity)
 
                 // Seat Budget Benchmark
@@ -184,8 +182,7 @@ struct FinancesView: View {
                             .foregroundStyle(TokenlyPalette.textMuted)
                     }
                 }
-                .tokenlyCard()
-                .frame(width: 340)
+                .tokenlyCard(fillRow: true)
             }
         }
     }
@@ -195,17 +192,18 @@ struct FinancesView: View {
             Text(label)
                 .font(.system(size: 12))
                 .foregroundStyle(TokenlyPalette.textSecondary)
-            Text(value)
+            Text(value).tokenlyMetricTransition(value)
                 .font(.system(size: 25, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(accent)
             Text(sub)
                 .font(.system(size: 12))
                 .foregroundStyle(TokenlyPalette.textSecondary)
-                .lineLimit(1)
+                .lineLimit(2)
         }
         .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(TokenlyPalette.surface)
     }
 }
 
@@ -427,7 +425,7 @@ struct WidgetsView: View {
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
 
-            HStack(alignment: .top, spacing: 24) {
+            TokenlyCardGrid(minimumColumnWidth: 310, spacing: 24, firstColumnShare: 0.6) {
                 // systemSmall Preview
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
@@ -466,8 +464,7 @@ struct WidgetsView: View {
                             .foregroundStyle(TokenlyPalette.indigo)
                     }
                 }
-                .tokenlyCard()
-                .frame(width: 280)
+                .tokenlyCard(fillRow: true)
 
                 // systemMedium Preview
                 VStack(alignment: .leading, spacing: 16) {
@@ -517,7 +514,8 @@ struct WidgetsView: View {
                                 VStack(spacing: 4) {
                                     RoundedRectangle(cornerRadius: 3)
                                         .fill(day.totalM == 0 ? TokenlyPalette.track : barColor)
-                                        .frame(height: max(4, CGFloat(pct) * 44))
+                                        .frame(height: 44)
+                                        .tokenlyBarFill(pct, anchor: .bottom)
                                     Text(String(day.dayShort.prefix(1)))
                                         .font(.system(size: 10, design: .monospaced))
                                         .foregroundStyle(TokenlyPalette.textMuted)
@@ -528,7 +526,7 @@ struct WidgetsView: View {
                         .frame(width: 220, height: 64, alignment: .bottom)
                     }
                 }
-                .tokenlyCard()
+                .tokenlyCard(fillRow: true)
                 .frame(maxWidth: .infinity)
             }
         }

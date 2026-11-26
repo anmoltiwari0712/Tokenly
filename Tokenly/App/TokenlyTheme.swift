@@ -5,10 +5,12 @@ import AppKit
 
 struct TokenlyCardModifier: ViewModifier {
     var padding: CGFloat = 20
+    var fillRow = false
 
     func body(content: Content) -> some View {
         content
             .padding(padding)
+            .frame(maxWidth: fillRow ? .infinity : nil, maxHeight: fillRow ? .infinity : nil, alignment: .topLeading)
             .background(TokenlyPalette.surface)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
@@ -19,8 +21,8 @@ struct TokenlyCardModifier: ViewModifier {
 }
 
 extension View {
-    func tokenlyCard(padding: CGFloat = 20) -> some View {
-        modifier(TokenlyCardModifier(padding: padding))
+    func tokenlyCard(padding: CGFloat = 20, fillRow: Bool = false) -> some View {
+        modifier(TokenlyCardModifier(padding: padding, fillRow: fillRow))
     }
 
     func tokenlySurface() -> some View {
@@ -100,16 +102,13 @@ struct HairlineProgressBar: View {
     var height: CGFloat = 6
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(TokenlyPalette.track)
-                Capsule()
-                    .fill(color)
-                    .frame(width: max(4, geo.size.width * CGFloat(min(max(progress, 0), 100) / 100.0)))
+        Capsule().fill(TokenlyPalette.track)
+            .overlay(alignment: .leading) {
+                Capsule().fill(color).tokenlyBarFill(progress / 100)
             }
-        }
-        .frame(height: height)
+            .clipShape(Capsule())
+            .frame(height: height)
+            .accessibilityHidden(true)
     }
 }
 
@@ -134,26 +133,41 @@ struct RangeSegmentedPicker: View {
     @Binding var selection: TokenlyRange
 
     var body: some View {
+        TokenlySegmentedControl(options: TokenlyRange.allCases, selection: $selection, title: "Date range", label: \.label)
+    }
+}
+
+struct TokenlySegmentedControl<Option: Hashable>: View {
+    let options: [Option]
+    @Binding var selection: Option
+    let title: String
+    let label: (Option) -> String
+
+    var body: some View {
         HStack(spacing: 2) {
-            ForEach(TokenlyRange.allCases) { range in
+            ForEach(options, id: \.self) { option in
                 Button {
-                    selection = range
+                    selection = option
                 } label: {
-                    Text(range.label)
+                    Text(label(option))
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(selection == range ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
+                        .foregroundStyle(selection == option ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(
-                            selection == range
+                            selection == option
                                 ? TokenlyPalette.segmentedActive
                                 : Color.clear
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option ? .isSelected : [])
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .fixedSize(horizontal: true, vertical: false)
         .padding(2)
         .frame(height: 28)
         .background(TokenlyPalette.segmentedBg)
@@ -204,6 +218,7 @@ struct TokenlyMenuPicker<Content: View>: View {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
         )
+        .accessibilityHidden(true)
         .overlay {
             Menu {
                 content()
@@ -214,6 +229,9 @@ struct TokenlyMenuPicker<Content: View>: View {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .accessibilityLabel(title)
+            .accessibilityValue(selectedLabel)
+            .help(title)
         }
     }
 }
@@ -259,5 +277,158 @@ struct TokenlyMeasureMenuPicker: View {
                 }
             }
         }
+    }
+}
+
+// Equalizes cards within each row and moves whole cards to a new row as space runs out.
+struct TokenlyCardGrid: Layout {
+    var minimumColumnWidth: CGFloat
+    var maximumColumns = 2
+    var spacing: CGFloat = 20
+    var firstColumnShare: CGFloat? = nil
+
+    private struct Arrangement {
+        let widths: [CGFloat]
+        let rowHeights: [CGFloat]
+
+        var columns: Int { widths.count }
+    }
+
+    private func arrangement(width: CGFloat, subviews: Subviews) -> Arrangement {
+        var columns = min(maximumColumns, max(1, Int((width + spacing) / (minimumColumnWidth + spacing))))
+        if maximumColumns == 4, columns == 3 { columns = 2 }
+        let available = max(0, width - CGFloat(columns - 1) * spacing)
+        var widths = Array(repeating: available / CGFloat(columns), count: columns)
+        if columns == 2, let firstColumnShare {
+            widths[0] = min(available - minimumColumnWidth, max(minimumColumnWidth, available * firstColumnShare))
+            widths[1] = available - widths[0]
+        }
+        var heights: [CGFloat] = []
+        for (index, view) in subviews.enumerated() {
+            let measured = view.sizeThatFits(ProposedViewSize(width: widths[index % columns], height: nil)).height
+            if index % columns == 0 {
+                heights.append(measured)
+            } else {
+                heights[heights.count - 1] = max(heights[heights.count - 1], measured)
+            }
+        }
+        return Arrangement(widths: widths, rowHeights: heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let fallback = minimumColumnWidth * CGFloat(maximumColumns) + CGFloat(maximumColumns - 1) * spacing
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? fallback
+        let layout = arrangement(width: width, subviews: subviews)
+        let height = layout.rowHeights.reduce(0, +) + CGFloat(max(0, layout.rowHeights.count - 1)) * spacing
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let layout = arrangement(width: bounds.width, subviews: subviews)
+        var x = bounds.minX
+        var y = bounds.minY
+        for (index, view) in subviews.enumerated() {
+            let column = index % layout.columns
+            let height = layout.rowHeights[index / layout.columns]
+            view.place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                       proposal: ProposedViewSize(width: layout.widths[column], height: height))
+            x += layout.widths[column] + spacing
+            if column == layout.columns - 1 {
+                x = bounds.minX
+                y += height + spacing
+            }
+        }
+    }
+}
+
+struct TokenlyHeader<Heading: View, Actions: View>: View {
+    @ViewBuilder let heading: () -> Heading
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 16) {
+                heading().fixedSize()
+                Spacer(minLength: 0)
+                actions().fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                heading().frame(maxWidth: .infinity, alignment: .leading)
+                actions()
+            }
+        }
+    }
+}
+
+extension View {
+    func tokenlyScrollableColumns(minWidth: CGFloat) -> some View {
+        ViewThatFits(in: .horizontal) {
+            frame(minWidth: minWidth)
+            ScrollView(.horizontal) {
+                frame(width: minWidth)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    func tokenlyMetricTransition(_ value: String) -> some View {
+        modifier(TokenlyMetricTransition(value: value))
+    }
+
+    func tokenlyBarFill(_ fraction: Double, anchor: UnitPoint = .leading) -> some View {
+        modifier(TokenlyBarFill(fraction: fraction, anchor: anchor))
+    }
+}
+
+private struct TokenlyMetricTransition: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let value: String
+
+    func body(content: Content) -> some View {
+        content.contentTransition(reduceMotion ? .identity : .numericText())
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: value)
+    }
+}
+
+private struct TokenlyBarFill: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+    let fraction: Double
+    let anchor: UnitPoint
+
+    func body(content: Content) -> some View {
+        let fill = fraction.isFinite ? min(1, max(0, fraction)) : 0
+        let scale = reduceMotion || appeared ? fill : 0
+        content
+            .scaleEffect(x: anchor == .bottom ? 1 : scale, y: anchor == .bottom ? scale : 1, anchor: anchor)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.42), value: scale)
+            .onAppear { appeared = true }
+    }
+}
+
+struct TokenlyCompositionBar: View {
+    struct Segment {
+        let amount: Double
+        let color: Color
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let segments: [Segment]
+
+    var body: some View {
+        let total = segments.reduce(0) { $0 + max(0, $1.amount) }
+        GeometryReader { geometry in
+            Capsule().fill(TokenlyPalette.track)
+                .overlay(alignment: .leading) {
+                    HStack(spacing: 0) {
+                        ForEach(segments.indices, id: \.self) { index in
+                            let segment = segments[index]
+                            Rectangle().fill(segment.color)
+                                .frame(width: total > 0 ? geometry.size.width * (max(0, segment.amount) / total) : 0)
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: segments.map(\.amount))
+                    .tokenlyBarFill(total > 0 ? 1 : 0)
+                }.clipShape(Capsule())
+        }.frame(height: 10).accessibilityHidden(true)
     }
 }

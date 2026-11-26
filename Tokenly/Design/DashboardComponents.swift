@@ -188,12 +188,13 @@ struct ShareMeter: View {
 
     var body: some View {
         let trackColor = referenceDashboard ? (scheme == .dark ? Color(red: 0x22/255.0, green: 0x27/255.0, blue: 0x32/255.0) : Color(red: 0xEC/255.0, green: 0xEE/255.0, blue: 0xF2/255.0)) : Color.secondary.opacity(0.15)
-        GeometryReader { geometry in
-            Capsule().fill(trackColor)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(tint).frame(width: geometry.size.width * min(1, max(0, fraction)))
-                }
-        }.frame(height: height).accessibilityHidden(true)
+        Capsule().fill(trackColor)
+            .overlay(alignment: .leading) {
+                Capsule().fill(tint).tokenlyBarFill(fraction)
+            }
+            .clipShape(Capsule())
+            .frame(height: height)
+            .accessibilityHidden(true)
     }
 }
 

@@ -2,6 +2,7 @@ import SwiftUI
 import Charts
 
 struct OverviewView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var store: TokenlyStore
 
@@ -203,7 +204,7 @@ struct OverviewView: View {
     // MARK: - Header & Controls
 
     private var headerControls: some View {
-        HStack(alignment: .bottom) {
+        TokenlyHeader {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Usage overview")
                     .font(.system(size: 22, weight: .semibold))
@@ -212,21 +213,21 @@ struct OverviewView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
-
-            Spacer()
-
-            HStack(spacing: 10) {
-                TokenlyAgentMenuPicker(selection: $store.agentFilter)
-
-                RangeSegmentedPicker(selection: $store.range)
+        } actions: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { agentMenu; rangePicker }.fixedSize()
+                VStack(alignment: .leading, spacing: 8) { agentMenu; rangePicker }
             }
         }
     }
 
+    private var agentMenu: some View { TokenlyAgentMenuPicker(selection: $store.agentFilter) }
+    private var rangePicker: some View { RangeSegmentedPicker(selection: $store.range) }
+
     // MARK: - 4-Column Hairline KPI Ledger
 
     private var kpiLedgerStrip: some View {
-        HStack(spacing: 0) {
+        TokenlyCardGrid(minimumColumnWidth: 185, maximumColumns: 4, spacing: 1) {
             kpiCell(
                 title: "Input tokens",
                 trailingText: "\(String(format: "%.1f", stats.inputShare))% share",
@@ -234,7 +235,6 @@ struct OverviewView: View {
                 value: TokenlyFormat.volume(stats.inputM),
                 subtitle: "\(String(format: "%.1f", stats.cacheShare))% served from prompt cache"
             )
-            Divider().overlay(TokenlyPalette.divider)
             kpiCell(
                 title: "Output tokens",
                 trailingText: "\(String(format: "%.1f", stats.outputShare))% share",
@@ -242,7 +242,6 @@ struct OverviewView: View {
                 value: TokenlyFormat.volume(stats.outputM),
                 subtitle: "Includes \(String(format: "%.2f", stats.reasoningK))K reasoning tokens"
             )
-            Divider().overlay(TokenlyPalette.divider)
             kpiActionCell(
                 title: "Responses",
                 actionLabel: "Inspect log",
@@ -250,7 +249,6 @@ struct OverviewView: View {
                 value: stats.responses.formatted(),
                 subtitle: "\(stats.sessionsCount) identified sessions · \(stats.pricedResponses.formatted()) priced"
             )
-            Divider().overlay(TokenlyPalette.divider)
             kpiActionCell(
                 title: "Active projects",
                 actionLabel: "Directory",
@@ -261,6 +259,7 @@ struct OverviewView: View {
                     : "With attributed usage · 253.76M unassigned"
             )
         }
+        .background(TokenlyPalette.divider)
         .tokenlySurface()
     }
 
@@ -282,17 +281,18 @@ struct OverviewView: View {
                     .monospacedDigit()
                     .foregroundStyle(trailingColor)
             }
-            Text(value)
+            Text(value).tokenlyMetricTransition(value)
                 .font(.system(size: 26, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundStyle(TokenlyPalette.textPrimary)
             Text(subtitle)
                 .font(.system(size: 12))
                 .foregroundStyle(TokenlyPalette.textSecondary)
-                .lineLimit(1)
+                .lineLimit(2)
         }
         .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(TokenlyPalette.surface)
     }
 
     private func kpiActionCell(
@@ -313,29 +313,30 @@ struct OverviewView: View {
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(TokenlyPalette.blue)
             }
-            Text(value)
+            Text(value).tokenlyMetricTransition(value)
                 .font(.system(size: 26, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
                 .foregroundStyle(TokenlyPalette.textPrimary)
             Text(subtitle)
                 .font(.system(size: 12))
                 .foregroundStyle(TokenlyPalette.textSecondary)
-                .lineLimit(1)
+                .lineLimit(2)
         }
         .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(TokenlyPalette.surface)
     }
 
     // MARK: - Hero Split: Unified Chart + Agent Mix Donut
 
     private var heroSplitSection: some View {
-        HStack(alignment: .top, spacing: 24) {
+        TokenlyCardGrid(minimumColumnWidth: 320, spacing: 24, firstColumnShare: 0.69) {
             // Left: Unified Recorded Tokens & Agent Comparison Chart
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .center) {
+                TokenlyHeader {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(heroHeadlineValue)
+                            Text(heroHeadlineValue).tokenlyMetricTransition(heroHeadlineValue)
                                 .font(.system(size: 24, weight: .semibold, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.textPrimary)
@@ -350,73 +351,17 @@ struct OverviewView: View {
                             .foregroundStyle(TokenlyPalette.textSecondary)
                     }
 
-                    Spacer()
-
-                    HStack(alignment: .center, spacing: 8) {
-                        TokenlyMeasureMenuPicker(selection: $measure)
-
-                        HStack(spacing: 2) {
-                            ForEach(ChartStyleMode.allCases) { mode in
-                                Button {
-                                    chartStyle = mode
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: mode == .area ? "chart.xyaxis.line" : "chart.bar.fill")
-                                            .font(.system(size: 11))
-                                        Text(mode.label)
-                                            .font(.system(size: 11.5, weight: .medium))
-                                    }
-                                    .foregroundStyle(chartStyle == mode ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(chartStyle == mode ? TokenlyPalette.segmentedActive : Color.clear)
-                                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(2)
-                        .frame(height: 28)
-                        .background(TokenlyPalette.segmentedBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
-                        )
+                } actions: {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { measureMenu; chartStylePicker }.fixedSize()
+                        VStack(alignment: .leading, spacing: 8) { measureMenu; chartStylePicker }
                     }
                 }
 
                 Divider().overlay(TokenlyPalette.divider)
 
-                // Clickable Agent Legend
-                HStack {
-                    HStack(spacing: 16) {
-                        ForEach(TokenlyAgentId.allCases) { agent in
-                            let isHidden = hiddenAgents.contains(agent)
-                            Button {
-                                toggleAgent(agent)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .fill(agent.tint(for: colorScheme))
-                                        .frame(width: 10, height: 10)
-                                    Text(agent.displayName)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .strikethrough(isHidden)
-                                        .foregroundStyle(isHidden ? TokenlyPalette.textMuted : TokenlyPalette.textPrimary)
-                                }
-                                .opacity(isHidden ? 0.4 : 1.0)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    Spacer()
-                    Text(store.range == .sevenDays ? "20–26 Nov" : (store.range == .today ? "26 Nov" : store.range.label))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(TokenlyPalette.textMuted)
-                }
+                chartLegend
 
-                // Swift Charts Trajectory / Stacked Bar
                 Chart {
                     if chartStyle == .area || measure != .tokens {
                         ForEach(filteredSeries) { pt in
@@ -428,7 +373,7 @@ struct OverviewView: View {
                                 x: .value("Date", pt.xLabel),
                                 y: .value("Value", yVal)
                             )
-                            .interpolationMethod(.catmullRom)
+                            .interpolationMethod(.monotone)
                             .foregroundStyle(
                                 LinearGradient(
                                     colors: [chartPrimaryColor.opacity(0.24), chartPrimaryColor.opacity(0.01)],
@@ -441,7 +386,7 @@ struct OverviewView: View {
                                 x: .value("Date", pt.xLabel),
                                 y: .value("Value", yVal)
                             )
-                            .interpolationMethod(.catmullRom)
+                            .interpolationMethod(.monotone)
                             .lineStyle(StrokeStyle(lineWidth: 2))
                             .foregroundStyle(chartPrimaryColor)
                         }
@@ -494,11 +439,13 @@ struct OverviewView: View {
                             .foregroundStyle(TokenlyPalette.textMuted)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .frame(minHeight: 260)
+                .frame(height: 260)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: store.range)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: store.agentFilter)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: hiddenAgents)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: measure)
             }
-            .tokenlyCard()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .tokenlyCard(fillRow: true)
 
             // Right: Agent Mix Donut
             VStack(alignment: .leading, spacing: 14) {
@@ -540,7 +487,7 @@ struct OverviewView: View {
                     }
 
                     VStack(spacing: 2) {
-                        Text("\(stats.activeAgentCount)")
+                        Text("\(stats.activeAgentCount)").tokenlyMetricTransition(String(stats.activeAgentCount))
                             .font(.system(size: 24, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textPrimary)
@@ -549,6 +496,8 @@ struct OverviewView: View {
                             .foregroundStyle(TokenlyPalette.textMuted)
                     }
                 }
+                .frame(height: 164)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.36), value: donutSlices.map(\.value))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
 
@@ -599,17 +548,64 @@ struct OverviewView: View {
                     }
                 }
             }
-            .tokenlyCard()
-            .frame(width: 340)
-            .frame(maxHeight: .infinity)
+            .tokenlyCard(fillRow: true)
         }
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var measureMenu: some View { TokenlyMeasureMenuPicker(selection: $measure) }
+
+    private var chartStylePicker: some View {
+        HStack(spacing: 2) {
+            ForEach(ChartStyleMode.allCases) { mode in
+                Button {
+                    chartStyle = mode
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: mode == .area ? "chart.xyaxis.line" : "chart.bar.fill")
+                            .font(.system(size: 11))
+                        Text(mode.label)
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .foregroundStyle(chartStyle == mode ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(chartStyle == mode ? TokenlyPalette.segmentedActive : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .frame(height: 28)
+        .background(TokenlyPalette.segmentedBg)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
+        )
+        .fixedSize()
+    }
+
+    private var chartLegend: some View {
+        TokenlyCardGrid(minimumColumnWidth: 108, maximumColumns: 4, spacing: 6) {
+            ForEach(TokenlyAgentId.allCases) { agent in
+                let hidden = hiddenAgents.contains(agent)
+                Button { toggleAgent(agent) } label: {
+                    HStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 2).fill(agent.tint(for: colorScheme)).frame(width: 10, height: 10)
+                        Text(agent.displayName).font(.system(size: 12, weight: .medium)).strikethrough(hidden)
+                    }
+                    .foregroundStyle(hidden ? TokenlyPalette.textMuted : TokenlyPalette.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityValue(hidden ? "Hidden" : "Shown")
+            }
+        }
     }
 
     // MARK: - Mid Split: Project Usage + Token Composition
 
     private var midSplitSection: some View {
-        HStack(alignment: .top, spacing: 24) {
+        TokenlyCardGrid(minimumColumnWidth: 324, spacing: 24, firstColumnShare: nil) {
             // Project Usage
             VStack(spacing: 0) {
                 HStack {
@@ -716,8 +712,8 @@ struct OverviewView: View {
                 .padding(20)
                 .frame(maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .tokenlySurface()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Token Composition
             VStack(spacing: 0) {
@@ -742,23 +738,11 @@ struct OverviewView: View {
 
                 VStack(spacing: 16) {
                     // Proportional bar
-                    GeometryReader { geo in
-                        let denom = stats.totalM
-                        if denom > 0 {
-                            let freshW = max(stats.freshInputM > 0 ? 8 : 0, geo.size.width * CGFloat(stats.freshInputM / denom))
-                            let outputW = max(stats.outputM > 0 ? 6 : 0, geo.size.width * CGFloat(stats.outputM / denom))
-                            let cacheW = max(0, geo.size.width - freshW - outputW - (stats.freshInputM > 0 && stats.outputM > 0 ? 4 : 0))
-                            HStack(spacing: 2) {
-                                if stats.freshInputM > 0 { Rectangle().fill(TokenlyPalette.blue).frame(width: freshW) }
-                                if stats.cacheReadsM > 0 { Rectangle().fill(TokenlyPalette.green).frame(width: cacheW) }
-                                if stats.outputM > 0 { Rectangle().fill(TokenlyPalette.indigo).frame(width: outputW) }
-                            }
-                            .clipShape(Capsule())
-                        } else {
-                            Capsule().fill(TokenlyPalette.track)
-                        }
-                    }
-                    .frame(height: 10)
+                    TokenlyCompositionBar(segments: [
+                        .init(amount: stats.freshInputM, color: TokenlyPalette.blue),
+                        .init(amount: stats.cacheReadsM, color: TokenlyPalette.green),
+                        .init(amount: stats.outputM, color: TokenlyPalette.indigo)
+                    ])
 
                     VStack(spacing: 0) {
                         compositionRow("Fresh input", value: TokenlyFormat.volume(stats.freshInputM), color: TokenlyPalette.blue)
@@ -800,16 +784,15 @@ struct OverviewView: View {
                 .padding(20)
                 .frame(maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .tokenlySurface()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Bottom Split: Model Usage + Estimated API Value & Quotas
 
     private var bottomSplitSection: some View {
-        HStack(alignment: .top, spacing: 24) {
+        TokenlyCardGrid(minimumColumnWidth: 430, spacing: 24, firstColumnShare: 0.61) {
             // Top Models Table
             VStack(spacing: 0) {
                 HStack {
@@ -918,10 +901,11 @@ struct OverviewView: View {
 
                     Spacer(minLength: 0)
                 }
+                .tokenlyScrollableColumns(minWidth: 518)
                 .frame(maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .tokenlySurface()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Estimated API-Equivalent Value & Live Provider Windows
             VStack(alignment: .leading, spacing: 18) {
@@ -998,11 +982,8 @@ struct OverviewView: View {
 
                 Spacer(minLength: 0)
             }
-            .tokenlyCard()
-            .frame(width: 440)
-            .frame(maxHeight: .infinity)
+            .tokenlyCard(fillRow: true)
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Helpers

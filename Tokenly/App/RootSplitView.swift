@@ -117,7 +117,8 @@ private struct TokenlySidebarView: View {
                                     .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(TokenlyPalette.textPrimary)
                                 Spacer()
-                                Text("\(primary.remainingPct.formatted(.number.precision(.fractionLength(0...1))))% left")
+                                let remaining = primary.remainingPct.formatted(.number.precision(.fractionLength(0...1))) + "% left"
+                                Text(remaining).tokenlyMetricTransition(remaining)
                                     .font(.system(size: 11, design: .monospaced))
                                     .monospacedDigit()
                                     .foregroundStyle(TokenlyPalette.textSecondary)
@@ -184,6 +185,7 @@ private struct TokenlySidebarView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
     }
@@ -196,26 +198,41 @@ private struct RootTopBarView: View {
     @Binding var showHudPopover: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        ViewThatFits(in: .horizontal) {
+            toolbar(compact: false)
+            toolbar(compact: true)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 48)
+        .background(TokenlyPalette.surface)
+        .overlay(alignment: .bottom) { Divider().overlay(TokenlyPalette.border) }
+    }
+
+    private func toolbar(compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 12) {
             HStack(spacing: 8) {
-                Text(store.activePage.sectionGroup)
-                    .font(.system(size: 13))
-                    .foregroundStyle(TokenlyPalette.textMuted)
-                Text("/")
-                    .font(.system(size: 13))
-                    .foregroundStyle(TokenlyPalette.controlBorder)
+                if !compact {
+                    Text(store.activePage.sectionGroup)
+                        .font(.system(size: 13))
+                        .foregroundStyle(TokenlyPalette.textMuted)
+                    Text("/")
+                        .font(.system(size: 13))
+                        .foregroundStyle(TokenlyPalette.controlBorder)
+                }
                 Text(store.activePage.breadcrumbTitle)
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(TokenlyPalette.textPrimary)
-            }
+                    .lineLimit(1)
+            }.fixedSize(horizontal: !compact, vertical: false)
 
-            Spacer()
+            Spacer(minLength: 0)
 
             // Menu Bar HUD Popover Trigger
             Button {
                 showHudPopover.toggle()
             } label: {
                 Label("Menu Bar HUD", systemImage: "menubar.rectangle")
+                    .labelStyle(compact ? AnyToolbarLabelStyle.icon : AnyToolbarLabelStyle.full)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(showHudPopover ? TokenlyPalette.greenText : TokenlyPalette.textPrimary)
                     .padding(.horizontal, 10)
@@ -228,6 +245,8 @@ private struct RootTopBarView: View {
                     )
             }
             .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel("Menu Bar HUD")
             .popover(isPresented: $showHudPopover, arrowEdge: .bottom) {
                 MenuBarExtraHUDView(store: store, onDismiss: { showHudPopover = false })
             }
@@ -248,6 +267,7 @@ private struct RootTopBarView: View {
                     )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(store.isDarkMode ? "Switch to light mode" : "Switch to dark mode")
             .help(store.isDarkMode ? "Switch to light mode" : "Switch to dark mode")
 
             // Export CSV
@@ -255,6 +275,7 @@ private struct RootTopBarView: View {
                 store.exportCurrentViewCsv()
             } label: {
                 Label("Export CSV", systemImage: "square.and.arrow.down")
+                    .labelStyle(compact ? AnyToolbarLabelStyle.icon : AnyToolbarLabelStyle.full)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(store.isDarkMode ? Color(hex: 0x111418) : .white)
                     .padding(.horizontal, 12)
@@ -263,12 +284,19 @@ private struct RootTopBarView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel("Export CSV")
         }
-        .padding(.horizontal, 24)
-        .frame(height: 48)
-        .background(TokenlyPalette.surface)
-        .overlay(alignment: .bottom) {
-            Divider().overlay(TokenlyPalette.border)
+    }
+
+    private enum AnyToolbarLabelStyle: LabelStyle {
+        case icon, full
+
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 6) {
+                configuration.icon
+                if self == .full { configuration.title }
+            }
         }
     }
 }

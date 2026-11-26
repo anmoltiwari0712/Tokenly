@@ -34,29 +34,23 @@ struct ActivityView: View {
                 || session.agentId.displayName.lowercased().contains(q)
         }
 
+        if sortKey == .recent { return sortAscending ? Array(base.reversed()) : base }
         return base.sorted { a, b in
-            let asc: Bool
+            let left: Double
+            let right: Double
             switch sortKey {
-            case .recent:
-                let idxA = store.sessions.firstIndex(of: a) ?? 0
-                let idxB = store.sessions.firstIndex(of: b) ?? 0
-                asc = idxA > idxB
-            case .tokens:
-                asc = a.tokensM < b.tokensM
-            case .responses:
-                asc = a.responses < b.responses
-            case .value:
-                asc = (a.estApiValueUsd ?? -1) < (b.estApiValueUsd ?? -1)
+            case .recent: return false
+            case .tokens: (left, right) = (a.tokensM, b.tokensM)
+            case .responses: (left, right) = (Double(a.responses), Double(b.responses))
+            case .value: (left, right) = (a.estApiValueUsd ?? -1, b.estApiValueUsd ?? -1)
             }
-            return sortAscending ? asc : !asc
+            return sortAscending ? left < right : left > right
         }
     }
 
     private var activeSession: SessionEntry? {
-        if let activeSessionId, let match = store.sessions.first(where: { $0.id == activeSessionId }) {
-            return match
-        }
-        return filteredSessions.first ?? store.sessions.first
+        let sessions = filteredSessions
+        return sessions.first { $0.id == activeSessionId } ?? sessions.first
     }
 
     private var activeAgentTint: Color {
@@ -66,7 +60,7 @@ struct ActivityView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             // Header
-            HStack(alignment: .bottom) {
+            TokenlyHeader {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Session activity")
                         .font(.system(size: 22, weight: .semibold))
@@ -75,13 +69,16 @@ struct ActivityView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(TokenlyPalette.textSecondary)
                 }
-
-                Spacer()
-
-                HStack(spacing: 10) {
-                    TokenlyAgentMenuPicker(selection: $agentFilter)
-
-                    RangeSegmentedPicker(selection: $store.range)
+            } actions: {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        TokenlyAgentMenuPicker(selection: $agentFilter)
+                        RangeSegmentedPicker(selection: $store.range)
+                    }.fixedSize()
+                    VStack(alignment: .leading, spacing: 8) {
+                        TokenlyAgentMenuPicker(selection: $agentFilter)
+                        RangeSegmentedPicker(selection: $store.range)
+                    }
                 }
             }
 
@@ -92,9 +89,8 @@ struct ActivityView: View {
                         Text("Activity heatmap")
                             .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(TokenlyPalette.textPrimary)
-                        Text(selectedDay != nil
-                             ? "Filtering sessions recorded on \(selectedDay!) · Click again to clear"
-                             : "Click any day bar to filter sessions below")
+                        Text(selectedDay.map { "Sessions last active on " + $0 + " · Select again to clear" }
+                             ?? "Select a day to filter sessions")
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                     }
@@ -114,7 +110,7 @@ struct ActivityView: View {
                     .foregroundStyle(TokenlyPalette.textMuted)
                 }
 
-                HStack(spacing: 10) {
+                TokenlyCardGrid(minimumColumnWidth: 76, maximumColumns: 7, spacing: 8) {
                     ForEach(heatmapDays) { day in
                         let ratio = day.totalM / maxDayM
                         let isPicked = selectedDay == day.dayShort
@@ -134,9 +130,13 @@ struct ActivityView: View {
                                         .foregroundStyle(TokenlyPalette.textMuted)
                                 }
 
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(day.totalM == 0 ? TokenlyPalette.track : activeAgentTint.opacity(alpha))
+                                RoundedRectangle(cornerRadius: 3).fill(TokenlyPalette.track)
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 3).fill(activeAgentTint.opacity(alpha))
+                                            .tokenlyBarFill(day.totalM > 0 ? 1 : 0)
+                                    }
                                     .frame(height: 12)
+                                    .accessibilityHidden(true)
 
                                 Text(TokenlyFormat.volume(day.totalM))
                                     .font(.system(size: 12, weight: .medium, design: .monospaced))
@@ -153,6 +153,7 @@ struct ActivityView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isPicked ? .isSelected : [])
                         .frame(maxWidth: .infinity)
                     }
                 }
@@ -193,12 +194,15 @@ struct ActivityView: View {
             )
 
             // Sessions Table + Side Inspector
-            HStack(alignment: .top, spacing: 24) {
-                sessionsTable
-                    .frame(maxWidth: .infinity)
-
-                sessionInspector
-                    .frame(width: 340)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 20) {
+                    sessionsTable.frame(minWidth: 780)
+                    sessionInspector.frame(width: 300)
+                }
+                VStack(alignment: .leading, spacing: 16) {
+                    sessionsTable
+                    sessionInspector
+                }
             }
         }
         .onAppear {
@@ -309,6 +313,7 @@ struct ActivityView: View {
                 }
             }
         }
+        .tokenlyScrollableColumns(minWidth: 800)
         .tokenlySurface()
     }
 

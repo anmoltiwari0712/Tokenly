@@ -258,3 +258,11 @@ The standalone app and widget source checks cover the redesign. Installation and
 - [x] Adapt Overview, Providers, Projects, Activity, and Models to the supplied reference in native SwiftUI.
 - [x] Verify chart controls, quota windows, project drill-downs, session filters, and model inspection with the existing local data.
 - [x] Scope the new appearance to the five workspace pages and keep import, quota, billing, and storage code intact.
+
+## Layout and motion audit
+
+- [x] Equalize provider and project cards within each row and stack panels when the window narrows.
+- [x] Keep sidebar, toolbar, filters, and table columns reachable at compact widths.
+- [x] Animate progress fills, chart updates, and metric values with Reduce Motion support.
+- [x] Include the revamped SwiftUI sources in the Xcode app target.
+- [ ] Reconnect sample-backed views and exports to recorded usage. Reconcile Overview, Activity, and Models and preserve unavailable quota readings.

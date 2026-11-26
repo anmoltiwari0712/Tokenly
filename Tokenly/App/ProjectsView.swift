@@ -33,16 +33,10 @@ struct ProjectsView: View {
         store.projects.reduce(0) { $0 + ($1.recordedTokensM ?? 0) }
     }
 
-    private let cardColumns = [
-        GridItem(.flexible(), spacing: 16),
-        GridItem(.flexible(), spacing: 16),
-        GridItem(.flexible(), spacing: 16)
-    ]
-
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             // Header
-            HStack(alignment: .bottom) {
+            TokenlyHeader {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Project directory")
                         .font(.system(size: 22, weight: .semibold))
@@ -51,71 +45,17 @@ struct ProjectsView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(TokenlyPalette.textSecondary)
                 }
-
-                Spacer()
-
+            } actions: {
                 Toggle("Hide unavailable", isOn: $hideUnavailable)
                     .toggleStyle(.checkbox)
                     .font(.system(size: 12))
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
 
-            // Search + Agent Picker + Cards/Table Switcher
-            HStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 12))
-                        .foregroundStyle(TokenlyPalette.textMuted)
-                    TextField("Find a project...", text: $searchText)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
-                    if !searchText.isEmpty {
-                        Button { searchText = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(TokenlyPalette.textMuted)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .frame(maxWidth: 420)
-                .background(TokenlyPalette.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
-                )
-
-                Spacer()
-
-                TokenlyAgentMenuPicker(selection: $agentFilter)
-
-                HStack(spacing: 2) {
-                    ForEach(ProjectViewMode.allCases, id: \.self) { mode in
-                        Button {
-                            viewMode = mode
-                        } label: {
-                            Text(mode.rawValue)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(viewMode == mode ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(viewMode == mode ? TokenlyPalette.segmentedActive : Color.clear)
-                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(2)
-                .frame(height: 28)
-                .background(TokenlyPalette.segmentedBg)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
-                )
+            TokenlyHeader {
+                projectSearch.frame(minWidth: 165)
+            } actions: {
+                projectControls
             }
 
             // Content
@@ -134,7 +74,7 @@ struct ProjectsView: View {
                 .padding(.vertical, 48)
                 .tokenlySurface()
             } else if viewMode == .cards {
-                LazyVGrid(columns: cardColumns, spacing: 16) {
+                TokenlyCardGrid(minimumColumnWidth: 245, maximumColumns: 3, spacing: 16) {
                     ForEach(filteredProjects) { project in
                         projectCard(project)
                     }
@@ -182,6 +122,65 @@ struct ProjectsView: View {
         }
     }
 
+    private var projectSearch: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12))
+                .foregroundStyle(TokenlyPalette.textMuted)
+            TextField("Find a project...", text: $searchText)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(TokenlyPalette.textMuted)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: 420)
+        .background(TokenlyPalette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
+        )
+    }
+
+    private var projectControls: some View {
+        HStack(spacing: 10) {
+            TokenlyAgentMenuPicker(selection: $agentFilter)
+
+            HStack(spacing: 2) {
+                ForEach(ProjectViewMode.allCases, id: \.self) { mode in
+                    Button {
+                        viewMode = mode
+                    } label: {
+                        Text(mode.rawValue)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(viewMode == mode ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(viewMode == mode ? TokenlyPalette.segmentedActive : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
+            .frame(height: 28)
+            .background(TokenlyPalette.segmentedBg)
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
+            )
+        }.fixedSize()
+    }
+
     private func projectCard(_ project: ProjectEntry) -> some View {
         let swatch = project.agentId.tint(for: colorScheme)
         let isAvailable = project.recordedTokensM != nil
@@ -211,7 +210,8 @@ struct ProjectsView: View {
                             Text("Recorded tokens")
                                 .font(.system(size: 11))
                                 .foregroundStyle(TokenlyPalette.textMuted)
-                            Text(project.recordedTokensM.map(TokenlyFormat.volume) ?? "Unavailable")
+                            let value = project.recordedTokensM.map(TokenlyFormat.volume) ?? "Unavailable"
+                            Text(value).tokenlyMetricTransition(value).lineLimit(1).minimumScaleFactor(0.72)
                                 .font(.system(size: 22, weight: .semibold, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(isAvailable ? TokenlyPalette.textPrimary : TokenlyPalette.textMuted)
@@ -224,7 +224,8 @@ struct ProjectsView: View {
                                 ForEach(Array(project.sparkBars.enumerated()), id: \.offset) { _, val in
                                     RoundedRectangle(cornerRadius: 1.5)
                                         .fill(val > 0 ? swatch.opacity(0.85) : TokenlyPalette.track)
-                                        .frame(width: 5, height: max(2, CGFloat(val / 100.0) * 28))
+                                        .frame(width: 5, height: 28)
+                                        .tokenlyBarFill(val / 100, anchor: .bottom)
                                 }
                             }
                             .frame(height: 28, alignment: .bottom)
@@ -250,6 +251,7 @@ struct ProjectsView: View {
                 }
                 .padding(18)
 
+                Spacer(minLength: 0)
                 Divider().overlay(TokenlyPalette.divider)
 
                 HStack {
@@ -265,6 +267,7 @@ struct ProjectsView: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .tokenlySurface()
             .contentShape(Rectangle())
         }
@@ -337,6 +340,7 @@ struct ProjectsView: View {
                 }
             }
         }
+        .tokenlyScrollableColumns(minWidth: 900)
         .tokenlySurface()
     }
 }

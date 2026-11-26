@@ -29,29 +29,32 @@ struct ModelsView: View {
         }
 
         return base.sorted { a, b in
-            let asc: Bool
+            let left: Double
+            let right: Double
             switch sortKey {
-            case .tokens: asc = a.tokensM < b.tokensM
-            case .responses: asc = a.responses < b.responses
-            case .cached: asc = a.cachedInputPct < b.cachedInputPct
-            case .value: asc = (a.estApiValueUsd ?? -1) < (b.estApiValueUsd ?? -1)
+            case .tokens: (left, right) = (a.tokensM, b.tokensM)
+            case .responses: (left, right) = (Double(a.responses), Double(b.responses))
+            case .cached: (left, right) = (a.cachedInputPct, b.cachedInputPct)
+            case .value: (left, right) = (a.estApiValueUsd ?? -1, b.estApiValueUsd ?? -1)
             }
-            return sortAscending ? asc : !asc
+            return sortAscending ? left < right : left > right
         }
     }
 
+    private var rankedModels: [ModelUsageEntry] { filteredModels.sorted { $0.tokensM > $1.tokensM } }
+
     private var maxTokensM: Double {
-        max(store.models.map(\.tokensM).max() ?? 1, 1)
+        max(rankedModels.map(\.tokensM).max() ?? 1, 1)
     }
 
     private var restTokensM: Double {
-        store.models.dropFirst(6).reduce(0) { $0 + $1.tokensM }
+        rankedModels.dropFirst(6).reduce(0) { $0 + $1.tokensM }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             // Header
-            HStack(alignment: .bottom) {
+            TokenlyHeader {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Model usage")
                         .font(.system(size: 22, weight: .semibold))
@@ -60,39 +63,10 @@ struct ModelsView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(TokenlyPalette.textSecondary)
                 }
-
-                Spacer()
-
-                HStack(spacing: 10) {
-                    // Distribution / Matrix switcher
-                    HStack(spacing: 2) {
-                        ForEach(ModelsLayoutMode.allCases, id: \.self) { mode in
-                            Button {
-                                layoutMode = mode
-                            } label: {
-                                Text(mode.rawValue)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(layoutMode == mode ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(layoutMode == mode ? TokenlyPalette.segmentedActive : Color.clear)
-                                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(2)
-                    .frame(height: 28)
-                    .background(TokenlyPalette.segmentedBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
-                    )
-
-                    TokenlyAgentMenuPicker(selection: $agentFilter)
-
-                    RangeSegmentedPicker(selection: $store.range)
+            } actions: {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { modelLayoutControl; agentAndRange }.fixedSize()
+                    VStack(alignment: .leading, spacing: 8) { modelLayoutControl; agentAndRange }
                 }
             }
 
@@ -138,6 +112,23 @@ struct ModelsView: View {
         }
     }
 
+    private var agentAndRange: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                TokenlyAgentMenuPicker(selection: $agentFilter)
+                RangeSegmentedPicker(selection: $store.range)
+            }.fixedSize()
+            VStack(alignment: .leading, spacing: 8) {
+                TokenlyAgentMenuPicker(selection: $agentFilter)
+                RangeSegmentedPicker(selection: $store.range)
+            }
+        }
+    }
+
+    private var modelLayoutControl: some View {
+        TokenlySegmentedControl(options: ModelsLayoutMode.allCases, selection: $layoutMode, title: "Model view", label: \.rawValue)
+    }
+
     private var distributionSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
@@ -153,7 +144,10 @@ struct ModelsView: View {
             Divider().overlay(TokenlyPalette.divider)
 
             VStack(spacing: 16) {
-                ForEach(store.models.prefix(6)) { model in
+                if rankedModels.isEmpty {
+                    Text("No model usage matches these filters.").font(.callout).foregroundStyle(TokenlyPalette.textSecondary)
+                }
+                ForEach(rankedModels.prefix(6)) { model in
                     VStack(spacing: 6) {
                         HStack {
                             HStack(spacing: 6) {
@@ -166,7 +160,8 @@ struct ModelsView: View {
                             }
                             Spacer()
                             HStack(spacing: 10) {
-                                Text(TokenlyFormat.volume(model.tokensM))
+                                let volume = TokenlyFormat.volume(model.tokensM)
+                                Text(volume).tokenlyMetricTransition(volume).fixedSize()
                                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
                                     .monospacedDigit()
                                     .foregroundStyle(TokenlyPalette.textPrimary)
@@ -179,7 +174,7 @@ struct ModelsView: View {
                         }
 
                         HairlineProgressBar(
-                            progress: max(0.8, (model.tokensM / maxTokensM) * 100),
+                            progress: (model.tokensM / maxTokensM) * 100,
                             color: model.agentId.tint(for: colorScheme),
                             height: 7
                         )
@@ -187,17 +182,13 @@ struct ModelsView: View {
                 }
             }
 
-            Divider().overlay(TokenlyPalette.divider)
-
-            HStack {
-                Text("2 more model and agent combinations")
-                    .font(.system(size: 12))
-                    .foregroundStyle(TokenlyPalette.textSecondary)
-                Spacer()
-                Text("\(TokenlyFormat.volume(restTokensM)) tokens")
-                    .font(.system(size: 12, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(TokenlyPalette.textSecondary)
+            if rankedModels.count > 6 {
+                Divider().overlay(TokenlyPalette.divider)
+                HStack {
+                    Text("\(rankedModels.count - 6) more model and agent combinations")
+                    Spacer(minLength: 8)
+                    Text("\(TokenlyFormat.volume(restTokensM)) tokens").monospacedDigit()
+                }.font(.caption).foregroundStyle(TokenlyPalette.textSecondary)
             }
         }
         .tokenlyCard()
@@ -229,7 +220,7 @@ struct ModelsView: View {
                 .foregroundStyle(TokenlyPalette.textMuted)
                 .padding(.bottom, 4)
 
-                ForEach(store.models) { model in
+                ForEach(rankedModels) { model in
                     let agVal = model.agentId == .antigravity ? model.tokensM : 0
                     let cdxVal = model.agentId == .codex ? model.tokensM : 0
                     let agRatio = agVal / maxTokensM
@@ -273,6 +264,7 @@ struct ModelsView: View {
                     }
                 }
             }
+            .tokenlyScrollableColumns(minWidth: 675)
         }
         .tokenlyCard()
     }
@@ -356,6 +348,7 @@ struct ModelsView: View {
                 }
             }
         }
+        .tokenlyScrollableColumns(minWidth: 850)
         .tokenlySurface()
     }
 

@@ -111,6 +111,18 @@
 			files = (
 				A10000000000000000000017 /* TokenlyApp.swift in Sources */,
 				A10000000000000000000018 /* MainWindowView.swift in Sources */,
+				C20000000000000000000101 /* ActivityView.swift in Sources */,
+				C20000000000000000000201 /* AnalysisViews.swift in Sources */,
+				C20000000000000000000301 /* ModelsView.swift in Sources */,
+				C20000000000000000000401 /* OverviewView.swift in Sources */,
+				C20000000000000000000501 /* ProjectsView.swift in Sources */,
+				C20000000000000000000601 /* ProvidersView.swift in Sources */,
+				C20000000000000000000701 /* RootSplitView.swift in Sources */,
+				C20000000000000000000801 /* TokenlyModels.swift in Sources */,
+				C20000000000000000000901 /* TokenlySampleData.swift in Sources */,
+				C20000000000000000000A01 /* TokenlyStore.swift in Sources */,
+				C20000000000000000000B01 /* TokenlyTheme.swift in Sources */,
+				C20000000000000000000C01 /* TokenlyTopBarView.swift in Sources */,
 				A10000000000000000000019 /* SidebarPage.swift in Sources */,
 				A1000000000000000000001A /* TokenlyPalette.swift in Sources */,
 				A1000000000000000000001B /* Usage.swift in Sources */,
@@ -166,9 +178,62 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C20000000000000000000100 /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
+		C20000000000000000000101 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000100; };
+		C20000000000000000000200 /* AnalysisViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisViews.swift; sourceTree = "<group>"; };
+		C20000000000000000000201 /* AnalysisViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000200; };
+		C20000000000000000000300 /* ModelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelsView.swift; sourceTree = "<group>"; };
+		C20000000000000000000301 /* ModelsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000300; };
+		C20000000000000000000400 /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
+		C20000000000000000000401 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000400; };
+		C20000000000000000000500 /* ProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
+		C20000000000000000000501 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000500; };
+		C20000000000000000000600 /* ProvidersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvidersView.swift; sourceTree = "<group>"; };
+		C20000000000000000000601 /* ProvidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000600; };
+		C20000000000000000000700 /* RootSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootSplitView.swift; sourceTree = "<group>"; };
+		C20000000000000000000701 /* RootSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000700; };
+		C20000000000000000000800 /* TokenlyModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenlyModels.swift; sourceTree = "<group>"; };
+		C20000000000000000000801 /* TokenlyModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000800; };
+		C20000000000000000000900 /* TokenlySampleData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenlySampleData.swift; sourceTree = "<group>"; };
+		C20000000000000000000901 /* TokenlySampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000900; };
+		C20000000000000000000A00 /* TokenlyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenlyStore.swift; sourceTree = "<group>"; };
+		C20000000000000000000A01 /* TokenlyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000A00; };
+		C20000000000000000000B00 /* TokenlyTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenlyTheme.swift; sourceTree = "<group>"; };
+		C20000000000000000000B01 /* TokenlyTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000B00; };
+		C20000000000000000000C00 /* TokenlyTopBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenlyTopBarView.swift; sourceTree = "<group>"; };
+		C20000000000000000000C01 /* TokenlyTopBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000C00; };
 		A1000000000000000000000C /* App */ = {
 			isa = PBXGroup;
-			children = (B10000000000000000000021, A100000000000000000000A2, A100000000000000000000A4, A1000000000000000000009A, A1000000000000000000009C, A10000000000000000000094, A10000000000000000000090, A1000000000000000000008E, A10000000000000000000012, A10000000000000000000013, A10000000000000000000014, A10000000000000000000040, A1000000000000000000006F, A1000000000000000000007A, A1000000000000000000007C, A1000000000000000000007E);
+			children = (
+				C20000000000000000000100 /* ActivityView.swift */,
+				C20000000000000000000200 /* AnalysisViews.swift */,
+				C20000000000000000000300 /* ModelsView.swift */,
+				C20000000000000000000400 /* OverviewView.swift */,
+				C20000000000000000000500 /* ProjectsView.swift */,
+				C20000000000000000000600 /* ProvidersView.swift */,
+				C20000000000000000000700 /* RootSplitView.swift */,
+				C20000000000000000000800 /* TokenlyModels.swift */,
+				C20000000000000000000900 /* TokenlySampleData.swift */,
+				C20000000000000000000A00 /* TokenlyStore.swift */,
+				C20000000000000000000B00 /* TokenlyTheme.swift */,
+				C20000000000000000000C00 /* TokenlyTopBarView.swift */,
+				B10000000000000000000021,
+				A100000000000000000000A2,
+				A100000000000000000000A4,
+				A1000000000000000000009A,
+				A1000000000000000000009C,
+				A10000000000000000000094,
+				A10000000000000000000090,
+				A1000000000000000000008E,
+				A10000000000000000000012,
+				A10000000000000000000013,
+				A10000000000000000000014,
+				A10000000000000000000040,
+				A1000000000000000000006F,
+				A1000000000000000000007A,
+				A1000000000000000000007C,
+				A1000000000000000000007E,
+			);
 			path = App;
 			sourceTree = "<group>";
 		};
