@@ -158,6 +158,8 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 ## 12. Finances
 
+**Status** On hold. Remaining work is in the backlog below.
+
 **Objective** Explain AI spending and usage value accurately.
 
 - [x] Add versioned pricing, API-equivalent calculations, and currency preferences.
@@ -166,7 +168,12 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - [x] Add optional OpenAI, Claude Console, and Google Cloud billing connections. Detect available plan and credit information from signed-in tools.
 - [x] Add Keychain-backed Google and Claude Console browser sign-in.
 - [x] Discover standard Google Cloud billing exports and show reported costs by billing account after sign-in.
-- [ ] Provision the Google Desktop OAuth client for release and verify live provider cost reports with authorized accounts.
+
+**Backlog**
+
+- [ ] Redesign Finances to make actual spending, subscription payments, credits, and API-equivalent value easy to distinguish visually.
+- [ ] Provision the developer-owned Google Desktop OAuth client and verify the complete sign-in, export discovery, and spending flow on a live account.
+- [ ] Verify live OpenAI and Claude organization cost reports with authorized accounts. Revisit lower-friction imports for subscription invoices, renewals, and API wallets where live access is unavailable.
 
 - **Dependencies** 5–7.
 - **Acceptance** Actual API costs, subscription costs, and estimates are labeled separately with currency.
@@ -177,12 +184,12 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Make historical usage interpretable and portable.
 
-- [ ] Add historical reports, comparisons, CSV and JSON exports, and printable reports.
-- [ ] Add deterministic usage insights.
+- [x] Add historical reports, comparisons, CSV and JSON exports, and printable reports.
+- [x] Add deterministic usage insights.
 
-- **Dependencies** 5–6 and 11–12.
+- **Dependencies** 5–6 and 11. Reports use recorded request charges and pricing estimates from the local usage store.
 - **Acceptance** Date-range exports agree with in-app totals and insights work locally.
-- **Sources** Future reports, export, and insights code.
+- **Sources** `Tokenly/App/UsageReportsDashboard.swift`, `Tokenly/App/UsageReportPrinting.swift`, `Tokenly/Persistence/UsageReport.swift`, and `Tokenly/Persistence/UsageReportExport.swift`.
 - **Blockers** None known.
 
 ## 14. Onboarding and Settings

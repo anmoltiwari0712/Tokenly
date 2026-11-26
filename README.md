@@ -70,6 +70,12 @@ Finances also reads account status from Codex and Claude Code and Antigravity AI
 
 **Add API balance** tracks promotional credits, prepaid balances, spending caps, auto-reload status, month-to-date spending, and credit expiration from a timestamped manual entry. The preferred currency defaults new entries and orders totals. Each amount retains its original currency. Billing records and balance snapshots are stored locally.
 
+## Reports and Insights
+
+Use **Reports** to select Today, 7 days, 30 days, or a custom date range and filter by provider. Compare recorded totals with the preceding period. Choose **Export** for CSV, JSON, or **Print or Save PDF**. CSV and JSON include total, day, and provider rows for both periods. Select a grouping before summing rows.
+
+**Insights** shows trends, project usage, cache share, session value estimates, and current quota limits using local records. The 7- and 30-day insight presets use completed days.
+
 ## Data engine tests
 
 The test suite uses temporary SQLite files and synthetic usage and quota fixtures. With full Xcode selected, run `swift test --disable-swift-testing`. With Xcode Command Line Tools, run the same cases through Swift Testing.

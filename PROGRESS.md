@@ -1,6 +1,6 @@
 # Development handoff
 
-- **Current milestone** Milestone 12 — Finances. Signed WidgetKit delivery from Milestone 11 remains pending.
+- **Current milestone** Milestone 13 — Reports and Insights. Milestone 12 is on hold. Signed WidgetKit delivery from Milestone 11 remains pending.
 - **Implemented** Projects opens on a recent-first list with all-time input and output totals and providers. Each project opens its own analytics, with date filters, provider and model splits, a heatmap, and sessions. Filesystem paths stay out of the Projects interface. Local Antigravity conversation metadata attributes previously imported tokens by UUID and adds verified workspaces from older sessions with unavailable counts.
 - **Widget** Project Tracker uses the same seven-day aggregation as Projects. It shares aggregate usage and project labels through the App Group and follows merge redirects. It opens the selected project from its widget link.
 - **Verification** The Command Line Tools app built, the widget target sources typechecked, and all 32 tests passed. A local audit reconciled Projects plus Unassigned with the usage database for Today, 7 days, and All time. Native checks covered date filtering, the heatmap, light and dark appearance, and a narrow window. In an isolated database, the app preserved totals through a keyboard rename, merged project sessions, and updated both project and Unassigned totals after a session correction.
@@ -12,8 +12,11 @@
 - **Connected billing** Finances now has live billing connectors for OpenAI, Claude Console, and Google Cloud billing exports. The macOS app detected the signed-in Codex plan and showed Antigravity AI credits. The three organization connections still require an authorized key or a configured Google billing table on this Mac. The standalone app built, and all 43 tests passed.
 - **Billing account sign-in** Google Cloud uses Desktop OAuth with read-only Cloud Billing and BigQuery access. Account discovery is separate from verifying a billing export. Claude Console opens its organization admin sign-in through Anthropic’s `ant` CLI. The standalone app built and all 45 tests passed, including the rejection of an OAuth callback with the wrong state. The live Codex plan and Antigravity credit reads also succeeded. Live cost verification requires a registered Google client and billing table, a Claude Console admin sign-in, and an authorized OpenAI organization cost source.
 - **Google Cloud onboarding** A provisioned build opens Google sign-in directly from Finances and discovers standard exports in accessible linked projects. Reported cloud costs are displayed by billing account with credit-adjusted totals and UTC date coverage. The standalone app built and all 47 tests passed, including export discovery, pagination, currency preservation, duplicate exports, and missing rows. The developer-owned Google OAuth client and live account verification are pending.
-- **Most recent relevant commit** `Discover Google Cloud billing exports after sign-in`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
+- **Finances backlog** Product onboarding and live account verification, easier imports for unavailable billing fields, and clearer visuals for spending, credits, subscriptions, and estimated value.
+- **Reports and Insights** Reports compares a selected range with the previous equal number of calendar days, supports provider filtering, and exports the displayed snapshot as CSV, JSON, or printable PDF. Insights summarizes local trends, project usage, cache coverage, highest estimated session value by currency, and fresh quota windows near their limits.
+- **Verification** The standalone app built and all 49 tests passed. Report tests reconcile SQLite totals with CSV and JSON across a daylight-saving boundary, preserve unavailable counts and project corrections, and suppress stale quota alerts. A three-page PDF rendered both periods and all 132 synthetic daily rows.
+- **Most recent relevant commit** `Add historical usage reports and local insights`. Run `git log -1 --format='%h %s' -- PROGRESS.md` for the commit hash.
 
-## Start Milestone 13 when assigned
+## Next milestone when assigned
 
-Read Reports and Insights in [TASKS.md](TASKS.md) and the usage and billing contracts in [ARCHITECTURE.md].
+Read Onboarding and Settings in [TASKS.md](TASKS.md).

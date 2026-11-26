@@ -77,6 +77,36 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
         }
     }
 
+    func usageReport(range: UsageReportRange, provider: ProviderID?, through now: Date = .now,
+                     includeInsights: Bool = false) throws -> UsageReport {
+        try database.transaction(writing: false) {
+            let catalog = includeInsights ? try SQLiteProjects(database: database).catalog() : nil
+            var current = UsageReportPeriod(interval: range.selected)
+            var previous = UsageReportPeriod(interval: range.previous)
+            var projects: [ProjectSelection: ProjectUsage] = [:]
+            var sessions: [ProjectSessionKey: ProjectSessionReport] = [:]
+            let combined = DateInterval(start: range.previous.start, end: range.selected.end)
+            try scan(UsageQuery(interval: combined, providerID: provider), ordered: false, through: now) { record in
+                if record.timestamp < range.selected.start {
+                    try previous.add(record, calendar: range.calendar)
+                } else {
+                    try current.add(record, calendar: range.calendar)
+                    if let catalog {
+                        try projects[catalog.selection(for: record), default: ProjectUsage()].add(record)
+                        if let session = record.sessionID {
+                            let key = ProjectSessionKey(provider: record.providerID, session: session)
+                            try sessions[key, default: ProjectSessionReport(id: key, timestamp: record.timestamp)].add(record)
+                        }
+                    }
+                }
+            }
+            let insights = catalog.map { UsageReportInsights.build(projects: projects, sessions: sessions, catalog: $0) }
+                ?? UsageReportInsights()
+            return UsageReport(range: range, provider: provider, observedAt: now, current: current,
+                               previous: previous, insights: insights)
+        }
+    }
+
     func financeUsage(starting start: Date?, through now: Date, calendar: Calendar,
                       provider: ProviderID?) throws -> FinanceUsage {
         try database.transaction(writing: false) {

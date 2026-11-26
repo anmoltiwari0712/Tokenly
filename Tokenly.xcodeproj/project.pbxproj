@@ -144,6 +144,10 @@
 				A10000000000000000000093 /* LiveBillingClient.swift in Sources */,
 				A10000000000000000000097 /* BillingAccountSignIn.swift in Sources */,
 				A10000000000000000000099 /* GoogleCloudBilling.swift in Sources */,
+				A1000000000000000000009B /* UsageReportsDashboard.swift in Sources */,
+				A1000000000000000000009D /* UsageReportPrinting.swift in Sources */,
+				A1000000000000000000009F /* UsageReport.swift in Sources */,
+				A100000000000000000000A1 /* UsageReportExport.swift in Sources */,
 				A1000000000000000000008D /* BillingLedger.swift in Sources */,
 				A1000000000000000000008B /* Pricing.swift in Sources */,
 				A10000000000000000000089 /* Billing.swift in Sources */,
@@ -158,7 +162,7 @@
 		};
 		A1000000000000000000000C /* App */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000094, A10000000000000000000090, A1000000000000000000008E, A10000000000000000000012, A10000000000000000000013, A10000000000000000000014, A10000000000000000000040, A1000000000000000000006F, A1000000000000000000007A, A1000000000000000000007C, A1000000000000000000007E);
+			children = (A1000000000000000000009A, A1000000000000000000009C, A10000000000000000000094, A10000000000000000000090, A1000000000000000000008E, A10000000000000000000012, A10000000000000000000013, A10000000000000000000014, A10000000000000000000040, A1000000000000000000006F, A1000000000000000000007A, A1000000000000000000007C, A1000000000000000000007E);
 			path = App;
 			sourceTree = "<group>";
 		};
@@ -334,7 +338,7 @@
 		A10000000000000000000055 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000049; };
 		A10000000000000000000056 /* Persistence */ = {
 			isa = PBXGroup;
-			children = (A1000000000000000000008C, A10000000000000000000057, A10000000000000000000058, A10000000000000000000059, A1000000000000000000005A, A10000000000000000000080, A10000000000000000000082);
+			children = (A1000000000000000000009E, A100000000000000000000A0, A1000000000000000000008C, A10000000000000000000057, A10000000000000000000058, A10000000000000000000059, A1000000000000000000005A, A10000000000000000000080, A10000000000000000000082);
 			path = Persistence;
 			sourceTree = "<group>";
 		};
@@ -404,6 +408,14 @@
 		A10000000000000000000095 /* LiveBillingMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000094; };
 		A10000000000000000000098 /* GoogleCloudBilling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleCloudBilling.swift; sourceTree = "<group>"; };
 		A10000000000000000000099 /* GoogleCloudBilling.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000098; };
+		A1000000000000000000009A /* UsageReportsDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageReportsDashboard.swift; sourceTree = "<group>"; };
+		A1000000000000000000009B /* UsageReportsDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000009A; };
+		A1000000000000000000009C /* UsageReportPrinting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageReportPrinting.swift; sourceTree = "<group>"; };
+		A1000000000000000000009D /* UsageReportPrinting.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000009C; };
+		A1000000000000000000009E /* UsageReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageReport.swift; sourceTree = "<group>"; };
+		A1000000000000000000009F /* UsageReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000009E; };
+		A100000000000000000000A0 /* UsageReportExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageReportExport.swift; sourceTree = "<group>"; };
+		A100000000000000000000A1 /* UsageReportExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A0; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

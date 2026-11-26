@@ -92,6 +92,12 @@ Finances calculates monthly and annual scheduled plan expenditure by currency. A
 
 The connected account section retains only the plan label or sign-in status from Codex and Claude Code, and the integer credits balance from Antigravity’s read-only `/credits` command. The command must report zero agent turns. These observations carry no invoice price or currency conversion. [Codex App Server account API](https://learn.chatgpt.com/docs/app-server), [Antigravity CLI credits](https://antigravity.google/docs/cli/credits)
 
+## Historical reports and insights
+
+Reports reads the selected and preceding equal-length calendar periods in one SQLite read transaction. Ranges use local day boundaries and a half-open end, including across daylight saving changes. The provider filter applies before aggregation. Totals, daily buckets, and provider splits reuse recorded token coverage and cost accounting. Exports use the displayed snapshot, preserve the time zone and observation time, and omit request IDs, session IDs, paths, and provider source files. Print and PDF use AppKit’s print panel.
+
+Insights uses the same report query with the effective project catalog and per-session aggregation. It reports recorded cache share with coverage, the top attributed project, and the highest estimated session value per currency. Week and month presets end on the last complete day. Percentage comparisons require complete token coverage and a nonzero previous period. Quota insights use observed percentages from fresh, unexpired provider windows.
+
 ## Widget data flow
 
 The publisher atomically writes `widget-snapshot.json` to the configured App Group when quota or project observations change. Version 4 adds project UUIDs, display names, seven local calendar days of totals, coverage, and observed estimated values. It includes project redirects for prior widget selections. Workspace paths, individual sessions, and model names stay in the app. Weekly project data expires at local midnight, and Tokenly republishes after local usage, attribution, calendar, or timezone changes. The gallery’s labeled preview uses sample data. The large overview widget’s live usage summary remains unavailable. App Group membership uses the same `TOKENLY_APP_GROUP` setting in both signed targets.

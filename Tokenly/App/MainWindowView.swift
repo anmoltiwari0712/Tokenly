@@ -49,6 +49,9 @@ struct MainWindowView: View {
                     ProjectsDashboard(model: projects, usage: usage)
                 } else if page == .finances {
                     BillingDashboard(usage: usage, quotas: quotaMonitor, projects: projects, billing: billing)
+                } else if page == .reports || page == .insights {
+                    UsageReportsDashboard(showsInsights: page == .insights, revision: projects.financeRevision,
+                                          quotas: quotaMonitor).id(page)
                 } else {
                     pagePlaceholder(for: page, palette: palette)
                 }

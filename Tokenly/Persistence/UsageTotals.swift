@@ -1,6 +1,6 @@
 import Foundation
 
-struct TokenTotal: Equatable, Sendable {
+struct TokenTotal: Equatable, Encodable, Sendable {
     private(set) var value: Int64?
     private(set) var recordedRequests = 0
 
