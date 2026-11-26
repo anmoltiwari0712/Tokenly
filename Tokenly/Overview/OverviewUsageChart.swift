@@ -79,8 +79,9 @@ struct OverviewUsageChart: View {
                         .foregroundStyle(palette.mutedText)
                 }
             }
-            usageChart(palette: palette, selected: selected).frame(height: 220)
+            usageChart(palette: palette, selected: selected).frame(height: 250)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(embedded ? 0 : 16)
         .modifier(OptionalChartSurface(embedded: embedded))
     }

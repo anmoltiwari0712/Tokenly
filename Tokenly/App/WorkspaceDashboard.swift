@@ -170,7 +170,11 @@ struct WorkspaceDashboard: View {
                 let chart = usageChart(data, filter: filter)
                 let mix = agentSummary(data)
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 14) { chart.frame(minWidth: 370); mix.frame(width: 240) }
+                    HStack(alignment: .top, spacing: 14) {
+                        chart.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        mix.frame(width: 285).frame(maxHeight: .infinity)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                     VStack(spacing: 14) { chart; mix }
                 }
                 ViewThatFits(in: .horizontal) {
@@ -315,22 +319,26 @@ struct WorkspaceDashboard: View {
     }
 
     private func usageChart(_ data: WorkspaceAnalytics, filter: Filter) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Usage history").font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer()
-                DashboardMenu(title: "Chart view", value: chartView.rawValue, symbol: "chart.bar.xaxis") {
-                    Picker("Chart view", selection: $chartView) {
-                        ForEach(OverviewChartView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.inline)
-                }
-            }
+        Group {
             if chartView == .trend {
                 trend(data, filter: filter)
             } else {
-                WorkspaceHistoryChart(data: data, range: range, measure: chartView)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Usage history").font(.headline).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        DashboardMenu(title: "Chart view", value: chartView.rawValue, symbol: "chart.bar.xaxis") {
+                            Picker("Chart view", selection: $chartView) {
+                                ForEach(OverviewChartView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }.pickerStyle(.inline)
+                        }
+                    }
+                    WorkspaceHistoryChart(data: data, range: range, measure: chartView)
+                }
+                .padding(16)
+                .dashboardSurface()
             }
-        }.padding(16).dashboardSurface()
+        }
     }
 
     private var emptyState: some View {
@@ -371,7 +379,7 @@ struct WorkspaceDashboard: View {
             : (start..<filter.day).formatted(.interval.month(.abbreviated).day())
         return OverviewUsageChart(range: range, buckets: buckets,
             dateLabel: dateLabel,
-            total: trendMeasure.count(in: data.usage.totals).map(Int.init), measure: $trendMeasure, embedded: true).id(filter.range)
+            total: trendMeasure.count(in: data.usage.totals).map(Int.init), measure: $trendMeasure, embedded: false).id(filter.range)
     }
 
     @ViewBuilder private func agentSummary(_ data: WorkspaceAnalytics) -> some View {
@@ -405,7 +413,7 @@ struct WorkspaceDashboard: View {
         let total = data.usage.totals.knownTokens ?? 0
         let agents = ProviderID.allCases
         let activeAgentCount = agents.filter { (data.agents[$0]?.totals.knownTokens ?? 0) > 0 }.count
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Agent mix")
@@ -434,7 +442,7 @@ struct WorkspaceDashboard: View {
                             .accessibilityLabel(agent.quotaName).accessibilityValue(numbers.exact(tokens))
                     }
                 }
-                .frame(height: 140)
+                .frame(height: 130)
                 .overlay {
                     VStack(spacing: 2) {
                         Text(activeAgentCount.formatted())
@@ -446,7 +454,7 @@ struct WorkspaceDashboard: View {
                     }.allowsHitTesting(false)
                 }
             }
-            VStack(spacing: 0) {
+            VStack(spacing: 2) {
                 ForEach(agents, id: \.self) { agent in
                     let amount = data.agents[agent]?.totals.knownTokens
                     let hasUsage = (amount ?? 0) > 0
@@ -463,16 +471,14 @@ struct WorkspaceDashboard: View {
                                 .font(.system(size: 12, design: .monospaced))
                                 .foregroundStyle(hasUsage ? palette.primaryText : palette.mutedText)
                         }
-                        .padding(.vertical, 7).padding(.horizontal, 4)
+                        .padding(.vertical, 5).padding(.horizontal, 4)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Filter by \(agent.quotaName)")
-                    if agent != agents.last {
-                        Divider()
-                    }
                 }
             }
+            Spacer(minLength: 4)
             Divider()
             HStack {
                 Text("Click an agent row to filter workspace")
@@ -489,7 +495,11 @@ struct WorkspaceDashboard: View {
                     }.buttonStyle(.plain)
                 }
             }
-        }.padding(16).dashboardSurface().accessibilityElement(children: .contain)
+        }
+        .padding(16)
+        .frame(maxHeight: .infinity)
+        .dashboardSurface()
+        .accessibilityElement(children: .contain)
     }
 
     private func topProjects(_ data: WorkspaceAnalytics) -> some View {

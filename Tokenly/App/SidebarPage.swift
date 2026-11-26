@@ -27,4 +27,27 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .settings: "gearshape"
         }
     }
+
+    var group: String {
+        switch self {
+        case .overview, .providers, .projects, .activity, .models: "Workspace"
+        case .finances, .insights, .reports: "Analysis"
+        case .widgets, .settings: "Preferences"
+        }
+    }
+
+    var breadcrumbTitle: String {
+        switch self {
+        case .overview: "Usage overview"
+        case .providers: "Provider quotas"
+        case .projects: "Project directory"
+        case .activity: "Session activity"
+        case .models: "Model usage"
+        case .finances: "Finances & API value"
+        case .insights: "Usage insights"
+        case .reports: "Reports & exports"
+        case .widgets: "macOS widgets"
+        case .settings: "Settings & bridges"
+        }
+    }
 }

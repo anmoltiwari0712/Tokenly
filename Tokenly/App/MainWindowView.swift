@@ -10,6 +10,7 @@ struct MainWindowView: View {
     let access: ProviderAccess
     @State private var providerFilter: ProviderID?
     @State private var overviewRange: OverviewRange = .week
+    @AppStorage("workspaceAppearance") private var appearance: WorkspaceAppearance = .system
 
     var body: some View {
         let palette = TokenlyPalette(colorScheme: colorScheme)
@@ -35,43 +36,56 @@ struct MainWindowView: View {
             .background(palette.secondarySurface)
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
         } detail: {
-            Group {
-                if page == .overview || page == .activity || page == .models {
-                    WorkspaceDashboard(page: page, range: $overviewRange, usage: usage, revision: projects.financeRevision,
-                                       quotas: quotaMonitor) { agent in
-                        providerFilter = agent
+            VStack(spacing: 0) {
+                TokenlyTopBarView(
+                    page: page,
+                    appearance: $appearance,
+                    colorScheme: colorScheme,
+                    quotaMonitor: quotaMonitor,
+                    usage: usage,
+                    overviewRange: overviewRange,
+                    onOpenQuotas: {
                         selection = .providers
-                    } openProject: { id in
-                        projects.open(id, range: overviewRange, provider: usage.source.providerID)
-                        selection = .projects
-                    } navigate: { selection = $0 }
-                    .id(page)
-                } else if page == .providers {
-                    ScrollView {
-                        QuotaPanel(monitor: quotaMonitor, dashboard: true, selectedAgent: $providerFilter) { provider in
-                            usage.selectProvider(provider)
-                            overviewRange = .allTime
-                            selection = .overview
-                        } history: { provider in
-                            usageDescription(for: provider)
+                    }
+                )
+                Group {
+                    if page == .overview || page == .activity || page == .models {
+                        WorkspaceDashboard(page: page, range: $overviewRange, usage: usage, revision: projects.financeRevision,
+                                           quotas: quotaMonitor) { agent in
+                            providerFilter = agent
+                            selection = .providers
+                        } openProject: { id in
+                            projects.open(id, range: overviewRange, provider: usage.source.providerID)
+                            selection = .projects
+                        } navigate: { selection = $0 }
+                        .id(page)
+                    } else if page == .providers {
+                        ScrollView {
+                            QuotaPanel(monitor: quotaMonitor, dashboard: true, selectedAgent: $providerFilter) { provider in
+                                usage.selectProvider(provider)
+                                overviewRange = .allTime
+                                selection = .overview
+                            } history: { provider in
+                                usageDescription(for: provider)
+                            }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(24)
                         }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(24)
+                        .background(TokenlyPalette(colorScheme: colorScheme, referenceDashboard: true).background)
+                    } else if page == .projects {
+                        ProjectsDashboard(model: projects, usage: usage)
+                    } else if page == .finances {
+                        BillingDashboard(usage: usage, quotas: quotaMonitor, projects: projects, billing: billing)
+                    } else if page == .reports || page == .insights {
+                        UsageReportsDashboard(showsInsights: page == .insights, revision: projects.financeRevision,
+                                              quotas: quotaMonitor).id(page)
+                    } else if page == .settings {
+                        SettingsDashboard(access: access, usage: usage, projects: projects, quotas: quotaMonitor) {
+                            selection = $0
+                        }
+                    } else if page == .widgets {
+                        WidgetSetupDashboard(quotas: quotaMonitor)
                     }
-                    .background(TokenlyPalette(colorScheme: colorScheme, referenceDashboard: true).background)
-                } else if page == .projects {
-                    ProjectsDashboard(model: projects, usage: usage)
-                } else if page == .finances {
-                    BillingDashboard(usage: usage, quotas: quotaMonitor, projects: projects, billing: billing)
-                } else if page == .reports || page == .insights {
-                    UsageReportsDashboard(showsInsights: page == .insights, revision: projects.financeRevision,
-                                          quotas: quotaMonitor).id(page)
-                } else if page == .settings {
-                    SettingsDashboard(access: access, usage: usage, projects: projects, quotas: quotaMonitor) {
-                        selection = $0
-                    }
-                } else if page == .widgets {
-                    WidgetSetupDashboard(quotas: quotaMonitor)
                 }
             }
             .environment(\.referenceDashboard, [.overview, .providers, .projects, .activity, .models].contains(page))
