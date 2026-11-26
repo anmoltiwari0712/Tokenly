@@ -332,7 +332,7 @@ struct OverviewView: View {
         HStack(alignment: .top, spacing: 24) {
             // Left: Unified Recorded Tokens & Agent Comparison Chart
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top) {
+                HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(heroHeadlineValue)
@@ -352,7 +352,7 @@ struct OverviewView: View {
 
                     Spacer()
 
-                    HStack(spacing: 8) {
+                    HStack(alignment: .center, spacing: 8) {
                         TokenlyMeasureMenuPicker(selection: $measure)
 
                         HStack(spacing: 2) {
@@ -367,8 +367,8 @@ struct OverviewView: View {
                                             .font(.system(size: 11.5, weight: .medium))
                                     }
                                     .foregroundStyle(chartStyle == mode ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 5)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
                                     .background(chartStyle == mode ? TokenlyPalette.segmentedActive : Color.clear)
                                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                                 }
@@ -376,6 +376,7 @@ struct OverviewView: View {
                             }
                         }
                         .padding(2)
+                        .frame(height: 28)
                         .background(TokenlyPalette.segmentedBg)
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .overlay(

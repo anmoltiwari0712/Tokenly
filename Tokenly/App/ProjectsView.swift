@@ -100,19 +100,20 @@ struct ProjectsView: View {
                             Text(mode.rawValue)
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(viewMode == mode ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
                                 .background(viewMode == mode ? TokenlyPalette.segmentedActive : Color.clear)
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(3)
+                .padding(2)
+                .frame(height: 28)
                 .background(TokenlyPalette.segmentedBg)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
                 )
             }

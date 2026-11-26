@@ -58,12 +58,12 @@ struct ProvidersView: View {
                                 .font(.system(size: 12, weight: .medium))
                         }
                         .foregroundStyle(TokenlyPalette.textPrimary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 11)
+                        .frame(height: 28)
                         .background(TokenlyPalette.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
                         )
                     }

@@ -77,7 +77,9 @@ The five pages activate the slate appearance via `referenceDashboard` in `Tokenl
   - Resolved Swift 6 complete concurrency constraints on `@MainActor` state and deinit cancellation using `Task<Void, Never>`.
   - **Verification**: Built with `sh scripts/build-local.sh` and ran `swift test --disable-xctest --enable-swift-testing`. All 53 data engine and accounting tests passed. App relaunched live on macOS 14.
 
-- **Custom TokenDock Dropdown Replacement**:
-  - Replaced native macOS `Picker` elements (which rendered system blue steppers) across all workspace views (`OverviewView`, `ProvidersView`, `ProjectsView`, `ActivityView`, `ModelsView`) with custom-styled `TokenlyMenuPicker`, `TokenlyAgentMenuPicker`, and `TokenlyMeasureMenuPicker`.
-  - Matched the exact typography, background (`segmentedBg`), border (`controlBorder`), height (28px), and subtle chevron arrow of the segmented timeframe controls.
+- **Custom TokenDock Dropdown Replacement & Visual Polishing**:
+  - Replaced native macOS `Picker` elements across all workspace views (`OverviewView`, `ProvidersView`, `ProjectsView`, `ActivityView`, `ModelsView`) with custom-styled `TokenlyMenuPicker`, `TokenlyAgentMenuPicker`, and `TokenlyMeasureMenuPicker`.
+  - Fixed border lines and box background: bypassed AppKit's `NSButton` stripping of `.background` and `.overlay` on borderless button menus by rendering a pure SwiftUI `HStack` box (with 28px height, 7px corner radius, 1px `controlBorder`, and `segmentedBg` fill) and overlaying an interactive transparent `Menu` with `.contentShape(Rectangle())`.
+  - Matched box size across all dropdowns and adjacent segmented controls (`RangeSegmentedPicker`, `ChartStyleMode` picker, `ModelsLayoutMode` picker, and `ProjectViewMode` picker) to 28px height, 7px continuous rounded corners, and 1px border.
+  - Aligned Usage History card header controls with `HStack(alignment: .center)` so the measure dropdown and chart style picker align seamlessly with each other and the title block.
   - **Verification**: Built with `sh scripts/build-local.sh` and ran `swift test --disable-xctest --enable-swift-testing`. All 53 tests passed with 0 errors. App relaunched live on desktop.

@@ -142,23 +142,24 @@ struct RangeSegmentedPicker: View {
                     Text(range.label)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(selection == range ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
                         .background(
                             selection == range
                                 ? TokenlyPalette.segmentedActive
                                 : Color.clear
                         )
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(3)
+        .padding(2)
+        .frame(height: 28)
         .background(TokenlyPalette.segmentedBg)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
         )
     }
@@ -174,39 +175,43 @@ struct TokenlyMenuPicker<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        Menu {
-            content()
-        } label: {
-            HStack(spacing: 6) {
-                if let leadingIcon {
-                    Image(systemName: leadingIcon)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(TokenlyPalette.textSecondary)
-                }
-
-                Text(selectedLabel)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(TokenlyPalette.textPrimary)
-
-                Spacer(minLength: 4)
-
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(TokenlyPalette.textMuted)
+        HStack(spacing: 6) {
+            if let leadingIcon {
+                Image(systemName: leadingIcon)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(TokenlyPalette.textSecondary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .frame(width: width)
-            .frame(height: 28)
-            .background(TokenlyPalette.segmentedBg)
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
-            )
+
+            Text(selectedLabel)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(TokenlyPalette.textPrimary)
+
+            Spacer(minLength: 2)
+
+            Image(systemName: "chevron.down")
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(TokenlyPalette.textMuted)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .padding(.horizontal, 9)
+        .frame(width: width)
+        .frame(height: 28)
+        .background(TokenlyPalette.segmentedBg)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
+        )
+        .overlay {
+            Menu {
+                content()
+            } label: {
+                Color.white.opacity(0.0001)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+        }
     }
 }
 
