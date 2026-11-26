@@ -633,9 +633,14 @@ struct WorkspaceDashboard: View {
 
     private func distribution(rows: [ExplorerRow], total: Int64?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Model distribution").font(.headline).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Model distribution").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("Share of recorded tokens").font(.caption).foregroundStyle(.secondary)
+            }
             if let total, total > 0 {
-                ForEach(Array(rows.filter { $0.tokenSort >= 0 }.prefix(6))) { row in
+                let measured = rows.filter { $0.tokenSort >= 0 }
+                ForEach(Array(measured.prefix(6))) { row in
                     let fraction = Double(row.tokenSort) / Double(total)
                     Button { selectedRow = row.id } label: {
                         VStack(alignment: .leading, spacing: 5) {
@@ -650,6 +655,12 @@ struct WorkspaceDashboard: View {
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).help(row.rawModel + " · " + exactTokens(row.totals.knownTokens))
                 }
+                if measured.count > 6 {
+                    let otherTokens = measured.dropFirst(6).reduce(Int64(0)) { $0 + $1.tokenSort }
+                    detailRow("\(measured.count - 6) more model and agent combinations", value: compact(otherTokens) + " tokens")
+                        .font(.caption)
+                }
+                if measured.isEmpty { Text("No matching measured models").font(.callout).foregroundStyle(.secondary) }
             } else { Text("No measured token share for this period.").foregroundStyle(.secondary) }
         }.padding(16).dashboardSurface()
     }
