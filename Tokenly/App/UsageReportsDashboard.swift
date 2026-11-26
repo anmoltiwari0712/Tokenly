@@ -279,19 +279,40 @@ struct UsageReportsDashboard: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            card {
-                Text("Projects and cache").font(.headline).accessibilityAddTraits(.isHeader)
-                if let project = report.insights.topProject {
-                    metric(project.name, "Most recorded project usage", detail: "\(project.tokens.formatted()) tokens")
-                } else {
-                    metric("Unavailable", "Most recorded project usage")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 246), spacing: 14, alignment: .top)], spacing: 14) {
+                card {
+                    Text("Cache efficiency").font(.headline).accessibilityAddTraits(.isHeader)
+                    let percent = report.recordedCacheShare
+                    HStack(spacing: 16) {
+                        ZStack {
+                            Circle().stroke(palette.mutedText.opacity(0.16), lineWidth: 7)
+                            if let percent {
+                                Circle().trim(from: 0, to: percent)
+                                    .stroke(palette.accent, style: StrokeStyle(lineWidth: 7, lineCap: .butt))
+                                    .rotationEffect(.degrees(-90))
+                            }
+                            Text(percent.map { $0.formatted(.percent.precision(.fractionLength(0...1))) } ?? "—")
+                                .font(.title3.weight(.semibold)).monospacedDigit()
+                        }.frame(width: 86, height: 86)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(percent == nil ? "Share unavailable" : "of recorded input cached").font(.callout.weight(.medium))
+                            Text("\(report.current.usage.totals.cachedInput.recordedRequests.formatted()) of \(report.current.usage.totals.requestCount.formatted()) responses reported cache reads")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 6).accessibilityElement(children: .combine)
                 }
-                let cached = report.current.usage.totals.cachedInput
-                if let share = report.recordedCacheShare {
-                    metric(share.formatted(.percent.precision(.fractionLength(0...1))), "Cache reads as share of recorded input",
-                           detail: "\(cached.recordedRequests.formatted()) of \(report.current.usage.totals.requestCount.formatted()) requests supplied cache-read counts")
-                } else {
-                    metric("Unavailable", "Cache reads as share of recorded input")
+                card {
+                    Label("Leading project", systemImage: "folder").font(.headline)
+                    if let project = report.insights.topProject {
+                        Text(project.name).font(.title3.weight(.semibold))
+                        Text("\(project.tokens.formatted()) recorded tokens").font(.callout).monospacedDigit()
+                        if let total = report.current.usage.totals.knownTokens, total > 0 {
+                            let share = Double(project.tokens) / Double(total)
+                            ShareMeter(fraction: share, tint: palette.tint(for: .antigravity))
+                            Text(share.formatted(.percent.precision(.fractionLength(0...1))) + " of period usage")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else { Text("No attributed usage in this period.").foregroundStyle(.secondary) }
                 }
             }
             card {
