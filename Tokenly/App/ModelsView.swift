@@ -89,14 +89,7 @@ struct ModelsView: View {
                             .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
                     )
 
-                    Picker("Agent", selection: $agentFilter) {
-                        Text("All agents").tag(TokenlyAgentId?.none)
-                        ForEach(TokenlyAgentId.allCases) { agent in
-                            Text(agent.displayName).tag(TokenlyAgentId?.some(agent))
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 136)
+                    TokenlyAgentMenuPicker(selection: $agentFilter)
 
                     RangeSegmentedPicker(selection: $store.range)
                 }

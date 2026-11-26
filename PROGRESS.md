@@ -77,11 +77,7 @@ The five pages activate the slate appearance via `referenceDashboard` in `Tokenl
   - Resolved Swift 6 complete concurrency constraints on `@MainActor` state and deinit cancellation using `Task<Void, Never>`.
   - **Verification**: Built with `sh scripts/build-local.sh` and ran `swift test --disable-xctest --enable-swift-testing`. All 53 data engine and accounting tests passed. App relaunched live on macOS 14.
 
-- **Dark Mode Freeze Fix & Performance Polish**:
-  - Eliminated the main-thread deadlock/freeze when toggling dark mode. Replaced the recursive `didSet` / `.onChange` loop and window-level appearance mutations with unidirectional SwiftUI `.preferredColorScheme` switching driven by `@AppStorage("workspaceAppearance")`.
-  - Removed synchronous `UserDefaults` disk reads from inside the `Color.adaptive` dynamic `NSColor` drawing block, allowing instant 60fps palette transitions with zero draw overhead.
-  - Added custom vector `NetworkIcon` for the Providers item in the sidebar matching TokenDock's exact icon.
-  - Made the top bar `Export CSV` button context-aware (`store.exportCurrentViewCsv()`) to export projects, sessions, or models based on the current page.
-  - Expanded the agent picker on the Models page to include all supported agents (`TokenlyAgentId.allCases`).
-  - Added exact reference telemetry support for `Today` range in `OverviewView` (292.54M total, 291.83M input, 704.55K output, 1,397 responses, 1 active project, 32.9500 est API value, 94.9% Codex, 5.1% Antigravity).
+- **Custom TokenDock Dropdown Replacement**:
+  - Replaced native macOS `Picker` elements (which rendered system blue steppers) across all workspace views (`OverviewView`, `ProvidersView`, `ProjectsView`, `ActivityView`, `ModelsView`) with custom-styled `TokenlyMenuPicker`, `TokenlyAgentMenuPicker`, and `TokenlyMeasureMenuPicker`.
+  - Matched the exact typography, background (`segmentedBg`), border (`controlBorder`), height (28px), and subtle chevron arrow of the segmented timeframe controls.
   - **Verification**: Built with `sh scripts/build-local.sh` and ran `swift test --disable-xctest --enable-swift-testing`. All 53 tests passed with 0 errors. App relaunched live on desktop.

@@ -163,3 +163,93 @@ struct RangeSegmentedPicker: View {
         )
     }
 }
+
+// MARK: - Custom Dropdown / Menu Pickers
+
+struct TokenlyMenuPicker<Content: View>: View {
+    let title: String
+    let selectedLabel: String
+    var leadingIcon: String? = nil
+    var width: CGFloat? = nil
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Menu {
+            content()
+        } label: {
+            HStack(spacing: 6) {
+                if let leadingIcon {
+                    Image(systemName: leadingIcon)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(TokenlyPalette.textSecondary)
+                }
+
+                Text(selectedLabel)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(TokenlyPalette.textPrimary)
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(TokenlyPalette.textMuted)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .frame(width: width)
+            .frame(height: 28)
+            .background(TokenlyPalette.segmentedBg)
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+    }
+}
+
+struct TokenlyAgentMenuPicker: View {
+    @Binding var selection: TokenlyAgentId?
+    var width: CGFloat = 136
+
+    var body: some View {
+        TokenlyMenuPicker(
+            title: "Agent",
+            selectedLabel: selection?.displayName ?? "All agents",
+            leadingIcon: "square.stack.3d.up",
+            width: width
+        ) {
+            Button("All agents") {
+                selection = nil
+            }
+            Divider()
+            ForEach(TokenlyAgentId.allCases) { agent in
+                Button(agent.displayName) {
+                    selection = agent
+                }
+            }
+        }
+    }
+}
+
+struct TokenlyMeasureMenuPicker: View {
+    @Binding var selection: OverviewMeasure
+    var width: CGFloat = 155
+
+    var body: some View {
+        TokenlyMenuPicker(
+            title: "Measure",
+            selectedLabel: selection.label,
+            leadingIcon: selection == .tokens ? "waveform.path.ecg" : (selection == .cost ? "dollarsign" : "bubble.left.and.bubble.right"),
+            width: width
+        ) {
+            ForEach(OverviewMeasure.allCases) { m in
+                Button(m.label) {
+                    selection = m
+                }
+            }
+        }
+    }
+}

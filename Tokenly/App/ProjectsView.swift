@@ -90,14 +90,7 @@ struct ProjectsView: View {
 
                 Spacer()
 
-                Picker("Agent", selection: $agentFilter) {
-                    Text("Any agent").tag(TokenlyAgentId?.none)
-                    Text("Codex").tag(TokenlyAgentId?.some(.codex))
-                    Text("Antigravity").tag(TokenlyAgentId?.some(.antigravity))
-                    Text("Gemini CLI").tag(TokenlyAgentId?.some(.geminiCli))
-                }
-                .labelsHidden()
-                .frame(width: 136)
+                TokenlyAgentMenuPicker(selection: $agentFilter)
 
                 HStack(spacing: 2) {
                     ForEach(ProjectViewMode.allCases, id: \.self) { mode in

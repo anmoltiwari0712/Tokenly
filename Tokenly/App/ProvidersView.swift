@@ -40,14 +40,7 @@ struct ProvidersView: View {
                 Spacer()
 
                 HStack(spacing: 10) {
-                    Picker("Filter providers", selection: $localAgentFilter) {
-                        Text("All agents").tag(TokenlyAgentId?.none)
-                        ForEach(TokenlyAgentId.allCases) { agent in
-                            Text(agent.displayName).tag(TokenlyAgentId?.some(agent))
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 136)
+                    TokenlyAgentMenuPicker(selection: $localAgentFilter)
 
                     Button {
                         isRefreshing = true

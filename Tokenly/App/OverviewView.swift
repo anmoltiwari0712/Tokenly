@@ -216,14 +216,7 @@ struct OverviewView: View {
             Spacer()
 
             HStack(spacing: 10) {
-                Picker("Agent", selection: $store.agentFilter) {
-                    Text("All agents").tag(TokenlyAgentId?.none)
-                    ForEach(TokenlyAgentId.allCases) { agent in
-                        Text(agent.displayName).tag(TokenlyAgentId?.some(agent))
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 136)
+                TokenlyAgentMenuPicker(selection: $store.agentFilter)
 
                 RangeSegmentedPicker(selection: $store.range)
             }
@@ -360,13 +353,7 @@ struct OverviewView: View {
                     Spacer()
 
                     HStack(spacing: 8) {
-                        Picker("Measure", selection: $measure) {
-                            ForEach(OverviewMeasure.allCases) { m in
-                                Text(m.label).tag(m)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(width: 155)
+                        TokenlyMeasureMenuPicker(selection: $measure)
 
                         HStack(spacing: 2) {
                             ForEach(ChartStyleMode.allCases) { mode in
