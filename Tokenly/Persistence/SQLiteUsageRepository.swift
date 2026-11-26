@@ -81,7 +81,8 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
             try scan(UsageQuery(providerID: provider), ordered: false, starting: start, through: now) { record in
                 let bucket = calendar.dateInterval(of: hourly ? .hour : .day, for: record.timestamp)?.start
                     ?? calendar.startOfDay(for: record.timestamp)
-                try snapshot.add(record, project: catalog.selection(for: record), bucket: bucket)
+                let historyBucket = start == nil ? calendar.dateInterval(of: .month, for: bucket)?.start ?? bucket : bucket
+                try snapshot.add(record, project: catalog.selection(for: record), bucket: bucket, historyBucket: historyBucket)
             }
             return snapshot
         }

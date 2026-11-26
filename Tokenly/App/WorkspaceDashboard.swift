@@ -140,6 +140,7 @@ struct WorkspaceDashboard: View {
                     HStack(alignment: .top, spacing: 14) { chart.frame(minWidth: 370); mix.frame(width: 240) }
                     VStack(spacing: 14) { chart; mix }
                 }
+                WorkspaceHistoryChart(data: data, range: range)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 14) {
                         topProjects(data).frame(minWidth: 260)
@@ -609,5 +610,114 @@ struct WorkspaceDashboard: View {
     @ViewBuilder private func listFooter(count: Int) -> some View {
         if count > limit { Button("Show more (\(count - limit) remaining)") { limit += 25 } }
         else if count == 0 { Text(search.isEmpty ? "No recorded sessions." : "No matches for this search.").foregroundStyle(.secondary) }
+    }
+}
+
+private struct WorkspaceHistoryChart: View {
+    enum Measure: String, CaseIterable { case agents = "Agent comparison", composition = "Token composition", value = "Estimated API value" }
+    struct Sample: Identifiable {
+        let date: Date
+        let series: String
+        let value: Double
+        let reading: String
+        var id: String { "\(date.timeIntervalSinceReferenceDate)/\(series)" }
+    }
+
+    let data: WorkspaceAnalytics
+    let range: OverviewRange
+    @State private var measure: Measure = .agents
+    @State private var currency = "USD"
+    @State private var selectedDate: Date?
+    @Environment(\.colorScheme) private var scheme
+    private var palette: TokenlyPalette { .init(colorScheme: scheme) }
+    private var unit: Calendar.Component { range == .allTime ? .month : range == .today ? .hour : .day }
+    private var categories: [(String, Color)] {
+        if measure == .composition {
+            return [("Fresh input", palette.tint(for: .geminiCLI)), ("Cache reads", palette.accent),
+                    ("Cache writes", palette.tint(for: .claudeCode)), ("Output", palette.tint(for: .antigravity))]
+        }
+        return ProviderID.allCases.filter { data.agents[$0] != nil }.map { ($0.quotaName, palette.tint(for: $0)) }
+    }
+
+    private func samples(in currency: String) -> [Sample] {
+        data.history.keys.sorted().flatMap { date -> [Sample] in
+            guard let agents = data.history[date] else { return [] }
+            if measure == .composition {
+                let fields: [KeyPath<UsageTotals, TokenTotal>] = [\.freshInput, \.cachedInput, \.cacheCreation, \.output]
+                return zip(categories, fields).compactMap { category, field in
+                    let values = agents.values.compactMap { $0[keyPath: field].value }
+                    guard !values.isEmpty else { return nil }
+                    let count = values.reduce(0, +)
+                    return Sample(date: date, series: category.0, value: Double(count), reading: count.formatted() + " tokens")
+                }
+            }
+            return ProviderID.allCases.compactMap { agent in
+                guard let totals = agents[agent] else { return nil }
+                if measure == .value {
+                    guard let amount = totals.estimatedCosts[currency] else { return nil }
+                    return Sample(date: date, series: agent.quotaName, value: NSDecimalNumber(decimal: amount.amount).doubleValue,
+                                  reading: BillingAmount.format(amount.amount, currency: currency))
+                }
+                guard let count = totals.knownTokens else { return nil }
+                return Sample(date: date, series: agent.quotaName, value: Double(count), reading: count.formatted() + " tokens")
+            }
+        }
+    }
+
+    var body: some View {
+        let currencies = data.usage.totals.estimatedCosts.keys.sorted()
+        let chosen = currencies.contains(currency) ? currency : currencies.first ?? currency
+        let points = samples(in: chosen)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(measure.rawValue).font(.headline).accessibilityAddTraits(.isHeader)
+                    Text(range == .today ? "Hourly" : range == .allTime ? "Monthly" : "Daily").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if measure == .value, currencies.count > 1 {
+                    Picker("Currency", selection: Binding(get: { chosen }, set: { currency = $0 })) {
+                        ForEach(currencies, id: \.self) { Text($0).tag($0) }
+                    }.labelsHidden().fixedSize()
+                }
+                DashboardMenu(title: "Compare usage", value: "Measure", symbol: "slider.horizontal.3") {
+                    Picker("Measure", selection: $measure) {
+                        ForEach(Measure.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.inline)
+                }
+            }
+            if points.isEmpty {
+                Text(measure == .value ? "No priced usage for this selection." : "No reported token counts for this selection.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Chart(points) { point in
+                    if measure == .composition {
+                        BarMark(x: .value("Period", point.date, unit: unit), y: .value("Tokens", point.value))
+                            .foregroundStyle(by: .value("Component", point.series))
+                            .accessibilityValue(point.series + ", " + point.reading)
+                    } else {
+                        BarMark(x: .value("Period", point.date, unit: unit), y: .value(measure == .value ? chosen : "Tokens", point.value))
+                            .foregroundStyle(by: .value("Agent", point.series)).position(by: .value("Agent", point.series))
+                            .accessibilityValue(point.series + ", " + point.reading)
+                    }
+                }
+                .chartForegroundStyleScale(domain: categories.map(\.0), range: categories.map(\.1))
+                .chartXSelection(value: $selectedDate)
+                .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) {
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 4]))
+                    AxisValueLabel(format: .number.notation(.compactName))
+                } }
+                .frame(height: 160)
+                if let selectedDate, let start = Calendar.current.dateInterval(of: unit, for: selectedDate)?.start {
+                    let readings = points.filter { $0.date == start }.map { $0.series + " " + $0.reading }
+                    Text(readings.isEmpty ? "No recorded values" : readings.joined(separator: "  ·  "))
+                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                }
+                if measure == .value {
+                    Text("\(data.usage.totals.estimatedCosts[chosen]?.recordedRequests ?? 0) of \(data.usage.totals.requestCount) responses priced in \(chosen)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }.padding(16).dashboardSurface()
     }
 }

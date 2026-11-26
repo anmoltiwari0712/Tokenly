@@ -10,6 +10,7 @@ struct WorkspaceAnalytics: Sendable {
     var projects: [ProjectSelection: ProjectUsage] = [:]
     var names: [UUID: String]
     var buckets: [Date: UsageTotals] = [:]
+    var history: [Date: [ProviderID: UsageTotals]] = [:]
     var first: Date?
     var requestsWithoutSession = 0
 
@@ -18,7 +19,7 @@ struct WorkspaceAnalytics: Sendable {
         return "Unassigned"
     }
 
-    mutating func add(_ record: UsageRecord, project: ProjectSelection, bucket: Date) throws {
+    mutating func add(_ record: UsageRecord, project: ProjectSelection, bucket: Date, historyBucket: Date) throws {
         try usage.add(record)
         try agents[record.providerID, default: ProjectUsage()].add(record)
         try models[ProjectModelKey(provider: record.providerID, model: record.modelID), default: ProjectUsage()].add(record)
@@ -31,6 +32,7 @@ struct WorkspaceAnalytics: Sendable {
             requestsWithoutSession += 1
         }
         try buckets[bucket, default: UsageTotals()].add(record)
+        try history[historyBucket, default: [:]][record.providerID, default: UsageTotals()].add(record, includeCatalogEstimate: true)
         first = min(first ?? record.timestamp, record.timestamp)
     }
 }
