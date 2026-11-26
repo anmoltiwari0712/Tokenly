@@ -532,29 +532,26 @@ struct WorkspaceDashboard: View {
                 if visible.isEmpty {
                     ContentUnavailableView(search.isEmpty ? "No identified sessions" : "No matching records", systemImage: "magnifyingglass")
                 } else {
-                    Table(visible, selection: $selectedRow, sortOrder: $sortOrder) {
-                        TableColumn(page == .models ? "Model" : "Project", value: \.title).width(min: 105, ideal: 180)
-                        TableColumn("Agent", value: \.agentName) { row in
-                            Label(row.agentName, systemImage: row.provider.quotaSymbol)
-                                .foregroundStyle(palette.tint(for: row.provider))
-                        }.width(min: 84, ideal: 105)
-                        if page == .activity {
-                            TableColumn("Model", value: \.modelName).width(min: 70, ideal: 100)
-                            TableColumn("Last active", value: \.date) { row in
-                                Text(row.date, format: .dateTime.month(.abbreviated).day().hour().minute())
-                            }.width(min: 86, ideal: 128)
-                        }
-                        TableColumn("Tokens", value: \.tokenSort) { row in
-                            Text(compact(row.totals.knownTokens)).monospacedDigit().help(exactTokens(row.totals.knownTokens))
-                        }.width(min: 55, ideal: 75)
-                        TableColumn("Responses", value: \.responses) { Text($0.responses.formatted()).monospacedDigit() }
-                            .width(min: 68, ideal: 80)
+                    Group {
                         if page == .models {
-                            TableColumn("Cached input", value: \.cacheSort) {
-                                Text($0.cacheLabel).monospacedDigit()
-                            }.width(min: 70, ideal: 85)
+                            Table(visible, selection: $selectedRow, sortOrder: $sortOrder) {
+                                identityColumns
+                                countColumns
+                                TableColumn("Cached input", value: \.cacheSort) { Text($0.cacheLabel).monospacedDigit() }
+                                    .width(min: 70, ideal: 85)
+                                estimateColumn
+                            }
+                        } else {
+                            Table(visible, selection: $selectedRow, sortOrder: $sortOrder) {
+                                identityColumns
+                                TableColumn("Model", value: \.modelName).width(min: 70, ideal: 100)
+                                TableColumn("Last active", value: \.date) { row in
+                                    Text(row.date, format: .dateTime.month(.abbreviated).day().hour().minute())
+                                }.width(min: 86, ideal: 128)
+                                countColumns
+                                estimateColumn
+                            }
                         }
-                        TableColumn("Est. API value") { Text($0.estimated).monospacedDigit() }.width(min: 80, ideal: 110)
                     }.frame(height: CGFloat(min(16, visible.count)) * 26 + 42)
                 }
             }
@@ -588,6 +585,27 @@ struct WorkspaceDashboard: View {
                 }.inspectorColumnWidth(min: 230, ideal: 270, max: 360)
             }
         }
+    }
+
+    @TableColumnBuilder<ExplorerRow, KeyPathComparator<ExplorerRow>>
+    private var identityColumns: some TableColumnContent<ExplorerRow, KeyPathComparator<ExplorerRow>> {
+        TableColumn(page == .models ? "Model" : "Project", value: \.title).width(min: 105, ideal: 180)
+        TableColumn("Agent", value: \.agentName) { row in
+            Label(row.agentName, systemImage: row.provider.quotaSymbol).foregroundStyle(palette.tint(for: row.provider))
+        }.width(min: 84, ideal: 105)
+    }
+
+    @TableColumnBuilder<ExplorerRow, KeyPathComparator<ExplorerRow>>
+    private var countColumns: some TableColumnContent<ExplorerRow, KeyPathComparator<ExplorerRow>> {
+        TableColumn("Tokens", value: \.tokenSort) { row in
+            Text(compact(row.totals.knownTokens)).monospacedDigit().help(exactTokens(row.totals.knownTokens))
+        }.width(min: 55, ideal: 75)
+        TableColumn("Responses", value: \.responses) { Text($0.responses.formatted()).monospacedDigit() }.width(min: 68, ideal: 80)
+    }
+
+    @TableColumnBuilder<ExplorerRow, KeyPathComparator<ExplorerRow>>
+    private var estimateColumn: some TableColumnContent<ExplorerRow, KeyPathComparator<ExplorerRow>> {
+        TableColumn("Est. API value") { Text($0.estimated).monospacedDigit() }.width(min: 80, ideal: 110)
     }
 
     private func matches(_ text: String) -> Bool {
@@ -781,7 +799,7 @@ private struct WorkspaceHistoryChart: View {
                 .chartXSelection(value: $selectedDate)
                 .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) {
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 4]))
-                    AxisValueLabel(format: .number.notation(.compactName))
+                    AxisValueLabel(format: FloatingPointFormatStyle<Double>.number.notation(.compactName))
                 } }
                 .frame(height: 160)
                 if let selectedDate, let start = Calendar.current.dateInterval(of: unit, for: selectedDate)?.start {
