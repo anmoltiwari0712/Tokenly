@@ -242,3 +242,9 @@ Complete only the milestone assigned for the current session. Dependencies refer
 8. [x] Accessibility and final polish. Audit focus, contrast, resizing, chart descriptions, and appearance across all pages.
 
 The standalone app and widget source checks cover the redesign. Installation and delivery tests for signed widgets remain in milestones 11 and 15.
+
+## TokenDock reference pass
+
+- [x] Adapt Overview, Providers, Projects, Activity, and Models to the supplied reference in native SwiftUI.
+- [x] Verify chart controls, quota windows, project drill-downs, session filters, and model inspection with the existing local data.
+- [x] Scope the new appearance to the five workspace pages and keep import, quota, billing, and storage code intact.
