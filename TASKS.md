@@ -160,13 +160,13 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Objective** Explain AI spending and usage value accurately.
 
-- [ ] Add versioned pricing, API-equivalent calculations, and currency preferences.
-- [ ] Add manual subscription management and supported actual expenditure.
+- [x] Add versioned pricing, API-equivalent calculations, and currency preferences.
+- [x] Add manual subscription management, recorded charges, and saved OpenAI cost report import.
 
 - **Dependencies** 5–7.
 - **Acceptance** Actual API costs, subscription costs, and estimates are labeled separately with currency.
-- **Sources** `Tokenly/Domain/Usage.swift`, future pricing, billing adapters, and cost and subscription views.
-- **Blockers** Actual billing availability varies by provider.
+- **Sources** `Tokenly/Domain/Usage.swift`, `Tokenly/Domain/Pricing.swift`, `Tokenly/Persistence/BillingLedger.swift`, and `Tokenly/App/BillingDashboard.swift`.
+- **Coverage** Manually recorded charges and saved OpenAI Costs API responses are supported. Live billing and account credits depend on provider access.
 
 ## 13. Reports and Insights
 

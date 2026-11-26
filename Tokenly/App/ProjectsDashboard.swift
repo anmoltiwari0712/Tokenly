@@ -408,11 +408,7 @@ struct ProjectsDashboard: View {
     }
 
     private func costLabel(_ totals: [String: CurrencyTotal], requests: Int) -> String {
-        guard !totals.isEmpty else { return "Unavailable" }
-        return totals.sorted { $0.key < $1.key }.map { currency, total in
-            let value = total.amount.formatted(.currency(code: currency))
-            return total.recordedRequests == requests ? value : "\(value) (partial)"
-        }.joined(separator: ", ")
+        BillingAmount.summary(totals, requests: requests)
     }
 }
 

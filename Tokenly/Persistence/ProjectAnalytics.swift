@@ -81,7 +81,7 @@ struct ProjectUsage: Sendable {
     private(set) var incompleteRequests = 0
 
     mutating func add(_ record: UsageRecord) throws {
-        try totals.add(record)
+        try totals.add(record, includeCatalogEstimate: true)
         if record.reliability == .incomplete || record.tokens.freshInput == nil || record.tokens.output == nil {
             incompleteRequests += 1
         }

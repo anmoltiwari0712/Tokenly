@@ -80,6 +80,12 @@ Gemini’s prompt count includes cache reads. Fresh input is prompt minus cache 
 
 Local readers operate read-only and account for SQLite WAL, lock contention, incomplete records, unsupported versions, missing permissions, and retryable incremental imports.
 
+## Pricing and billing
+
+The versioned `PricingCatalog` prices supported, explicitly identified text models per million tokens in USD. It applies the November 2026 standard baseline to imported history. Fresh input, cached input, and writes are disjoint. The shortest documented write rate is assumed when a log supplies cache creation without a duration. Output already includes reported reasoning. The estimate excludes context premiums, discounts, non-token fees, and modality-specific rates. A missing required bucket or an unsupported model leaves the estimate unavailable. Reports retain priced-request coverage and use the same calculator in Costs, Overview, Projects, and the project widget.
+
+`BillingLedgerStore` serializes edits and atomically persists locally entered plan prices, recorded payments, and a single imported OpenAI organization report. The importer validates the documented response and stores only time buckets and totals by currency. Overlapping buckets and partial pages are rejected. Organization costs, manual charges, and request-level actual costs appear independently to avoid double counting. Currency preferences affect presentation and new entries. Original currencies and amounts stay intact.
+
 ## Widget data flow
 
 The publisher atomically writes `widget-snapshot.json` to the configured App Group when quota or project observations change. Version 4 adds project UUIDs, display names, seven local calendar days of totals, coverage, and observed estimated values. It includes project redirects for prior widget selections. Workspace paths, individual sessions, and model names stay in the app. Weekly project data expires at local midnight, and Tokenly republishes after local usage, attribution, calendar, or timezone changes. The gallery’s labeled preview uses sample data. The large overview widget’s live usage summary remains unavailable. App Group membership uses the same `TOKENLY_APP_GROUP` setting in both signed targets.

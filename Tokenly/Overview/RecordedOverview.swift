@@ -5,6 +5,8 @@ struct RecordedOverview: Sendable {
     struct Period: Sendable {
         let tokens: Int
         let requests: Int
+        let estimatedCosts: [String: CurrencyTotal]
+        let actualCosts: [String: CurrencyTotal]
         let hasIncompleteUsage: Bool
         let projects: Int
         let topModel: String?
@@ -46,7 +48,7 @@ struct RecordedOverview: Sendable {
                 try Task.checkCancellation()
                 var usage = UsageTotals()
                 try usage.add(record)
-                try totals.add(record)
+                try totals.add(record, includeCatalogEstimate: true)
                 if record.reliability == .incomplete { hasIncompleteUsage = true }
                 let count = Int(usage.knownTokens ?? 0)
                 if let model = record.modelID { models[model, default: 0] += count }
@@ -60,6 +62,7 @@ struct RecordedOverview: Sendable {
                 OverviewBucket(id: $0, start: boundaries[$0], end: boundaries[$0 + 1], tokens: bucketCounts[$0])
             }
             periods[range] = Period(tokens: Int(totals.knownTokens ?? 0), requests: totals.requestCount,
+                                    estimatedCosts: totals.estimatedCosts, actualCosts: totals.actualCosts,
                                     hasIncompleteUsage: hasIncompleteUsage,
                                     projects: projects.count, topModel: top(models),
                                     topProject: top(projects).flatMap { names[$0] },
@@ -123,8 +126,8 @@ final class UsageOverviewModel {
     var overview: RecordedOverview? { source.providerID.flatMap { history[$0] } }
     var importStatus: ImportStatus? { source.providerID.flatMap { status[$0] } }
 
-    func recordedUsage(for provider: ProviderID) -> RecordedOverview.Period? {
-        history[provider]?.periods[.allTime]
+    func recordedUsage(for provider: ProviderID, range: OverviewRange = .allTime) -> RecordedOverview.Period? {
+        history[provider]?.periods[range]
     }
 
     func importStatus(for provider: ProviderID) -> ImportStatus? {

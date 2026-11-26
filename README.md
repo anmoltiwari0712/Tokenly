@@ -44,7 +44,7 @@ Tokenly checks local Codex, Claude Code, Antigravity, and Gemini CLI usage at la
 - **Antigravity** reads the App and IDE conversation transcripts with recorded token fields. Overview includes reported fresh input, cache reads, and output from completed model responses. Transcripts without token fields are flagged in import details. Separate reasoning, cache writes, and workspace attribution are unavailable. [Antigravity transcript locations](https://antigravity.google/docs/hooks)
 - **Gemini CLI** reads supported main-session `session-*.jsonl` logs from the `gemini` tool. The importer validates cached input, tool prompt tokens, output, and reasoning against the recorded response total. It assigns a workspace when the project marker matches the session. [Gemini CLI session management](https://geminicli.com/docs/cli/session-management/)
 
-Use **Usage source** to select **Codex**, **Claude Code**, **Antigravity**, **Gemini CLI**, or **Demo**. Recorded totals reflect the supported local responses imported for that provider. Costs and credits are unavailable for these sources. Demo includes labeled sample usage, spending, estimates, and credits. Tokenly stores imported usage metadata locally.
+Use **Usage source** to select **Codex**, **Claude Code**, **Antigravity**, **Gemini CLI**, or **Demo**. Recorded totals reflect the supported local responses imported for that provider. Recorded API charges and credits depend on the available billing data. Demo includes labeled sample usage, spending, estimates, and credits. Tokenly stores imported usage metadata locally.
 
 ## Project analytics
 
@@ -53,6 +53,14 @@ Open **Projects** for a recent-first list with all-time input and output totals 
 The project list and open report update automatically when Tokenly imports new usage or workspace attribution. The local import runs at launch and about every 30 seconds while Tokenly is running.
 
 The **Manage projects** menu can add a workspace folder, rename a project, merge projects, or restore a merged project. Open a session and use **Correct project** to choose its project or return to the provider’s recorded attribution. Corrections also update the active-project metrics in Overview and the weekly Project Tracker widget.
+
+## Costs and subscriptions
+
+**Costs** shows token-based API-equivalent estimates by provider and date range, with request coverage and the bundled rate catalog version. The estimates use a standard text-token price baseline, including the separately reported cache buckets. Tool fees, storage fees, and account-specific pricing are outside the estimate. The catalog uses the published standard rates verified on 26 November 2026. [OpenAI pricing](https://developers.openai.com/api/docs/pricing), [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing), [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing)
+
+**Record charge** adds actual API charges or subscription payments from your own records. **Import OpenAI cost report** accepts a saved, complete, unpaginated OpenAI organization Costs API JSON response. Importing replaces the prior report. The app shows organization report totals separately from manually recorded charges and request-level costs to avoid overlap. Report totals are calculated from complete date buckets. [OpenAI Costs API response format](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs)
+
+**Subscriptions** tracks plan prices, monthly or yearly billing, renewal dates, and observed provider quotas. The preferred currency defaults new entries and orders actual-cost totals. Each amount retains its original currency. The plan ledger, recorded payments, and imported aggregates are stored locally.
 
 ## Data engine tests
 

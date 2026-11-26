@@ -138,6 +138,10 @@
 				A10000000000000000000075 /* GeminiCLIImporter.swift in Sources */,
 				A10000000000000000000077 /* AntigravityQuotaClient.swift in Sources */,
 				A10000000000000000000079 /* ClaudeQuotaCapture.swift in Sources */,
+				A1000000000000000000008F /* BillingDashboard.swift in Sources */,
+				A1000000000000000000008D /* BillingLedger.swift in Sources */,
+				A1000000000000000000008B /* Pricing.swift in Sources */,
+				A10000000000000000000089 /* Billing.swift in Sources */,
 				A10000000000000000000087 /* AntigravityProjectHistory.swift in Sources */,
 				A10000000000000000000083 /* SQLiteProjects.swift in Sources */,
 				A10000000000000000000081 /* ProjectAnalytics.swift in Sources */,
@@ -149,7 +153,7 @@
 		};
 		A1000000000000000000000C /* App */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000012, A10000000000000000000013, A10000000000000000000014, A10000000000000000000040, A1000000000000000000006F, A1000000000000000000007A, A1000000000000000000007C, A1000000000000000000007E);
+			children = (A1000000000000000000008E, A10000000000000000000012, A10000000000000000000013, A10000000000000000000014, A10000000000000000000040, A1000000000000000000006F, A1000000000000000000007A, A1000000000000000000007C, A1000000000000000000007E);
 			path = App;
 			sourceTree = "<group>";
 		};
@@ -161,7 +165,7 @@
 		};
 		A1000000000000000000000E /* Domain */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000016, A1000000000000000000003E, A10000000000000000000024);
+			children = (A1000000000000000000008A, A10000000000000000000088, A10000000000000000000016, A1000000000000000000003E, A10000000000000000000024);
 			path = Domain;
 			sourceTree = "<group>";
 		};
@@ -325,7 +329,7 @@
 		A10000000000000000000055 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000049; };
 		A10000000000000000000056 /* Persistence */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000057, A10000000000000000000058, A10000000000000000000059, A1000000000000000000005A, A10000000000000000000080, A10000000000000000000082);
+			children = (A1000000000000000000008C, A10000000000000000000057, A10000000000000000000058, A10000000000000000000059, A1000000000000000000005A, A10000000000000000000080, A10000000000000000000082);
 			path = Persistence;
 			sourceTree = "<group>";
 		};
@@ -377,6 +381,14 @@
 		A10000000000000000000085 /* ProjectTrackerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000084; };
 		A10000000000000000000086 /* AntigravityProjectHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityProjectHistory.swift; sourceTree = "<group>"; };
 		A10000000000000000000087 /* AntigravityProjectHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000086; };
+		A10000000000000000000088 /* Billing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Billing.swift; sourceTree = "<group>"; };
+		A10000000000000000000089 /* Billing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000088; };
+		A1000000000000000000008A /* Pricing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pricing.swift; sourceTree = "<group>"; };
+		A1000000000000000000008B /* Pricing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000008A; };
+		A1000000000000000000008C /* BillingLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingLedger.swift; sourceTree = "<group>"; };
+		A1000000000000000000008D /* BillingLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000008C; };
+		A1000000000000000000008E /* BillingDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingDashboard.swift; sourceTree = "<group>"; };
+		A1000000000000000000008F /* BillingDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000008E; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

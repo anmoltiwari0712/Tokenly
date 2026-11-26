@@ -70,8 +70,8 @@ struct OverviewDashboard: View {
             } costs: {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Costs and credits").font(.headline).accessibilityAddTraits(.isHeader)
-                    OverviewMetric("Estimated API-equivalent value", "Unavailable", palette: palette)
-                    OverviewMetric("Actual API spending", "Unavailable", palette: palette)
+                    OverviewMetric("Estimated API-equivalent value", BillingAmount.summary(period.estimatedCosts, requests: period.requests), palette: palette)
+                    OverviewMetric("Actual API spending", BillingAmount.summary(period.actualCosts, requests: period.requests), palette: palette)
                     OverviewMetric("Available API credits", "Unavailable", palette: palette)
                 }
             }

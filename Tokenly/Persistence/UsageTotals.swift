@@ -34,7 +34,7 @@ struct UsageTotals: Equatable, Sendable {
         return knownTokens.map { $0 - (output.value ?? 0) }
     }
 
-    mutating func add(_ record: UsageRecord) throws {
+    mutating func add(_ record: UsageRecord, includeCatalogEstimate: Bool = false) throws {
         let counts = record.tokens
         try freshInput.add(counts.freshInput)
         try cachedInput.add(counts.cachedInput)
@@ -51,7 +51,8 @@ struct UsageTotals: Equatable, Sendable {
         }
         knownTokens = additiveCounts.isEmpty ? nil : subtotal
 
-        try Self.add(record.estimatedCost, to: &estimatedCosts)
+        let estimate = record.estimatedCost ?? (includeCatalogEstimate ? PricingCatalog.estimate(record) : nil)
+        try Self.add(estimate, to: &estimatedCosts)
         try Self.add(record.actualCost, to: &actualCosts)
         requestCount += 1
     }
