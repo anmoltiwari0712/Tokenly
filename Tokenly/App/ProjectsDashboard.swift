@@ -7,6 +7,7 @@ struct ProjectsDashboard: View {
     @Environment(\.referenceDashboard) private var referenceDashboard
     @Bindable var model: ProjectAnalyticsModel
     let usage: UsageOverviewModel
+    var embedded = false
     @State private var addingFolder = false
     @State private var edit: ProjectEditor?
     @AppStorage("projectGridLayout") private var gridLayout = true
@@ -32,36 +33,41 @@ struct ProjectsDashboard: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if let issue = model.issue {
-                    HStack {
-                        Label(issue, systemImage: "exclamationmark.circle")
-                        Button("Retry", action: model.refresh)
-                    }.font(.callout)
-                }
-                if let selection = model.selection {
-                    detailControls
-                    detailAgentPicker
-                    if let reports = model.reports {
-                        let report = reports.reports[selection] ?? ProjectReport()
-                        summary(report)
-                        ProjectHeatmap(days: report.days.mapValues(\.totals), today: reports.today, range: model.range)
-                            .padding(16).dashboardSurface()
-                        breakdowns(report)
-                        sessions(report)
-                    } else if model.issue == nil {
-                        ProgressView("Loading project usage…").padding(.vertical)
-                    }
-                } else {
-                    directory
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(24)
+        if embedded {
+            dashboard
+        } else {
+            ScrollView { dashboard.padding(24) }
+                .background(palette.background)
         }
+    }
+
+    private var dashboard: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if let issue = model.issue {
+                HStack {
+                    Label(issue, systemImage: "exclamationmark.circle")
+                    Button("Retry", action: model.refresh)
+                }.font(.callout)
+            }
+            if let selection = model.selection {
+                detailControls
+                detailAgentPicker
+                if let reports = model.reports {
+                    let report = reports.reports[selection] ?? ProjectReport()
+                    summary(report)
+                    ProjectHeatmap(days: report.days.mapValues(\.totals), today: reports.today, range: model.range)
+                        .padding(16).dashboardSurface()
+                    breakdowns(report)
+                    sessions(report)
+                } else if model.issue == nil {
+                    ProgressView("Loading project usage…").padding(.vertical)
+                }
+            } else {
+                directory
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .id(model.selection)
-        .background(palette.background)
         .fileImporter(isPresented: $addingFolder, allowedContentTypes: [.folder]) { result in
             if case .success(let folder) = result { apply(.create(folder)) }
         }

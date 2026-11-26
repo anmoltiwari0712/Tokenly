@@ -237,20 +237,6 @@ struct DailyAgentPoint: Identifiable, Hashable, Codable {
     let responses: Int
 }
 
-struct ProjectEntry: Identifiable, Hashable, Codable {
-    let id: String
-    let name: String
-    let agentId: TokenlyAgentId
-    let lastActive: String
-    let recordedTokensM: Double?
-    let inputTokensM: Double?
-    let outputTokensK: Double?
-    let estApiValueUsd: Double?
-    let isPartialValue: Bool
-    let recent7dTokensM: Double
-    let sparkBars: [Double]
-}
-
 struct SessionEntry: Identifiable, Hashable, Codable {
     let id: String
     let project: String

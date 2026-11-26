@@ -99,6 +99,8 @@ final class UsageOverviewModel {
     @ObservationIgnored private var projectRevision = 0
     @ObservationIgnored private var monitorRestart: Task<Void, Never>?
     private(set) var isClearingHistory = false
+    private(set) var isRefreshingProjects = false
+    private(set) var projectRefreshIssue: String?
 
     private struct Collector {
         let adapter: any HistoricalUsageAdapter
@@ -124,6 +126,21 @@ final class UsageOverviewModel {
                         self?.status[collector.adapter.providerID, default: ImportStatus()].message = "Could not open recorded usage."
                     }
                 }
+                if let self, !Task.isCancelled, self.isRefreshingProjects || self.projectRefreshIssue != nil {
+                    if self.isRefreshingProjects {
+                        await projects.reloadDirectory()
+                        guard !Task.isCancelled else { return }
+                    }
+                    let failedProviders = collectors.compactMap { collector -> String? in
+                        let provider = collector.adapter.providerID
+                        guard !access.paused.contains(provider),
+                              let status = self.status[provider],
+                              status.message != nil || (status.report?.unreadableLocations ?? 0) > 0 else { return nil }
+                        return provider.quotaName
+                    }
+                    self.projectRefreshIssue = failedProviders.isEmpty ? nil : failedProviders.formatted(.list(type: .and))
+                    self.isRefreshingProjects = false
+                }
                 do { try await Task.sleep(for: .seconds(30)) }
                 catch { return }
             }
@@ -132,9 +149,9 @@ final class UsageOverviewModel {
 
     func refreshMonitoring(projects: ProjectAnalyticsModel, access: ProviderAccess) {
         guard !isClearingHistory else { return }
+        guard monitorRestart == nil else { return }
         let previous = monitoringTask
         previous?.cancel()
-        guard monitorRestart == nil else { return }
         monitorRestart = Task {
             await previous?.value
             monitoringTask = nil
@@ -143,9 +160,18 @@ final class UsageOverviewModel {
         }
     }
 
+    func refreshProjects(projects: ProjectAnalyticsModel, access: ProviderAccess) {
+        guard !isClearingHistory, !isRefreshingProjects else { return }
+        isRefreshingProjects = true
+        projectRefreshIssue = nil
+        refreshMonitoring(projects: projects, access: access)
+    }
+
     func clearHistory(projects: ProjectAnalyticsModel, access: ProviderAccess) async throws {
         guard !isClearingHistory else { return }
         isClearingHistory = true
+        isRefreshingProjects = false
+        projectRefreshIssue = nil
         projects.suspend()
         access.pauseAll()
         monitoringTask?.cancel()

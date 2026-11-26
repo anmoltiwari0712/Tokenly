@@ -14,41 +14,59 @@ struct ProjectsView: View {
         case table = "Table"
     }
 
-    private var filteredProjects: [ProjectEntry] {
+    private var filteredProjects: [ProjectDirectoryEntry] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return store.projects.filter { project in
-            if let agentFilter, project.agentId != agentFilter { return false }
-            if hideUnavailable && project.recordedTokensM == nil { return false }
+            if let agentFilter, !project.activity.providers.contains(agentFilter.providerID) { return false }
+            if hideUnavailable && project.activity.totals.knownTokens == nil { return false }
             if q.isEmpty { return true }
             return project.name.lowercased().contains(q)
-                || project.agentId.displayName.lowercased().contains(q)
+                || project.activity.providers.contains { TokenlyAgentId($0).displayName.lowercased().contains(q) }
         }
     }
 
     private var recordedCount: Int {
-        store.projects.filter { $0.recordedTokensM != nil }.count
+        store.projects.filter { $0.activity.totals.knownTokens != nil }.count
     }
 
     private var totalRecordedM: Double {
-        store.projects.reduce(0) { $0 + ($1.recordedTokensM ?? 0) }
+        store.projects.reduce(0) { $0 + (Double($1.activity.totals.knownTokens ?? 0) / 1_000_000) }
     }
 
     var body: some View {
+        if let model = store.projectModel, let usage = store.usage, model.selection != nil {
+            ProjectsDashboard(model: model, usage: usage, embedded: true)
+        } else {
+            directory
+        }
+    }
+
+    private var directory: some View {
         VStack(alignment: .leading, spacing: 24) {
-            // Header
             TokenlyHeader {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Project directory")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(TokenlyPalette.textPrimary)
-                    Text("Workspaces ordered by most recent activity · \(recordedCount) of \(store.projects.count) projects with recorded counts (\(TokenlyFormat.volume(totalRecordedM)) attributed)")
-                        .font(.system(size: 13))
-                        .foregroundStyle(TokenlyPalette.textSecondary)
+                    if store.projectModel?.directory != nil {
+                        Text("Workspaces ordered by most recent activity · \(recordedCount) of \(store.projects.count) projects with recorded counts (\(TokenlyFormat.volume(totalRecordedM)) attributed)")
+                            .font(.system(size: 13))
+                            .foregroundStyle(TokenlyPalette.textSecondary)
+                    } else {
+                        Text("Workspaces ordered by most recent activity")
+                            .font(.system(size: 13))
+                            .foregroundStyle(TokenlyPalette.textSecondary)
+                    }
                 }
             } actions: {
-                Toggle("Hide unavailable", isOn: $hideUnavailable)
-                    .toggleStyle(.checkbox)
-                    .font(.system(size: 12))
+                refreshButton
+            }
+
+            if let issue = store.projectModel?.issue {
+                Label(issue, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(TokenlyPalette.textSecondary)
+            } else if let providers = store.usage?.projectRefreshIssue {
+                Label("Couldn’t check local usage for \(providers).", systemImage: "exclamationmark.circle")
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
 
@@ -58,68 +76,74 @@ struct ProjectsView: View {
                 projectControls
             }
 
-            // Content
-            if filteredProjects.isEmpty {
+            if store.projectModel?.directory == nil && store.projectModel?.issue == nil {
+                ProgressView("Loading project usage…")
+                    .frame(maxWidth: .infinity, minHeight: 140)
+            } else if store.projectModel?.directory != nil && filteredProjects.isEmpty {
                 VStack(spacing: 12) {
-                    Text("No projects match your current filter")
+                    Text(store.projects.isEmpty ? "No project activity recorded yet" : "No projects match your current filter")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(TokenlyPalette.textPrimary)
-                    Button("Reset filters") {
-                        searchText = ""
-                        agentFilter = nil
-                        hideUnavailable = false
+                    if !store.projects.isEmpty {
+                        Button("Reset filters") {
+                            searchText = ""
+                            agentFilter = nil
+                            hideUnavailable = false
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 48)
                 .tokenlySurface()
-            } else if viewMode == .cards {
+            } else if !filteredProjects.isEmpty && viewMode == .cards {
                 TokenlyCardGrid(minimumColumnWidth: 245, maximumColumns: 3, spacing: 16) {
                     ForEach(filteredProjects) { project in
                         projectCard(project)
                     }
                 }
-            } else {
+            } else if !filteredProjects.isEmpty {
                 projectsTable
             }
 
-            // Activity Without a Project Footer Strip
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Activity without a project")
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(TokenlyPalette.textPrimary)
-                    Text("5 Antigravity sessions recorded outside a tracked workspace folder · $30.2542 USD est. value")
-                        .font(.system(size: 12))
-                        .foregroundStyle(TokenlyPalette.textSecondary)
-                }
-
-                Spacer()
-
-                HStack(spacing: 16) {
-                    Text("253.76M")
+            if let unassigned = store.projectModel?.directory?.first(where: { $0.id == .unassigned }),
+               agentFilter.map({ unassigned.activity.providers.contains($0.providerID) }) ?? true {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Activity without a project")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(TokenlyPalette.textPrimary)
+                        Text(agents(for: unassigned).map(\.displayName).joined(separator: ", "))
+                            .font(.system(size: 12))
+                            .foregroundStyle(TokenlyPalette.textSecondary)
+                    }
+                    Spacer()
+                    Text(tokenLabel(unassigned.activity.totals.knownTokens))
                         .font(.system(size: 16, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(TokenlyPalette.amber)
-
-                    Button("Inspect unassigned") {
-                        store.inspectProjectActivity("Unassigned")
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(TokenlyPalette.textPrimary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(TokenlyPalette.surfaceMuted)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
-                    )
+                    Button("Inspect unassigned") { store.projectModel?.open(.unassigned) }
                 }
+                .tokenlyCard(padding: 18)
             }
-            .tokenlyCard(padding: 18)
         }
+    }
+
+    private var refreshButton: some View {
+        let refreshing = store.usage?.isRefreshingProjects == true
+        return Button(action: store.refreshProjects) {
+            HStack(spacing: 6) {
+                if refreshing {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                }
+                Text(refreshing ? "Refreshing…" : "Refresh projects")
+            }
+        }
+        .controlSize(.regular)
+        .fixedSize()
+        .disabled(refreshing || store.usage?.isClearingHistory != false)
+        .help("Check local usage and update project attribution")
     }
 
     private var projectSearch: some View {
@@ -153,6 +177,12 @@ struct ProjectsView: View {
     private var projectControls: some View {
         HStack(spacing: 10) {
             TokenlyAgentMenuPicker(selection: $agentFilter)
+                .help("Find projects used with this agent. Totals include all agents.")
+
+            Toggle("Hide unavailable", isOn: $hideUnavailable)
+                .toggleStyle(.checkbox)
+                .font(.system(size: 12))
+                .foregroundStyle(TokenlyPalette.textSecondary)
 
             HStack(spacing: 2) {
                 ForEach(ProjectViewMode.allCases, id: \.self) { mode in
@@ -181,12 +211,50 @@ struct ProjectsView: View {
         }.fixedSize()
     }
 
-    private func projectCard(_ project: ProjectEntry) -> some View {
-        let swatch = project.agentId.tint(for: colorScheme)
-        let isAvailable = project.recordedTokensM != nil
+    private func agents(for project: ProjectDirectoryEntry) -> [TokenlyAgentId] {
+        TokenlyAgentId.allCases.filter { project.activity.providers.contains($0.providerID) }
+    }
+
+    @ViewBuilder private func agentLabels(_ ids: [TokenlyAgentId]) -> some View {
+        if ids.isEmpty {
+            Text("No agent activity").font(.caption).foregroundStyle(TokenlyPalette.textMuted)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(ids) { AgentSwatchLabel(agentId: $0, fontSize: 12) }
+                }.fixedSize()
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(ids) { AgentSwatchLabel(agentId: $0, fontSize: 12) }
+                }
+            }
+        }
+    }
+
+    private func tokenLabel(_ tokens: Int64?) -> String {
+        tokens.map { TokenlyFormat.volume(Double($0) / 1_000_000) } ?? "Unavailable"
+    }
+
+    private func estimatedValue(_ totals: UsageTotals) -> String {
+        let usd = totals.estimatedCosts["USD"]
+        let amount = usd.map { NSDecimalNumber(decimal: $0.amount).doubleValue }
+        return TokenlyFormat.usd(amount, isPartial: (usd?.recordedRequests ?? 0) < totals.requestCount)
+    }
+
+    private func projectCard(_ project: ProjectDirectoryEntry) -> some View {
+        let activity = project.activity
+        let totals = activity.totals
+        let ids = agents(for: project)
+        let swatch = ids.count == 1 ? ids.first?.tint(for: colorScheme) ?? TokenlyPalette.textMuted : TokenlyPalette.textSecondary
+        let isAvailable = totals.knownTokens != nil
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let recent = (-6...0).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+            .map { activity.dailyTotals[$0]?.knownTokens ?? 0 }
+        let recentTotal = recent.reduce(0, +)
+        let recentPeak = recent.max() ?? 0
 
         return Button {
-            store.inspectProjectActivity(project.name)
+            store.projectModel?.open(project.id)
         } label: {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -197,7 +265,7 @@ struct ProjectsView: View {
                             .lineLimit(1)
                         Spacer()
                         HStack(spacing: 3) {
-                            Text(project.lastActive)
+                            Text(project.activity.lastActivity?.formatted(date: .abbreviated, time: .omitted) ?? "Unavailable")
                             Image(systemName: "arrow.up.right")
                                 .font(.system(size: 9.5, weight: .semibold))
                         }
@@ -210,7 +278,7 @@ struct ProjectsView: View {
                             Text("Recorded tokens")
                                 .font(.system(size: 11))
                                 .foregroundStyle(TokenlyPalette.textMuted)
-                            let value = project.recordedTokensM.map(TokenlyFormat.volume) ?? "Unavailable"
+                            let value = tokenLabel(totals.knownTokens)
                             Text(value).tokenlyMetricTransition(value).lineLimit(1).minimumScaleFactor(0.72)
                                 .font(.system(size: 22, weight: .semibold, design: .monospaced))
                                 .monospacedDigit()
@@ -219,13 +287,13 @@ struct ProjectsView: View {
 
                         Spacer()
 
-                        if !project.sparkBars.isEmpty {
+                        if recentPeak > 0 {
                             HStack(alignment: .bottom, spacing: 3) {
-                                ForEach(Array(project.sparkBars.enumerated()), id: \.offset) { _, val in
+                                ForEach(Array(recent.enumerated()), id: \.offset) { _, val in
                                     RoundedRectangle(cornerRadius: 1.5)
                                         .fill(val > 0 ? swatch.opacity(0.85) : TokenlyPalette.track)
                                         .frame(width: 5, height: 28)
-                                        .tokenlyBarFill(val / 100, anchor: .bottom)
+                                        .tokenlyBarFill(Double(val) / Double(recentPeak), anchor: .bottom)
                                 }
                             }
                             .frame(height: 28, alignment: .bottom)
@@ -233,12 +301,12 @@ struct ProjectsView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 3) {
-                        if let inM = project.inputTokensM, let outK = project.outputTokensK {
-                            Text("\(String(format: "%.2f", inM))M in · \(String(format: "%.2f", outK))K out")
+                        if isAvailable {
+                            Text("\(tokenLabel(totals.knownInputTokens)) in · \(tokenLabel(totals.output.value)) out")
                                 .font(.system(size: 11.5, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.textSecondary)
-                            Text("Est. API value · \(TokenlyFormat.usd(project.estApiValueUsd, isPartial: project.isPartialValue))")
+                            Text("Est. API value · \(estimatedValue(totals))")
                                 .font(.system(size: 11.5, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.textPrimary)
@@ -255,13 +323,13 @@ struct ProjectsView: View {
                 Divider().overlay(TokenlyPalette.divider)
 
                 HStack {
-                    AgentSwatchLabel(agentId: project.agentId, fontSize: 12)
+                    agentLabels(ids)
                     Spacer()
-                    if project.recent7dTokensM > 0 {
-                        Text("\(TokenlyFormat.volume(project.recent7dTokensM)) (7d)")
+                    if recentTotal > 0 {
+                        Text("\(tokenLabel(recentTotal)) (7d)")
                             .font(.system(size: 11, design: .monospaced))
                             .monospacedDigit()
-                            .foregroundStyle(project.agentId.tint(for: colorScheme))
+                            .foregroundStyle(swatch)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -278,7 +346,7 @@ struct ProjectsView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("Project").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Primary Agent").frame(width: 120, alignment: .leading)
+                Text("Agents").frame(width: 160, alignment: .leading)
                 Text("Last Active").frame(width: 110, alignment: .leading)
                 Text("Recorded Tokens").frame(width: 120, alignment: .trailing)
                 Text("Input / Output").frame(width: 140, alignment: .trailing)
@@ -292,8 +360,9 @@ struct ProjectsView: View {
             Divider().overlay(TokenlyPalette.divider)
 
             ForEach(Array(filteredProjects.enumerated()), id: \.element.id) { idx, project in
+                let totals = project.activity.totals
                 Button {
-                    store.inspectProjectActivity(project.name)
+                    store.projectModel?.open(project.id)
                 } label: {
                     HStack {
                         Text(project.name)
@@ -301,29 +370,29 @@ struct ProjectsView: View {
                             .foregroundStyle(TokenlyPalette.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        AgentSwatchLabel(agentId: project.agentId, fontSize: 12)
-                            .frame(width: 120, alignment: .leading)
+                        agentLabels(agents(for: project))
+                            .frame(width: 160, alignment: .leading)
 
-                        Text(project.lastActive)
+                        Text(project.activity.lastActivity?.formatted(date: .abbreviated, time: .omitted) ?? "Unavailable")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(TokenlyPalette.textMuted)
                             .frame(width: 110, alignment: .leading)
 
-                        Text(project.recordedTokensM.map(TokenlyFormat.volume) ?? "Unavailable")
+                        Text(tokenLabel(totals.knownTokens))
                             .font(.system(size: 12.5, weight: .medium, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textPrimary)
                             .frame(width: 120, alignment: .trailing)
 
-                        Text(project.inputTokensM != nil
-                             ? "\(String(format: "%.2f", project.inputTokensM!))M / \(String(format: "%.1f", project.outputTokensK ?? 0))K"
-                             : "—")
+                        let input = totals.knownInputTokens.map { tokenLabel($0) } ?? "—"
+                        let output = totals.output.value.map { tokenLabel($0) } ?? "—"
+                        Text("\(input) / \(output)")
                             .font(.system(size: 12, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textSecondary)
                             .frame(width: 140, alignment: .trailing)
 
-                        Text(TokenlyFormat.usd(project.estApiValueUsd, isPartial: project.isPartialValue))
+                        Text(estimatedValue(totals))
                             .font(.system(size: 12, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textPrimary)
@@ -340,7 +409,7 @@ struct ProjectsView: View {
                 }
             }
         }
-        .tokenlyScrollableColumns(minWidth: 900)
+        .tokenlyScrollableColumns(minWidth: 940)
         .tokenlySurface()
     }
 }

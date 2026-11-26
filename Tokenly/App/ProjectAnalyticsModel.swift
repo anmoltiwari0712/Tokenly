@@ -106,6 +106,13 @@ final class ProjectAnalyticsModel {
         loadTask?.cancel()
     }
 
+    func reloadDirectory() async {
+        guard !suspended else { return }
+        needsWidget = true
+        refresh()
+        await loadTask?.value
+    }
+
     func waitUntilIdle() async {
         await loadTask?.value
         while isSaving { try? await Task.sleep(for: .milliseconds(50)) }

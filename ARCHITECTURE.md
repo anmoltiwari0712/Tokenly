@@ -60,6 +60,8 @@ Reports read usage and corrections in a single SQLite snapshot. Each request con
 
 After each provider scan, the import loop checks committed request counts and workspace metadata changes directly. A change refreshes the project directory, any open report, and the weekly widget snapshot independently of Overview’s summaries.
 
+The workspace Projects directory and its CSV use those live aggregates. The agent filter matches any agent associated with a project. Directory totals include all agents, and the detail view can filter its totals by agent and period. Refresh Projects runs the existing local import loop immediately and reloads the directory when the scan finishes.
+
 ## Provider adapters
 
 `HistoricalUsageAdapter` imports local history asynchronously and reports diagnostics as files finish. The Codex adapter reads OpenAI rollouts in `sessions` and `archived_sessions` from the `0.171.0` CLI line. The installed `0.171.0-alpha.13.2` format was validated against local rollouts. It accepts only `token_usage_record` events with a valid response ID and matching thread ID. Session and turn counters are cumulative, so they do not contribute additional usage. [Codex response usage recording](https://github.com/openai/codex/blob/main/codex-rs/core/src/state/session.rs)

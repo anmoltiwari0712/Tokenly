@@ -146,20 +146,6 @@ enum TokenlySampleData {
         UpcomingResetItem(id: "rst-5", agentId: .codex, agentName: "Codex", windowLabel: "Weekly window", resetText: "3 Dec 2026 at 11:02 AM", countdownSeconds: nil)
     ]
 
-    static let projects: [ProjectEntry] = [
-        ProjectEntry(id: "proj-tokenly", name: "Tokenly", agentId: .codex, lastActive: "26 Nov 2026", recordedTokensM: 266.43, inputTokensM: 265.82, outputTokensK: 615.12, estApiValueUsd: 51.9443, isPartialValue: true, recent7dTokensM: 266.43, sparkBars: [0, 0, 0, 0, 0, 6, 100]),
-        ProjectEntry(id: "proj-crossfade", name: "CrossFade", agentId: .antigravity, lastActive: "22 Nov 2026", recordedTokensM: 49.0, inputTokensM: 48.49, outputTokensK: 507.84, estApiValueUsd: 1.7768, isPartialValue: true, recent7dTokensM: 13.72, sparkBars: [12, 95, 0, 0, 14, 42, 0]),
-        ProjectEntry(id: "proj-bilkuanmol", name: "bilkuanmol.live", agentId: .antigravity, lastActive: "22 Nov 2026", recordedTokensM: 35.02, inputTokensM: 34.94, outputTokensK: 88.04, estApiValueUsd: 0.9248, isPartialValue: true, recent7dTokensM: 8.86, sparkBars: [88, 62, 10, 0, 0, 74, 0]),
-        ProjectEntry(id: "proj-auto-apply", name: "Auto Apply", agentId: .antigravity, lastActive: "19 Nov 2026", recordedTokensM: 123.18, inputTokensM: 122.67, outputTokensK: 513.67, estApiValueUsd: 14.355, isPartialValue: false, recent7dTokensM: 0, sparkBars: [100, 18, 12, 8, 4, 0, 0]),
-        ProjectEntry(id: "proj-macy", name: "Macy", agentId: .antigravity, lastActive: "15 Nov 2026", recordedTokensM: 10.24, inputTokensM: 10.15, outputTokensK: 88.92, estApiValueUsd: 1.3401, isPartialValue: false, recent7dTokensM: 0, sparkBars: [45, 70, 22, 0, 0, 0, 0]),
-        ProjectEntry(id: "proj-notch", name: "Notch", agentId: .antigravity, lastActive: "15 Nov 2026", recordedTokensM: 2.76, inputTokensM: 2.74, outputTokensK: 17.41, estApiValueUsd: 0.4898, isPartialValue: false, recent7dTokensM: 0, sparkBars: [30, 50, 15, 0, 0, 0, 0]),
-        ProjectEntry(id: "proj-portfolio", name: "Portfolio", agentId: .antigravity, lastActive: "10 Nov 2026", recordedTokensM: nil, inputTokensM: nil, outputTokensK: nil, estApiValueUsd: nil, isPartialValue: false, recent7dTokensM: 0, sparkBars: []),
-        ProjectEntry(id: "proj-bolt-app", name: "bolt-App", agentId: .antigravity, lastActive: "11 Sep 2026", recordedTokensM: nil, inputTokensM: nil, outputTokensK: nil, estApiValueUsd: nil, isPartialValue: false, recent7dTokensM: 0, sparkBars: []),
-        ProjectEntry(id: "proj-hirs", name: "HIRS_PREVIEW", agentId: .antigravity, lastActive: "18 Aug 2026", recordedTokensM: nil, inputTokensM: nil, outputTokensK: nil, estApiValueUsd: nil, isPartialValue: false, recent7dTokensM: 0, sparkBars: []),
-        ProjectEntry(id: "proj-jobify", name: "Jobify", agentId: .antigravity, lastActive: "5 Aug 2026", recordedTokensM: nil, inputTokensM: nil, outputTokensK: nil, estApiValueUsd: nil, isPartialValue: false, recent7dTokensM: 0, sparkBars: []),
-        ProjectEntry(id: "proj-career-ops", name: "Career-Ops(OpenSource)", agentId: .geminiCli, lastActive: "17 May 2026", recordedTokensM: 2.54, inputTokensM: 2.52, outputTokensK: 20.7, estApiValueUsd: 0.6433, isPartialValue: false, recent7dTokensM: 0, sparkBars: [25, 64, 18, 0, 0, 0, 0])
-    ]
-
     static let sessions: [SessionEntry] = [
         SessionEntry(id: "s-1", project: "Tokenly", agentId: .codex, model: "GPT 6.2 Astra, GPT 6.2 Sol", dayShort: "Thu", lastActive: "26 Nov at 11:04 AM", tokensM: 266.37, responses: 1274, estApiValueUsd: 51.9443, isPartialValue: true, cacheSharePct: 98.6, avgTokensPerResponseK: 209.1),
         SessionEntry(id: "s-2", project: "Tokenly", agentId: .codex, model: "Codex Auto Review", dayShort: "Thu", lastActive: "26 Nov at 12:01 AM", tokensM: 0.06334, responses: 5, estApiValueUsd: nil, isPartialValue: false, cacheSharePct: 73.5, avgTokensPerResponseK: 12.7),

@@ -3,6 +3,33 @@ import Testing
 @testable import TokenlyData
 
 struct ProjectAnalyticsTests {
+    @Test func directoryIncludesAnAdditionalAgentAfterImportingWorkspaceActivity() async throws {
+        try await withProjectDatabase { file, folder in
+            let repository = try await SQLiteUsageRepository.open(file: file)
+            let workspace = folder.appendingPathComponent("Example App")
+            try await ingest([request("initial", project: workspace.path, session: "codex-session", input: 10)], into: repository)
+            let before = try await repository.projectDirectory(through: now)
+            let initial = try #require(before.first)
+            #expect(initial.activity.providers == [.codex])
+
+            let key = ProjectSessionKey(provider: .antigravity, session: "antigravity-session")
+            try await ingest([request("follow-up", provider: key.provider, project: nil, session: key.session, input: 20)],
+                             into: repository)
+            _ = try await repository.recordProjectSessions([
+                key: ProviderProjectSession(workspace: workspace.path, lastActivity: now)
+            ])
+            let directory = try await repository.projectDirectory(through: now)
+            let updated = try #require(directory.first)
+            #expect(directory.count == 1)
+            #expect(updated.id == initial.id)
+            #expect(updated.activity.providers == [.codex, .antigravity])
+            #expect(updated.activity.totals.knownTokens == 38)
+            let report = try await repository.projectReports(starting: nil, through: now, calendar: calendar)
+            #expect(report.reports[updated.id]?.providers[.codex]?.totals.knownTokens == 14)
+            #expect(report.reports[updated.id]?.providers[.antigravity]?.totals.knownTokens == 24)
+        }
+    }
+
     @Test func clearsUsageProjectsAndCheckpointsTogether() async throws {
         try await withProjectDatabase { file, folder in
             let repository = try await SQLiteUsageRepository.open(file: file)

@@ -23,7 +23,6 @@ final class TokenlyStore {
 
     var providers: [ProviderStatus] = TokenlySampleData.providers
     var upcomingResets: [UpcomingResetItem] = TokenlySampleData.upcomingResets
-    var projects: [ProjectEntry] = TokenlySampleData.projects
     var sessions: [SessionEntry] = TokenlySampleData.sessions
     var models: [ModelUsageEntry] = TokenlySampleData.models
 
@@ -69,6 +68,15 @@ final class TokenlyStore {
         syncFromEngines()
     }
 
+    var projects: [ProjectDirectoryEntry] {
+        projectModel?.directory?.filter { $0.id != .unassigned } ?? []
+    }
+
+    func refreshProjects() {
+        guard let projectModel, let access else { return }
+        usage?.refreshProjects(projects: projectModel, access: access)
+    }
+
     var preferredColorScheme: ColorScheme {
         isDarkMode ? .dark : .light
     }
@@ -86,7 +94,7 @@ final class TokenlyStore {
     }
 
     func syncFromEngines() {
-        guard let quotaMonitor, let usage, let projectModel else { return }
+        guard let quotaMonitor, let usage else { return }
         let snapshot = quotaMonitor.snapshot
 
         // 1. Quotas & Providers
@@ -175,34 +183,6 @@ final class TokenlyStore {
         if !resets.isEmpty {
             self.upcomingResets = resets.sorted { ($0.countdownSeconds ?? 0) < ($1.countdownSeconds ?? 0) }
         }
-
-        // 3. Projects
-        if let dir = projectModel.directory, !dir.isEmpty {
-            var entries: [ProjectEntry] = []
-            for entry in dir where entry.id != .unassigned {
-                let name = entry.name
-                let tokens = entry.activity.totals.knownTokens.map { Double($0) / 1_000_000.0 }
-                let inM = entry.activity.totals.knownInputTokens.map { Double($0) / 1_000_000.0 }
-                let outK = entry.activity.totals.output.value.map { Double($0) / 1_000.0 }
-                let estUsd = entry.activity.totals.estimatedCosts["USD"].map { NSDecimalNumber(decimal: $0.amount).doubleValue }
-                entries.append(ProjectEntry(
-                    id: name,
-                    name: name,
-                    agentId: .codex,
-                    lastActive: entry.activity.lastActivity.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? "Recent",
-                    recordedTokensM: tokens,
-                    inputTokensM: inM,
-                    outputTokensK: outK,
-                    estApiValueUsd: estUsd,
-                    isPartialValue: entry.activity.totals.pricedRequests < entry.activity.totals.requestCount,
-                    recent7dTokensM: tokens ?? 0,
-                    sparkBars: [12, 28, 45, 60, 30, 85, 100]
-                ))
-            }
-            if !entries.isEmpty {
-                self.projects = entries
-            }
-        }
     }
 
     func viewAgentUsage(_ agent: TokenlyAgentId) {
@@ -249,16 +229,23 @@ final class TokenlyStore {
     }
 
     func exportProjectsCsv() {
-        let headers = ["Project", "Agent", "Last Active", "Recorded Tokens (M)", "Input (M)", "Output (K)", "Est. API Value (USD)"]
-        let rows = projects.map { p in
-            [
-                p.name,
-                p.agentId.displayName,
-                p.lastActive,
-                p.recordedTokensM.map { String($0) } ?? "Unavailable",
-                p.inputTokensM.map { String($0) } ?? "Unavailable",
-                p.outputTokensK.map { String($0) } ?? "Unavailable",
-                p.estApiValueUsd.map { String($0) } ?? "Unavailable"
+        let headers = ["Project", "Agents", "Last Active", "Recorded Tokens (M)", "Input (M)", "Output (K)", "Est. API Value (USD)"]
+        let rows = projects.map { project in
+            let activity = project.activity
+            let totals = activity.totals
+            let agents = TokenlyAgentId.allCases.filter { activity.providers.contains($0.providerID) }
+            let recorded = totals.knownTokens.map { String(Double($0) / 1_000_000) }
+            let input = totals.knownInputTokens.map { String(Double($0) / 1_000_000) }
+            let output = totals.output.value.map { String(Double($0) / 1_000) }
+            let estimated = totals.estimatedCosts["USD"].map { NSDecimalNumber(decimal: $0.amount).stringValue }
+            return [
+                project.name,
+                agents.map(\.displayName).joined(separator: ", "),
+                activity.lastActivity?.formatted(date: .abbreviated, time: .omitted) ?? "Unavailable",
+                recorded ?? "Unavailable",
+                input ?? "Unavailable",
+                output ?? "Unavailable",
+                estimated ?? "Unavailable"
             ]
         }
         saveCsv(filename: "tokenly-projects.csv", headers: headers, rows: rows)
