@@ -9,6 +9,7 @@ The TokenDock reference pass is the baseline for the next UI brief. See the [cur
 - Keep the assigned views native to macOS 14 and later. Preserve the existing sidebar routes, controls, and data-driven empty and unavailable states.
 - Confirm that overview totals, chart marks, and drill-downs still agree under the same agent and date filters. Preserve live quota freshness and reset behavior, project attribution, and the distinction between estimated value and recorded charges.
 - Open each edited page at wide and half-window widths. Check light and dark appearance, keyboard navigation, and meaningful accessibility labels. Exercise project and session drill-downs or provider setup links wherever the edited UI exposes them.
+- [x] Match the window title-bar area to the workspace header in both appearances and keep the sidebar toggle accessible.
 - Run `sh scripts/build-local.sh` and `swift test --disable-xctest --enable-swift-testing` on the Command Line Tools setup. Use the existing [signed build instructions](README.md#native-widgets) for widget installation checks when signing is available.
 - Update [PROGRESS.md](PROGRESS.md) with verified changes and any remaining checks. Commit scoped changes and push them to the private origin.
 

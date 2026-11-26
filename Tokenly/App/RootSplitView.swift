@@ -1,16 +1,24 @@
+import AppKit
 import SwiftUI
 
 struct RootSplitView: View {
     @Bindable var store: TokenlyStore
     @State private var showHudPopover = false
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var isFullScreen = false
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             TokenlySidebarView(store: store)
                 .navigationSplitViewColumnWidth(min: 224, ideal: 236, max: 260)
         } detail: {
             VStack(spacing: 0) {
-                RootTopBarView(store: store, showHudPopover: $showHudPopover)
+                RootTopBarView(
+                    store: store,
+                    showHudPopover: $showHudPopover,
+                    columnVisibility: $columnVisibility,
+                    showsSidebarButton: isFullScreen
+                )
 
                 ScrollView {
                     Group {
@@ -46,6 +54,53 @@ struct RootSplitView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        // The native toolbar draws a separate background over the detail column in full screen.
+        .toolbar(isFullScreen ? .hidden : .automatic, for: .windowToolbar)
+        .background {
+            WindowFullScreenObserver(isFullScreen: $isFullScreen)
+        }
+    }
+}
+
+private struct WindowFullScreenObserver: NSViewRepresentable {
+    @Binding var isFullScreen: Bool
+
+    func makeNSView(context: Context) -> ObserverView { ObserverView() }
+
+    func updateNSView(_ nsView: ObserverView, context: Context) {
+        nsView.isFullScreen = $isFullScreen
+    }
+
+    final class ObserverView: NSView {
+        var isFullScreen: Binding<Bool>?
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            NotificationCenter.default.removeObserver(self)
+            guard let newWindow else { return }
+
+            for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(updateFullScreenState(_:)), name: name, object: newWindow
+                )
+            }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // Window restoration may have entered full screen before this view was attached.
+            Task { @MainActor [weak self] in
+                self?.updateFullScreenState()
+            }
+        }
+
+        @objc private func updateFullScreenState(_ notification: Notification? = nil) {
+            guard let window, let isFullScreen else { return }
+            let fullScreen = window.styleMask.contains(.fullScreen)
+            if isFullScreen.wrappedValue != fullScreen {
+                isFullScreen.wrappedValue = fullScreen
+            }
+        }
     }
 }
 
@@ -134,7 +189,7 @@ private struct TokenlySidebarView: View {
             }
             .padding(16)
         }
-        .background(TokenlyPalette.sidebar)
+        .background { TokenlyPalette.sidebar.ignoresSafeArea(edges: .top) }
     }
 
     private func navSection(title: String, pages: [TokenlyPage]) -> some View {
@@ -196,6 +251,11 @@ private struct TokenlySidebarView: View {
 private struct RootTopBarView: View {
     @Bindable var store: TokenlyStore
     @Binding var showHudPopover: Bool
+    @Binding var columnVisibility: NavigationSplitViewVisibility
+    let showsSidebarButton: Bool
+
+    private var isSidebarHidden: Bool { columnVisibility == .detailOnly }
+    private var sidebarAction: String { isSidebarHidden ? "Show Sidebar" : "Hide Sidebar" }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -204,12 +264,30 @@ private struct RootTopBarView: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 48)
-        .background(TokenlyPalette.surface)
+        .background { TokenlyPalette.surface.ignoresSafeArea(edges: .top) }
         .overlay(alignment: .bottom) { Divider().overlay(TokenlyPalette.border) }
     }
 
     private func toolbar(compact: Bool) -> some View {
         HStack(spacing: compact ? 8 : 12) {
+            if showsSidebarButton {
+                Button {
+                    withAnimation {
+                        columnVisibility = isSidebarHidden ? .all : .detailOnly
+                    }
+                } label: {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(TokenlyPalette.textSecondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(sidebarAction)
+                .accessibilityLabel(sidebarAction)
+                .keyboardShortcut("s", modifiers: [.control, .command])
+            }
+
             HStack(spacing: 8) {
                 if !compact {
                     Text(store.activePage.sectionGroup)

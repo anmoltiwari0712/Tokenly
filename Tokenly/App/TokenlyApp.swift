@@ -50,7 +50,7 @@ struct TokenlyApp: App {
                     }
                 }
         }
-        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1160, height: 790)
         .windowResizability(.contentMinSize)
         .commands {
