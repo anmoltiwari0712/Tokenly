@@ -94,6 +94,8 @@ struct QuotaPanel: View {
     @Binding var selectedAgent: ProviderID?
     var showUsage: ((ProviderID) -> Void)? = nil
     var history: ((ProviderID) -> ProviderRecordedUsage)? = nil
+    @State private var expandedProviders = Set<ProviderID>()
+    @AppStorage("dashboardNumberFormat") private var numbers: DashboardNumberFormat = .international
     @State private var copiedClaudeSetup = false
 
     var body: some View {
@@ -107,20 +109,18 @@ struct QuotaPanel: View {
             VStack(alignment: .leading, spacing: 12) {
                 header(palette: palette)
                 if dashboard {
-                    Picker("Agent", selection: $selectedAgent) {
-                        Text("All agents").tag(nil as ProviderID?)
-                        ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag(Optional($0)) }
-                    }.fixedSize()
-                    ViewThatFits(in: .horizontal) {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 340), spacing: 16, alignment: .top),
-                                                 count: selectedAgent == nil ? 2 : 1), spacing: 16) {
-                            providerCards(snapshot: snapshot, now: now, palette: palette)
+                    AgentFilterMenu(provider: $selectedAgent)
+                    let agents = ProviderID.allCases.filter { selectedAgent == nil || selectedAgent == $0 }
+                    let observed = agents.filter { snapshot.quota(for: $0)?.windows.isEmpty == false }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 305), spacing: 14, alignment: .top)], spacing: 14) {
+                        ForEach(observed, id: \.self) { provider in
+                            quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
+                                .padding(16).dashboardSurface()
                         }
-                        .frame(minWidth: 696)
-
-                        VStack(spacing: 12) {
-                            providerCards(snapshot: snapshot, now: now, palette: palette)
-                        }
+                    }
+                    ForEach(agents.filter { !observed.contains($0) }, id: \.self) { provider in
+                        quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
+                            .padding(14).dashboardSurface()
                     }
                 } else {
                     Divider()
@@ -132,11 +132,12 @@ struct QuotaPanel: View {
                 let resets = snapshot.upcomingResets(after: now).filter { selectedAgent == nil || selectedAgent == $0.provider }
                 if !resets.isEmpty {
                     Divider()
-                    Text("Upcoming resets")
+                    Label("Upcoming resets", systemImage: "clock.arrow.circlepath")
                         .font(.callout.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
                     ForEach(Array(resets.enumerated()), id: \.offset) { _, entry in
                         HStack {
+                            Image(systemName: entry.provider.quotaSymbol).foregroundStyle(palette.tint(for: entry.provider)).accessibilityHidden(true)
                             Text("\(entry.provider.quotaName) · \(entry.window.title)")
                             Spacer()
                             Group {
@@ -155,14 +156,6 @@ struct QuotaPanel: View {
                     }
                 }
             }
-        }
-    }
-
-    private func providerCards(snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
-        ForEach(ProviderID.allCases.filter { selectedAgent == nil || selectedAgent == $0 }, id: \.self) { provider in
-            quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
-                .padding(14)
-                .dashboardSurface()
         }
     }
 
@@ -195,7 +188,19 @@ struct QuotaPanel: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             if dashboard {
-                HStack { AgentGlyph(provider: provider); Text(provider.quotaName).font(.headline) }
+                HStack {
+                    AgentGlyph(provider: provider)
+                    Text(provider.quotaName).font(.headline)
+                    Spacer()
+                    if let quota, let window = quota.tightestWindow, quota.remaining(for: window, at: now) != nil {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(window.percentLabel).font(.system(size: 28, weight: .semibold, design: .rounded))
+                                .foregroundStyle(statusColor(quota.status(for: window, at: now), palette: palette))
+                                .monospacedDigit()
+                            Text("remaining").font(.caption).foregroundStyle(.secondary)
+                        }.accessibilityElement(children: .combine)
+                    }
+                }
             } else {
                 HStack(spacing: 7) {
                     Image(systemName: provider.quotaSymbol).foregroundStyle(palette.tint(for: provider))
@@ -210,14 +215,31 @@ struct QuotaPanel: View {
                     .font(.caption2)
                     .monospacedDigit()
                     .foregroundStyle(palette.mutedText)
-                ForEach(quota.windows) { window in
-                    quotaWindow(window, quota: quota, now: now, palette: palette)
+                if dashboard, let main = quota.tightestWindow {
+                    quotaWindow(main, quota: quota, now: now, palette: palette)
+                        .padding(.vertical, 5)
+                    let others = quota.windows.filter { $0.id != main.id }
+                    if !others.isEmpty {
+                        DisclosureGroup("Other quota windows (\(others.count))", isExpanded: Binding(
+                            get: { expandedProviders.contains(provider) },
+                            set: { if $0 { expandedProviders.insert(provider) } else { expandedProviders.remove(provider) } }
+                        )) {
+                            ForEach(others) { window in
+                                quotaWindow(window, quota: quota, now: now, palette: palette).padding(.top, 6)
+                            }
+                        }.font(.callout)
+                    }
+                } else {
+                    ForEach(quota.windows) { window in
+                        quotaWindow(window, quota: quota, now: now, palette: palette)
+                    }
                 }
             } else if monitor.refreshIssues[provider] == nil {
                 quotaMessage(unavailableMessage(for: provider), symbol: "minus.circle", palette: palette)
             }
 
             if let recorded = history?(provider) {
+                if dashboard { Divider().padding(.vertical, 3) }
                 ViewThatFits(in: .horizontal) {
                     HStack {
                         historyLabel(recorded, palette: palette)
@@ -267,9 +289,12 @@ struct QuotaPanel: View {
     }
 
     private func historyLabel(_ recorded: ProviderRecordedUsage, palette: TokenlyPalette) -> some View {
-        Label(recorded.label, systemImage: "clock.arrow.circlepath")
+        let label: String = if case .recorded(let tokens) = recorded {
+            numbers.compact(Int64(tokens)) + " lifetime tokens"
+        } else { recorded.label }
+        return Label(label, systemImage: "clock.arrow.circlepath")
             .foregroundStyle(palette.mutedText)
-            .monospacedDigit()
+            .help(recorded.label).monospacedDigit()
     }
 
     @ViewBuilder
@@ -318,17 +343,18 @@ struct QuotaPanel: View {
                 }
             }
             if let remaining {
-                GeometryReader { geometry in
-                    Capsule()
-                        .fill(palette.mutedText.opacity(0.18))
-                        .overlay(alignment: .leading) {
-                            Capsule()
-                                .fill(statusColor(status, palette: palette))
-                                .frame(width: geometry.size.width * CGFloat(remaining) / 100)
+                ShareMeter(fraction: remaining / 100, tint: statusColor(status, palette: palette),
+                           height: dashboard ? 7 : 4)
+                if dashboard {
+                    HStack {
+                        Text(((100 - remaining) / 100).formatted(.percent.precision(.fractionLength(0...2))) + " consumed")
+                        Spacer()
+                        if let reset = window.resetsAt {
+                            Text("Resets \(reset.formatted(.relative(presentation: .named)))")
+                                .help(reset.formatted(date: .abbreviated, time: .shortened))
                         }
+                    }.font(.caption2).monospacedDigit()
                 }
-                .frame(height: 6)
-                .accessibilityHidden(true)
             }
             HStack {
                 statusLabel(status, palette: palette)
