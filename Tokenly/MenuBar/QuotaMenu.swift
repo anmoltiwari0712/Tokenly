@@ -89,6 +89,7 @@ enum ProviderRecordedUsage {
 
 struct QuotaPanel: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.referenceDashboard) private var referenceDashboard
     let monitor: QuotaMonitor
     var dashboard = false
     @Binding var selectedAgent: ProviderID?
@@ -99,7 +100,7 @@ struct QuotaPanel: View {
     @State private var copiedClaudeSetup = false
 
     var body: some View {
-        let palette = TokenlyPalette(colorScheme: colorScheme)
+        let palette = TokenlyPalette(colorScheme: colorScheme, referenceDashboard: referenceDashboard)
         let snapshot = monitor.snapshot
         let now = Date.now
         let refreshDates = [now] + snapshot.transitions(after: now)
@@ -109,16 +110,10 @@ struct QuotaPanel: View {
             VStack(alignment: .leading, spacing: 12) {
                 header(palette: palette)
                 if dashboard {
-                    AgentFilterMenu(provider: $selectedAgent)
                     let agents = ProviderID.allCases.filter { selectedAgent == nil || selectedAgent == $0 }
                     let observed = agents.filter { snapshot.quota(for: $0)?.windows.isEmpty == false }
-                    if !observed.isEmpty {
-                        providerGrid(observed, snapshot: snapshot, now: now, palette: palette)
-                    }
-                    let unobserved = agents.filter { !observed.contains($0) }
-                    if !unobserved.isEmpty {
-                        providerGrid(unobserved, snapshot: snapshot, now: now, palette: palette)
-                    }
+                    providerGrid(observed + agents.filter { !observed.contains($0) },
+                                 snapshot: snapshot, now: now, palette: palette)
                 } else {
                     Divider()
                     ForEach(ProviderID.allCases, id: \.self) { provider in
@@ -127,39 +122,81 @@ struct QuotaPanel: View {
                     }
                 }
                 let resets = snapshot.upcomingResets(after: now).filter { selectedAgent == nil || selectedAgent == $0.provider }
-                if !resets.isEmpty {
-                    Divider()
-                    Label("Upcoming resets", systemImage: "clock.arrow.circlepath")
-                        .font(.callout.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(Array(resets.enumerated()), id: \.offset) { _, entry in
-                        HStack {
-                            Image(systemName: entry.provider.quotaSymbol).foregroundStyle(palette.tint(for: entry.provider)).accessibilityHidden(true)
-                            Text("\(entry.provider.quotaName) · \(entry.window.title)")
-                            Spacer()
-                            Group {
-                                if entry.reset.timeIntervalSince(now) >= 86_400 {
-                                    Text(entry.reset.formatted(date: .abbreviated, time: .shortened))
-                                } else {
-                                    Text(timerInterval: now...entry.reset, countsDown: true)
-                                }
-                            }
-                            .monospacedDigit()
-                            .accessibilityLabel("Resets \(entry.reset.formatted(date: .abbreviated, time: .shortened))")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(palette.mutedText)
-                        .accessibilityElement(children: .combine)
+                if !resets.isEmpty || dashboard {
+                    if dashboard {
+                        resetLedger(resets, now: now, palette: palette).dashboardSurface()
+                    } else if !resets.isEmpty {
+                        Divider()
+                        Label("Upcoming resets", systemImage: "clock.arrow.circlepath")
+                            .font(.callout.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        resetRows(resets, now: now, palette: palette)
                     }
                 }
             }
         }
     }
 
+    private typealias Reset = (provider: ProviderID, window: QuotaWindow, reset: Date)
+
+    private func resetLedger(_ resets: [Reset], now: Date, palette: TokenlyPalette) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Upcoming resets").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("Reported quota replenishment windows").font(.caption).foregroundStyle(palette.mutedText)
+                }
+                Spacer()
+                Text("\(resets.count.formatted()) windows").font(.caption).monospacedDigit()
+                    .foregroundStyle(palette.mutedText)
+            }.padding(15)
+            Divider()
+            if resets.isEmpty {
+                Text("No upcoming resets reported for this selection.")
+                    .font(.callout).foregroundStyle(palette.mutedText).padding(15)
+            } else {
+                resetRows(resets, now: now, palette: palette)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func resetRows(_ resets: [Reset], now: Date, palette: TokenlyPalette) -> some View {
+        ForEach(Array(resets.enumerated()), id: \.offset) { index, entry in
+            if dashboard, index > 0 { Divider() }
+            HStack(spacing: 7) {
+                if dashboard {
+                    DashboardSwatch(color: palette.tint(for: entry.provider))
+                } else {
+                    Image(systemName: entry.provider.quotaSymbol)
+                        .foregroundStyle(palette.tint(for: entry.provider)).accessibilityHidden(true)
+                }
+                Text(entry.provider.quotaName).fontWeight(dashboard ? .semibold : .regular)
+                Text("· " + entry.window.title).foregroundStyle(palette.mutedText)
+                Spacer(minLength: 6)
+                resetTime(entry.reset, now: now)
+                    .monospacedDigit()
+                    .foregroundStyle(dashboard && entry.reset.timeIntervalSince(now) < 86_400
+                                     ? palette.tint(for: .antigravity) : palette.mutedText)
+            }
+            .font(.caption)
+            .padding(.horizontal, dashboard ? 15 : 0)
+            .padding(.vertical, dashboard ? 10 : 0)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func resetTime(_ date: Date, now: Date) -> some View {
+        Group {
+            if date.timeIntervalSince(now) >= 86_400 {
+                Text(date.formatted(date: .abbreviated, time: .shortened))
+            } else {
+                Text(timerInterval: now...date, countsDown: true)
+            }
+        }.accessibilityLabel("Resets " + date.formatted(date: .abbreviated, time: .shortened))
+    }
+
     private func providerGrid(_ agents: [ProviderID], snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
         let cards = ForEach(agents, id: \.self) { provider in
-            quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
-                .padding(16).dashboardSurface()
+            providerCard(provider, quota: snapshot.quota(for: provider), now: now, palette: palette)
         }
         return ViewThatFits(in: .horizontal) {
             if agents.count > 1 {
@@ -171,114 +208,171 @@ struct QuotaPanel: View {
     }
 
     private func header(palette: TokenlyPalette) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                if dashboard {
-                    DashboardHeading("Provider quotas", "Allowance windows, reset times, and recorded usage.")
-                        .foregroundStyle(palette.primaryText)
-                } else {
-                    Text("Provider quotas")
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .accessibilityAddTraits(.isHeader)
-                }
-                if monitor.isRefreshing { Text("Checking live quotas…").font(.caption).foregroundStyle(palette.mutedText) }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                heading(palette: palette).fixedSize()
+                Spacer(minLength: 3)
+                headerActions
             }
-            Spacer()
-            Button(action: monitor.refresh) {
-                Label("Refresh live quotas", systemImage: "arrow.clockwise")
+            VStack(alignment: .leading, spacing: 10) {
+                heading(palette: palette)
+                headerActions
             }
-            .disabled(monitor.isRefreshing)
         }
     }
 
-    private func quotaRow(_ provider: ProviderID, snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
-        let quota = snapshot.quota(for: provider)
-
-        return VStack(alignment: .leading, spacing: 6) {
+    private func heading(palette: TokenlyPalette) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             if dashboard {
-                HStack {
-                    AgentGlyph(provider: provider)
-                    Text(provider.quotaName).font(.headline)
-                    Spacer()
-                    if let quota, let window = quota.tightestWindow, quota.remaining(for: window, at: now) != nil {
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text(window.percentLabel).font(.system(size: 28, weight: .semibold, design: .rounded))
-                                .foregroundStyle(palette.color(for: quota.status(for: window, at: now)))
-                                .monospacedDigit()
-                            Text("remaining").font(.caption).foregroundStyle(.secondary)
-                        }.accessibilityElement(children: .combine)
+                DashboardHeading("Provider quotas", "Allowance windows, reset times, and recorded usage.")
+            } else {
+                Text("Provider quotas").font(.headline).accessibilityAddTraits(.isHeader)
+            }
+            if monitor.isRefreshing {
+                Text("Checking live quotas…").font(.caption).foregroundStyle(palette.mutedText)
+            }
+        }
+    }
+
+    private var headerActions: some View {
+        HStack(spacing: 9) {
+            if dashboard { AgentFilterMenu(provider: $selectedAgent) }
+            Button(action: monitor.refresh) { Label("Refresh live quotas", systemImage: "arrow.clockwise") }
+                .disabled(monitor.isRefreshing)
+        }.fixedSize()
+    }
+
+    private func providerCard(_ provider: ProviderID, quota: ProviderQuota?, now: Date, palette: TokenlyPalette) -> some View {
+        let primary = quota?.tightestWindow
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 13) {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 7) {
+                            DashboardSwatch(color: palette.tint(for: provider), size: 10)
+                            Text(provider.quotaName).font(.system(size: 16, weight: .semibold))
+                        }
+                        if let quota, primary != nil {
+                            Text("Observed " + quota.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption).foregroundStyle(palette.mutedText)
+                        } else if monitor.refreshIssues[provider] == nil {
+                            Text(unavailableMessage(for: provider)).font(.caption).foregroundStyle(palette.mutedText)
+                        }
+                    }
+                    Spacer(minLength: 5)
+                    if let quota, let primary, quota.remaining(for: primary, at: now) != nil {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(primary.percentLabel).font(.system(size: 25, weight: .semibold, design: .monospaced))
+                            Text("remaining").font(.caption).foregroundStyle(palette.mutedText)
+                        }.fixedSize().accessibilityElement(children: .combine)
+                    } else {
+                        Text(provider == .claudeCode && primary == nil ? "Setup needed" :
+                             provider == .geminiCLI && primary == nil ? "CLI check" : (quota?.status(for: primary, at: now).rawValue ?? "Unavailable"))
+                            .font(.caption.weight(.medium)).foregroundStyle(palette.mutedText)
                     }
                 }
-            } else {
-                HStack(spacing: 7) {
-                    AgentGlyph(provider: provider)
-                    Text(provider.quotaName)
-                    Spacer()
-                    if let quota, let window = quota.tightestWindow, quota.remaining(for: window, at: now) != nil {
-                        Text(window.percentLabel + " left").monospacedDigit()
-                            .foregroundStyle(palette.color(for: quota.status(for: window, at: now)))
-                    }
-                }.font(.callout.weight(.semibold))
-            }
-            if let issue = monitor.refreshIssues[provider] {
-                quotaMessage(issue, symbol: "exclamationmark.circle", palette: palette)
-            }
-            if let quota, !quota.windows.isEmpty {
-                Text("Observed \(quota.updatedAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(palette.mutedText)
-                if dashboard, let main = quota.tightestWindow {
-                    quotaWindow(main, quota: quota, now: now, palette: palette)
-                        .padding(.vertical, 5)
-                    let others = quota.windows.filter { $0.id != main.id }
+                if let issue = monitor.refreshIssues[provider] {
+                    quotaMessage(issue, symbol: "exclamationmark.circle", palette: palette)
+                }
+                if let quota, let primary {
+                    allowance(primary, quota: quota, now: now, isPrimary: true, palette: palette)
+                    let others = quota.windows.filter { $0.id != primary.id }
                     if !others.isEmpty {
+                        Divider()
                         DisclosureGroup("Other quota windows (\(others.count))", isExpanded: Binding(
                             get: { expandedProviders.contains(provider) },
                             set: { if $0 { expandedProviders.insert(provider) } else { expandedProviders.remove(provider) } }
                         )) {
                             ForEach(others) { window in
-                                quotaWindow(window, quota: quota, now: now, palette: palette).padding(.top, 6)
+                                allowance(window, quota: quota, now: now, isPrimary: false, palette: palette)
+                                    .padding(.top, 10)
                             }
                         }.font(.callout)
                     }
-                } else {
-                    ForEach(quota.windows) { window in
-                        quotaWindow(window, quota: quota, now: now, palette: palette)
-                    }
                 }
-            } else if monitor.refreshIssues[provider] == nil {
-                quotaMessage(unavailableMessage(for: provider), symbol: "minus.circle", palette: palette)
-            }
-
-            if let recorded = history?(provider) {
-                if dashboard { Divider().padding(.vertical, 3) }
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        historyLabel(recorded, palette: palette)
-                        Spacer(minLength: 10)
-                        quotaLink(for: provider)
-                        usageButton(provider, recorded: recorded)
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        historyLabel(recorded, palette: palette)
-                        HStack {
-                            quotaLink(for: provider)
-                            usageButton(provider, recorded: recorded)
-                        }
-                    }
-                }
-                .font(.caption)
                 if provider == .claudeCode, quota == nil {
                     Button(copiedClaudeSetup ? "Setup copied" : "Copy Claude Code setup", action: copyClaudeSetup)
                         .font(.caption)
                         .help("Add the copied statusLine entry to Claude Code’s user settings.")
                 }
+            }.padding(15)
+            if let recorded = history?(provider) {
+                Divider()
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        historyLabel(recorded, palette: palette)
+                        Spacer(minLength: 8)
+                        quotaLink(for: provider)
+                        usageButton(provider, recorded: recorded)
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        historyLabel(recorded, palette: palette)
+                        HStack { quotaLink(for: provider); usageButton(provider, recorded: recorded) }
+                    }
+                }.font(.caption).padding(.horizontal, 15).padding(.vertical, 10)
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
+        }.frame(maxWidth: .infinity, alignment: .leading).dashboardSurface()
+            .accessibilityElement(children: .contain)
+    }
+
+    private func allowance(_ window: QuotaWindow, quota: ProviderQuota, now: Date,
+                           isPrimary: Bool, palette: TokenlyPalette) -> some View {
+        let status = quota.status(for: window, at: now)
+        let remaining = quota.remaining(for: window, at: now)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(window.title).fontWeight(.medium)
+                Spacer(minLength: 5)
+                if let remaining {
+                    Text(isPrimary ? ((100 - remaining) / 100).formatted(.percent.precision(.fractionLength(0...2))) + " consumed"
+                         : window.percentLabel + " remaining")
+                        .monospacedDigit().foregroundStyle(palette.mutedText)
+                }
+            }
+            if let remaining {
+                ShareMeter(fraction: remaining / 100,
+                           tint: status == .healthy ? palette.tint(for: quota.id) : palette.color(for: status),
+                           height: isPrimary ? 8 : 5)
+            }
+            HStack {
+                statusLabel(status, palette: palette)
+                Spacer()
+                if remaining != nil {
+                    if let reset = window.resetsAt, reset > now {
+                        resetTime(reset, now: now).monospacedDigit().foregroundStyle(palette.mutedText)
+                    } else {
+                        Text("Reset unavailable").foregroundStyle(palette.mutedText)
+                    }
+                }
+            }
+        }.font(.caption).accessibilityElement(children: .combine)
+    }
+
+    private func quotaRow(_ provider: ProviderID, snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
+        let quota = snapshot.quota(for: provider)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                AgentGlyph(provider: provider)
+                Text(provider.quotaName)
+                Spacer()
+                if let quota, let window = quota.tightestWindow, quota.remaining(for: window, at: now) != nil {
+                    Text(window.percentLabel + " left").monospacedDigit()
+                        .foregroundStyle(palette.color(for: quota.status(for: window, at: now)))
+                }
+            }.font(.callout.weight(.semibold))
+            if let issue = monitor.refreshIssues[provider] {
+                quotaMessage(issue, symbol: "exclamationmark.circle", palette: palette)
+            }
+            if let quota, !quota.windows.isEmpty {
+                Text("Observed \(quota.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption2).monospacedDigit().foregroundStyle(palette.mutedText)
+                ForEach(quota.windows) { window in
+                    quotaWindow(window, quota: quota, now: now, palette: palette)
+                }
+            } else if monitor.refreshIssues[provider] == nil {
+                quotaMessage(unavailableMessage(for: provider), symbol: "minus.circle", palette: palette)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .contain)
     }
 
     private func unavailableMessage(for provider: ProviderID) -> String {
@@ -314,7 +408,7 @@ struct QuotaPanel: View {
     @ViewBuilder
     private func usageButton(_ provider: ProviderID, recorded: ProviderRecordedUsage) -> some View {
         if recorded.hasRecords, let showUsage {
-            Button("View usage") { showUsage(provider) }
+            Button("View usage") { showUsage(provider) }.buttonStyle(.link)
                 .accessibilityLabel("View recorded \(provider.quotaName) usage")
         }
     }
@@ -350,7 +444,7 @@ struct QuotaPanel: View {
             HStack {
                 Text(window.title)
                 Spacer()
-                if remaining != nil, !dashboard || quota.tightestWindow?.id != window.id {
+                if remaining != nil {
                     Text("\(window.percentLabel) remaining")
                         .fontWeight(.semibold)
                         .monospacedDigit()
@@ -358,17 +452,8 @@ struct QuotaPanel: View {
             }
             if let remaining {
                 ShareMeter(fraction: remaining / 100, tint: palette.color(for: status),
-                           height: dashboard ? 7 : 4)
-                if dashboard {
-                    HStack {
-                        Text(((100 - remaining) / 100).formatted(.percent.precision(.fractionLength(0...2))) + " consumed")
-                        Spacer()
-                        if let reset = window.resetsAt {
-                            Text("Resets \(reset.formatted(.relative(presentation: .named)))")
-                                .help(reset.formatted(date: .abbreviated, time: .shortened))
-                        }
-                    }.font(.caption2).monospacedDigit()
-                }
+                           height: 4)
+
             }
             HStack {
                 statusLabel(status, palette: palette)
