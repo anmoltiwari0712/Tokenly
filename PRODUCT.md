@@ -23,7 +23,7 @@ The resizable SwiftUI application launches through Applications, Spotlight, Laun
 | Widgets | Help users configure and install native desktop widgets. |
 | Settings | Manage providers, folder access, notifications, launch at login, privacy, data deletion, and diagnostics. |
 
-Use SF Pro, monospaced numbers, SF Symbols, native toolbars, contextual menus, subtle animations, and macOS materials where appropriate. The design should resize comfortably, respond to system appearance, and stay compact and accessible. The dark palette uses `#111113`, `#1C1C1E`, and `#A1A1AA`, with `#B7F58B` as the brand accent. Apple Activity Monitor, Screen Time, Raycast, Linear, and iStat Menus inform the design while Tokenly retains its own visual identity.
+Use SF Pro, monospaced numbers, SF Symbols, native toolbars, contextual menus, subtle animations, and macOS materials where appropriate. The design should resize comfortably, respond to system appearance, and stay compact and accessible. The dark palette uses a charcoal canvas (`#101112`), neutral surfaces (`#181A1B`, `#202322`), and a lime accent (`#B7F58B`). Each agent has a consistent color and symbol. Overview shows compact international counts by default and offers Indian formatting in Settings. Apple Activity Monitor, Screen Time, Raycast, Linear, and iStat Menus inform the design while Tokenly retains its own visual identity.
 
 ## Menu bar
 

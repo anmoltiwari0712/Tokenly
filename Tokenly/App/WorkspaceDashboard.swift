@@ -142,30 +142,17 @@ struct WorkspaceDashboard: View {
                 }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 14) {
-                        topProjects(data).frame(minWidth: 250)
-                        accounting(data).frame(minWidth: 235)
+                        topProjects(data).frame(minWidth: 260)
+                        accounting(data).frame(minWidth: 290)
                     }
                     VStack(spacing: 14) { topProjects(data); accounting(data) }
                 }
             }
-            if let top = rankedModels(data).first {
-                Button { navigate(.models) } label: {
-                    HStack(spacing: 10) {
-                        AgentGlyph(provider: top.key.provider)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Most-used model").font(.caption).foregroundStyle(.secondary)
-                            Text(top.key.model ?? "Unknown model").font(.headline)
-                        }
-                        Spacer()
-                        Text("\(compact(top.value.totals.knownTokens)) tokens").monospacedDigit()
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                    }.padding(14).dashboardSurface()
-                }.buttonStyle(.plain).help("Compare models")
-            }
+            if totals.requestCount > 0 { modelAndValue(data) }
             if let period = usage.overview, usage.source.providerID != nil {
                 DisclosureGroup("Recorded token totals by period") {
                     ForEach(OverviewRange.allCases) { range in
-                        LabeledContent(range.rawValue, value: period.periods[range]?.tokens.formatted() ?? "Unavailable")
+                        LabeledContent(range.rawValue, value: period.periods[range].map { numbers.exact(Int64($0.tokens)) } ?? "Unavailable")
                     }
                 }.padding(16).dashboardSurface()
             }
@@ -180,7 +167,7 @@ struct WorkspaceDashboard: View {
                      detail: shareLabel(totals.knownInputTokens, of: totals.knownTokens),
                      symbol: "arrow.down.left", color: palette.accent)
             }.buttonStyle(.plain)
-                .help("Chart recorded input including cache reads and writes: " + (totals.knownInputTokens.map(numbers.exact) ?? "Unavailable"))
+                .help("Chart recorded input including cache reads and writes · " + (totals.knownInputTokens.map(numbers.exact) ?? "Unavailable"))
             Button { trendMeasure = .output } label: {
                 StatTile(title: "Output tokens", value: compact(totals.output.value),
                      detail: shareLabel(totals.output.value, of: totals.knownTokens),
@@ -304,7 +291,7 @@ struct WorkspaceDashboard: View {
                     if let tokens = data.agents[agent]?.totals.knownTokens, tokens > 0 {
                         SectorMark(angle: .value("Recorded tokens", tokens), innerRadius: .ratio(0.77), angularInset: 1)
                             .foregroundStyle(palette.tint(for: agent))
-                            .accessibilityLabel(agent.quotaName).accessibilityValue(tokens.formatted())
+                            .accessibilityLabel(agent.quotaName).accessibilityValue(numbers.exact(tokens))
                     }
                 }
                 .frame(height: 105)
@@ -333,46 +320,162 @@ struct WorkspaceDashboard: View {
     }
 
     private func topProjects(_ data: WorkspaceAnalytics) -> some View {
-        let ranked = data.projects.sorted { a, b in
-            let lhs = a.value.totals.knownTokens ?? 0, rhs = b.value.totals.knownTokens ?? 0
+        let ranked = data.projects.filter { $0.key != .unassigned }.sorted { a, b in
+            let lhs = a.value.totals.knownTokens ?? -1, rhs = b.value.totals.knownTokens ?? -1
             return lhs == rhs ? data.projectName(a.key) < data.projectName(b.key) : lhs > rhs
         }
-        return VStack(alignment: .leading, spacing: 13) {
+        let attributedTokens = ranked.compactMap { $0.value.totals.knownTokens }.reduce(0, +)
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Top projects").font(.headline)
+                Text("Project usage").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("View all") { navigate(.projects) }.buttonStyle(.link)
             }
-            ForEach(Array(ranked.prefix(4)), id: \.key) { id, value in
+            if ranked.isEmpty {
+                Text("No usage attributed to a project in this period.").foregroundStyle(.secondary)
+            }
+            ForEach(Array(ranked.prefix(4)), id: \.key) { id, usage in
                 Button { openProject(id) } label: {
-                    VStack(spacing: 5) {
-                        HStack {
-                            Text(data.projectName(id)).lineLimit(1)
-                            Spacer()
-                            Text(compact(value.totals.knownTokens)).monospacedDigit()
-                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Image(systemName: "folder").foregroundStyle(palette.accent)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(data.projectName(id)).font(.callout.weight(.medium)).lineLimit(1)
+                            if let count = usage.totals.knownTokens, attributedTokens > 0 {
+                                ProgressView(value: Double(count) / Double(attributedTokens))
+                                    .progressViewStyle(.linear).controlSize(.mini).accessibilityHidden(true)
+                            }
                         }
-                        ProgressView(value: Double(value.totals.knownTokens ?? 0), total: max(1, Double(data.usage.totals.knownTokens ?? 0)))
-                            .progressViewStyle(.linear).accessibilityHidden(true)
+                        Text(compact(usage.totals.knownTokens)).monospacedDigit().frame(minWidth: 55, alignment: .trailing)
+                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
-                }.buttonStyle(.plain).help("Open project details")
+                }.buttonStyle(.plain)
+                    .help(data.projectName(id) + " · " + exactTokens(usage.totals.knownTokens) + " · Bars show share of attributed tokens")
+            }
+            if let unassigned = data.projects[.unassigned] {
+                Divider()
+                Button { openProject(.unassigned) } label: {
+                    HStack {
+                        Image(systemName: "tray")
+                        Text("Unassigned activity")
+                        Spacer()
+                        Text(compact(unassigned.totals.knownTokens)).monospacedDigit()
+                        Image(systemName: "chevron.right").font(.caption2)
+                    }.foregroundStyle(.secondary).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .help(exactTokens(unassigned.totals.knownTokens) + " without an attributed project")
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16).dashboardSurface()
     }
 
+    private func exactTokens(_ count: Int64?) -> String {
+        count.map { numbers.exact($0) + " tokens" } ?? "Count unavailable"
+    }
+
+    private struct CompositionPart: Identifiable {
+        let title: String
+        let color: Color
+        let count: TokenTotal
+        var id: String { title }
+    }
+
     private func accounting(_ data: WorkspaceAnalytics) -> some View {
-        let t = data.usage.totals
-        return VStack(alignment: .leading, spacing: 11) {
-            Text("Token breakdown").font(.headline)
-            tokenRows(t)
-            if data.usage.incompleteRequests > 0 {
-                Text("\(data.usage.incompleteRequests.formatted()) responses have partial counts.")
-                    .font(.caption).foregroundStyle(.secondary)
+        let totals = data.usage.totals
+        let parts = [
+            CompositionPart(title: "Fresh input", color: palette.tint(for: .geminiCLI), count: totals.freshInput),
+            CompositionPart(title: "Cache reads", color: palette.accent, count: totals.cachedInput),
+            CompositionPart(title: "Cache writes", color: palette.tint(for: .claudeCode), count: totals.cacheCreation),
+            CompositionPart(title: "Output", color: palette.tint(for: .antigravity), count: totals.output)
+        ]
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Token composition").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if data.usage.incompleteRequests > 0 {
+                    Label("Partial counts", systemImage: "exclamationmark.circle").font(.caption.weight(.medium))
+                        .foregroundStyle(palette.warning)
+                        .accessibilityValue("\(data.usage.incompleteRequests.formatted()) of \(totals.requestCount.formatted()) responses")
+                        .help("\(data.usage.incompleteRequests.formatted()) of \(totals.requestCount.formatted()) responses have partial counts.")
+                }
+            }
+            if let total = totals.knownTokens, total > 0 {
+                GeometryReader { geometry in
+                    HStack(spacing: 0) {
+                        ForEach(parts) { part in
+                            if let count = part.count.value, count > 0 {
+                                Rectangle().fill(part.color)
+                                    .frame(width: geometry.size.width * CGFloat(Double(count) / Double(total)))
+                            }
+                        }
+                    }.clipShape(Capsule())
+                }.frame(height: 10).accessibilityHidden(true)
+            }
+            ForEach(parts) { part in
+                HStack(spacing: 8) {
+                    Circle().fill(part.color).frame(width: 7, height: 7)
+                    Text(part.title)
+                    Spacer()
+                    Text(part.count.value.map(numbers.compact) ?? "Unavailable").monospacedDigit()
+                }.accessibilityElement(children: .combine)
+                    .help(exactTokens(part.count.value) + " · \(part.count.recordedRequests.formatted()) of \(totals.requestCount.formatted()) responses reported this field")
             }
             Divider()
-            detailRow("Estimated API value", value: BillingAmount.summary(t.estimatedCosts, requests: t.requestCount))
-            detailRow("Recorded charges", value: BillingAmount.summary(t.actualCosts, requests: t.requestCount))
-        }.font(.callout).padding(16).dashboardSurface().accessibilityElement(children: .contain)
+            let cacheShare: String = {
+                guard let read = totals.cachedInput.value, let input = totals.knownInputTokens, input > 0 else { return "Unavailable" }
+                return (Double(read) / Double(input)).formatted(.percent.precision(.fractionLength(0...2)))
+            }()
+            detailRow("Cache share of recorded input", value: cacheShare)
+            detailRow("Reasoning within output", value: totals.reasoning.value.map(numbers.compact) ?? "Unavailable")
+                .help(exactTokens(totals.reasoning.value) + " included in output")
+        }.font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(16).dashboardSurface()
+    }
+
+    private func modelAndValue(_ data: WorkspaceAnalytics) -> some View {
+        let totals = data.usage.totals
+        let models = Array(rankedModels(data).prefix(3))
+        return VStack(alignment: .leading, spacing: 14) {
+            Divider()
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 22) {
+                    modelLeaders(models).frame(minWidth: 260)
+                    Divider()
+                    valueSummary(totals).frame(minWidth: 250)
+                }
+                VStack(alignment: .leading, spacing: 16) { modelLeaders(models); Divider(); valueSummary(totals) }
+            }
+        }.padding(.vertical, 5)
+    }
+
+    private func modelLeaders(_ models: [(key: ProjectModelKey, value: ProjectUsage)]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Model usage").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Compare models") { navigate(.models) }.buttonStyle(.link)
+            }
+            ForEach(models, id: \.key) { key, usage in
+                HStack(spacing: 8) {
+                    Image(systemName: key.provider.quotaSymbol).foregroundStyle(palette.tint(for: key.provider))
+                        .frame(width: 16)
+                    Text(key.model ?? "Unknown model").lineLimit(1)
+                    Spacer()
+                    Text(compact(usage.totals.knownTokens)).monospacedDigit()
+                }.font(.callout).accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(key.provider.quotaName), \(key.model ?? "Unknown model"), \(exactTokens(usage.totals.knownTokens))")
+                    .help("\(key.provider.quotaName) · \(key.model ?? "Unknown model") · \(exactTokens(usage.totals.knownTokens))")
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func valueSummary(_ totals: UsageTotals) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Estimated API-equivalent value").font(.headline).accessibilityAddTraits(.isHeader)
+            Text(BillingAmount.summary(totals.estimatedCosts, requests: totals.requestCount))
+                .font(.title2.weight(.medium)).monospacedDigit()
+            Text("\(totals.pricedRequests.formatted()) of \(totals.requestCount.formatted()) responses priced")
+                .font(.caption).foregroundStyle(.secondary)
+            detailRow("Recorded charges", value: BillingAmount.summary(totals.actualCosts, requests: totals.requestCount))
+                .font(.callout)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func tokenRows(_ t: UsageTotals) -> some View {

@@ -8,7 +8,6 @@ struct MainWindowView: View {
     let projects: ProjectAnalyticsModel
     let billing: LiveBillingMonitor
     let access: ProviderAccess
-    @FocusState private var focusedPage: SidebarPage?
     @State private var providerFilter: ProviderID?
     @State private var overviewRange: OverviewRange = .week
 
@@ -17,7 +16,7 @@ struct MainWindowView: View {
         let page = selection ?? .overview
 
         NavigationSplitView {
-            List {
+            List(selection: $selection) {
                 navigationSection("Workspace", [.overview, .providers, .projects, .activity, .models])
                 navigationSection("Analysis", [.finances, .insights, .reports])
                 navigationSection("Preferences", [.widgets, .settings])
@@ -98,36 +97,43 @@ struct MainWindowView: View {
         return Section(title) {
             ForEach(pages) { page in
                 let selected = (selection ?? .overview) == page
-                Button {
-                    selection = page
-                    focusedPage = page
-                } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: page.symbol).frame(width: 18)
-                            .foregroundStyle(selected ? palette.accent : palette.mutedText)
-                        Text(page.title).fontWeight(selected ? .semibold : .regular)
-                        Spacer()
-                        if selected {
-                            Capsule().fill(palette.accent).frame(width: 3, height: 12)
-                        }
+                HStack(spacing: 9) {
+                    Image(systemName: page.symbol).frame(width: 18).accessibilityHidden(true)
+                        .foregroundStyle(selected ? palette.accent : palette.mutedText)
+                    Text(page.title).fontWeight(selected ? .semibold : .regular)
+                    Spacer()
+                    if selected {
+                        Capsule().fill(palette.accent).frame(width: 3, height: 12).accessibilityHidden(true)
                     }
-                    .font(.system(size: 13)).foregroundStyle(palette.primaryText)
-                    .padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 29)
-                    .background(selected ? palette.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .focused($focusedPage, equals: page)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .onMoveCommand { direction in
-                    guard direction == .up || direction == .down,
-                          let index = SidebarPage.allCases.firstIndex(of: page) else { return }
-                    let next = index + (direction == .up ? -1 : 1)
-                    guard SidebarPage.allCases.indices.contains(next) else { return }
-                    focusedPage = SidebarPage.allCases[next]
-                    selection = focusedPage
-                }
+                .font(.system(size: 13)).foregroundStyle(palette.primaryText)
+                .padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 29)
+                .background(selected ? palette.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+                .background { SidebarSelectionStyle().accessibilityHidden(true) }
+                .tag(page)
             }
         }
     }
+}
+
+/// Let the native outline view own focus, selection, and keyboard navigation.
+/// The SwiftUI row draws the selected background for this sidebar alone.
+private struct SidebarSelectionStyle: NSViewRepresentable {
+    final class Marker: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            var ancestor = superview
+            while let view = ancestor {
+                if let table = view as? NSTableView {
+                    table.selectionHighlightStyle = .none
+                    return
+                }
+                ancestor = view.superview
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+    func updateNSView(_ view: Marker, context: Context) {}
 }

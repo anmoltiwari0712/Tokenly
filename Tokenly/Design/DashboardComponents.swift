@@ -99,17 +99,13 @@ struct DashboardMenu<Content: View>: View {
     var body: some View {
         let palette = TokenlyPalette(colorScheme: scheme)
         Menu(content: content) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).foregroundStyle(palette.mutedText)
-                Text(value).fontWeight(.medium)
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(palette.mutedText)
-            }
-            .font(.callout).padding(.horizontal, 10).padding(.vertical, 5)
-            .foregroundStyle(palette.primaryText)
-            .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 7))
-            .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(palette.border) }
+            Label(value, systemImage: symbol)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.borderlessButton).menuIndicator(.visible)
+        .font(.callout.weight(.medium)).tint(palette.primaryText)
+        .fixedSize().padding(.horizontal, 9).padding(.vertical, 4)
+        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 7))
+        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(palette.border).allowsHitTesting(false) }
         .accessibilityLabel(title).accessibilityValue(value).help(title)
     }
 }

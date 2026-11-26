@@ -231,7 +231,9 @@ Complete only the milestone assigned for the current session. Dependencies refer
 ## Premium macOS UI redesign
 
 1. [x] Shared design system and application shell. Use semantic colors, compact numeric presentation, native window controls, and accessible sidebar selection.
-2. [ ] Overview. Preserve the approved header, KPIs, trend and agent mix. Refine filters, project attribution, token composition, and chart options.
+2. Overview dashboard
+   - [x] Preserve the approved header, input/output KPIs, trend footprint, and agent mix. Refine the lower project, composition, model, and value sections and the filter menus.
+   - [ ] Additional chart modes for simultaneous daily provider series, historical composition, and estimated API value. The approved four KPIs remain the baseline.
 3. [ ] Providers. Prioritize remaining allowance, configurable thresholds, expandable windows, and a chronological reset timeline.
 4. [ ] Projects and project details. Add grid and table presentations, recorded sparklines, and attribution tools.
 5. [ ] Activity and Models. Add sortable native tables, distribution summaries, and a session inspector.

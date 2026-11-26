@@ -136,11 +136,11 @@ struct OverviewUsageChart: View {
                         .accessibilityValue(Text(reading(bucket)))
                 } else {
                     AreaMark(x: .value("Period", bucket.midpoint), y: .value("Tokens", bucket.tokens))
-                        .interpolationMethod(.monotone)
+                        .interpolationMethod(.linear)
                         .foregroundStyle(LinearGradient(colors: [palette.accent.opacity(0.42), palette.accent.opacity(0.015)], startPoint: .top, endPoint: .bottom))
                         .accessibilityHidden(true)
                     LineMark(x: .value("Period", bucket.midpoint), y: .value("Tokens", bucket.tokens))
-                        .interpolationMethod(.monotone).lineStyle(StrokeStyle(lineWidth: 2.6))
+                        .interpolationMethod(.linear).lineStyle(StrokeStyle(lineWidth: 2.6))
                         .foregroundStyle(palette.accent)
                         .accessibilityLabel(Text(bucketLabel(bucket)))
                         .accessibilityValue(Text(reading(bucket)))
