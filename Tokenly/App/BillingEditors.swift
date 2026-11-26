@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 enum BillingEditor: Identifiable {
     case plan(TrackedSubscription?)
@@ -206,7 +205,6 @@ struct BillingConnectionSheet: View {
     let billing: LiveBillingMonitor
     let onConnect: () -> Void
     @State private var input = ""
-    @State private var choosingGoogleClient = false
     @State private var showCredential = false
     @State private var signingIn = false
 
@@ -237,7 +235,7 @@ struct BillingConnectionSheet: View {
                 Text("ChatGPT sign-in provides your Codex plan. Organization costs require separate OpenAI API access.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if signingIn {
+            if signingIn || (source == .googleCloud && billing.googleAwaitingSignIn) {
                 ProgressView("Complete sign-in in your browser").controlSize(.small)
             }
             if let issue = billing.issues[source] {
@@ -251,62 +249,25 @@ struct BillingConnectionSheet: View {
         }
         .padding(24)
         .frame(width: 470)
-        .fileImporter(isPresented: $choosingGoogleClient, allowedContentTypes: [.json]) { result in
-            guard case .success(let file) = result else { return }
-            Task {
-                signingIn = true
-                _ = await billing.signInWithGoogle(clientIDFile: file)
-                signingIn = false
-            }
-        }
     }
 
     private var googleSetup: some View {
         VStack(alignment: .leading, spacing: 8) {
             let signedIn = billing.accountConnections.contains(.googleCloud)
-            let registered = GoogleBillingOAuth.Client.registered != nil
-            Button(signedIn ? "Sign in with another Google account…" : "Sign in with Google…",
-                   systemImage: "person.crop.circle") {
-                if registered {
-                    Task {
-                        signingIn = true
-                        _ = await billing.signInWithGoogle()
-                        signingIn = false
-                    }
-                } else {
-                    choosingGoogleClient = true
+            if GoogleBillingOAuth.Client.registered != nil {
+                Button(signedIn ? "Sign in with another Google account…" : "Sign in with Google…",
+                       systemImage: "person.crop.circle") {
+                    Task { await billing.signInWithGoogle() }
                 }
-            }
-            .buttonStyle(.borderedProminent).disabled(busy)
-            Text("Tokenly requests read-only Cloud Billing and BigQuery access in your browser.")
-                .font(.caption).foregroundStyle(.secondary)
-            if !registered {
-                Text("This build requires a Google Desktop OAuth client JSON file. Choose it locally to open Google sign-in.")
+                .buttonStyle(.borderedProminent).disabled(busy)
+                Text("Tokenly requests read-only Cloud Billing and BigQuery access in your browser.")
                     .font(.caption).foregroundStyle(.secondary)
-                Link("Google OAuth clients", destination: URL(string: "https://console.cloud.google.com/auth/clients")!)
-                    .font(.caption)
-            }
-            if let accounts = billing.googleAccounts {
-                Text(accounts.isEmpty ? "No accessible Cloud Billing accounts" : "Cloud Billing accounts")
-                    .font(.caption.weight(.semibold))
-                if !accounts.isEmpty {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(accounts) { account in
-                                Label(account.displayName ?? account.name, systemImage: account.open == true ? "checkmark.circle" : "minus.circle")
-                                    .font(.caption)
-                            }
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }.frame(maxHeight: 78)
-                }
-            } else if let issue = billing.googleDiscoveryIssue {
-                Text(issue).font(.caption).foregroundStyle(.secondary)
-            }
-            if signedIn || billing.connected.contains(.googleCloud) {
-                Divider().padding(.vertical, 3)
-                googleTableSetup
             } else {
-                DisclosureGroup("Use existing Google Cloud CLI credentials", isExpanded: $showCredential) {
+                Text("Google sign-in is unavailable in this build.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if billing.googleTable != nil {
+                DisclosureGroup("Existing custom billing table", isExpanded: $showCredential) {
                     googleTableSetup
                 }
             }

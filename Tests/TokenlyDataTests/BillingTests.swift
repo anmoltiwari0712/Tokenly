@@ -28,13 +28,8 @@ struct BillingTests {
         #expect(throws: LiveBillingError.self) { try LiveBillingClient.googleTable("example-project./dataset.table") }
     }
 
-    @Test func readsOnlyRegisteredDesktopOAuthConfigurationsAndPreservesLegacyConnections() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: file) }
-        try Data(#"{"web":{"client_id":"fixture.apps.googleusercontent.com"}}"#.utf8).write(to: file)
-        #expect(throws: BillingSignInError.self) { try GoogleBillingOAuth.Client.read(file) }
-        try Data(#"{"installed":{"client_id":"fixture.apps.googleusercontent.com"}}"#.utf8).write(to: file)
-        let client = try GoogleBillingOAuth.Client.read(file)
+    @Test func preservesSavedGoogleOAuthAndLegacyConnections() throws {
+        let client = GoogleBillingOAuth.Client(client_id: "fixture.apps.googleusercontent.com", client_secret: nil)
         let session = GoogleBillingOAuth.Session(client: client, refreshToken: "synthetic", table: "fixture-project.billing.daily")
         let stored = try SavedBillingConnection.google(session).storedValue()
         guard case .google(let restored) = try SavedBillingConnection(stored: stored) else {
@@ -67,6 +62,97 @@ struct BillingTests {
             return
         }
         #expect(code == "synthetic")
+    }
+
+    @Test func discoversStandardExportsAndReadsCompleteNetCostsByAccount() async throws {
+        let token = "synthetic-token"
+        let client = googleExportFixture()
+        let accounts = try await client.googleAccounts(token: token)
+        let exports = try await client.googleExports(accounts: accounts, token: token,
+                                                     now: Date(timeIntervalSince1970: 172_900))
+        #expect(exports.count == 2)
+        let report = try #require(exports.first?.report)
+        #expect(report.buckets.count == 1)
+        let day = try #require(report.buckets.first)
+        #expect(day.start == Date(timeIntervalSince1970: 86_400))
+        #expect(day.amounts == ["INR": Decimal(string: "1.075001")!, "USD": Decimal(string: "-0.01")!])
+        #expect(exports.last?.report == nil)
+        #expect(exports.last?.status.contains("No standard billing export") == true)
+    }
+
+    @Test func leavesDuplicateAndIncompleteGoogleExportsUnavailable() async throws {
+        for testCase in ["duplicate", "missing-row", "wrong-account", "oversized"] {
+            let client = googleExportFixture(testCase: testCase)
+            let accounts = try await client.googleAccounts(token: "synthetic-token")
+            let results = try await client.googleExports(accounts: accounts, token: "synthetic-token",
+                                                        now: Date(timeIntervalSince1970: 172_900))
+            let export = try #require(results.first)
+            #expect(export.report == nil)
+            #expect(!export.status.isEmpty)
+        }
+    }
+
+    private func googleExportFixture(testCase: String = "") -> LiveBillingClient {
+        LiveBillingClient { request, _ in
+            #expect(request.httpMethod == "GET")
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-token")
+            let url = try #require(request.url)
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let path = url.path()
+            let table = "gcp_billing_export_v1_000001_000002_000003"
+            let response: String
+            switch path {
+            case "/v1/billingAccounts":
+                #expect(url.host() == "cloudbilling.googleapis.com")
+                response = #"{"billingAccounts":[{"name":"billingAccounts/000001-000002-000003","displayName":"Fixture Cloud"},{"name":"billingAccounts/000004-000005-000006"}]}"#
+            case "/v1/billingAccounts/000001-000002-000003/projects":
+                response = #"{"projectBillingInfo":[{"projectId":"fixture-project"}]}"#
+            case "/v1/billingAccounts/000004-000005-000006/projects":
+                response = #"{}"#
+            case "/bigquery/v2/projects/fixture-project/datasets":
+                #expect(url.host() == "bigquery.googleapis.com")
+                response = #"{"datasets":[{"datasetReference":{"datasetId":"billing"}},{"datasetReference":{"datasetId":"other"}}]}"#
+            case "/bigquery/v2/projects/fixture-project/datasets/billing/tables":
+                response = #"{"tables":[{"tableReference":{"tableId":"gcp_billing_export_resource_v1_000001_000002_000003"},"type":"TABLE"},{"tableReference":{"tableId":"gcp_billing_export_v1_000001_000002_000003"},"type":"TABLE"}]}"#
+            case "/bigquery/v2/projects/fixture-project/datasets/other/tables":
+                response = testCase == "duplicate"
+                    ? #"{"tables":[{"tableReference":{"tableId":"gcp_billing_export_v1_000001_000002_000003"},"type":"TABLE"}]}"#
+                    : #"{}"#
+            case "/bigquery/v2/projects/fixture-project/datasets/billing/tables/" + table:
+                let rowCount = testCase == "oversized" ? 50_001 : 4
+                response = """
+                    {"type":"TABLE","numRows":"\(rowCount)","schema":{"fields":[
+                    {"name":"billing_account_id","type":"STRING"},
+                    {"name":"cost","type":"FLOAT"},
+                    {"name":"usage_start_time","type":"TIMESTAMP"},
+                    {"name":"unused","type":"STRING"},
+                    {"name":"credits","type":"RECORD","mode":"REPEATED","fields":[{"name":"name","type":"STRING"},{"name":"amount","type":"FLOAT"}]},
+                    {"name":"currency","type":"STRING"}]}}
+                    """
+            case "/bigquery/v2/projects/fixture-project/datasets/billing/tables/" + table + "/data":
+                #expect(testCase != "duplicate" && testCase != "oversized")
+                #expect(query.first { $0.name == "selectedFields" }?.value == "billing_account_id,cost,usage_start_time,credits.amount,currency")
+                #expect(query.first { $0.name == "formatOptions.useInt64Timestamp" }?.value == "true")
+                if query.contains(where: { $0.name == "pageToken" && $0.value == "page-two" }) {
+                    response = testCase == "missing-row" ? #"{"totalRows":"4"}"# : """
+                        {"totalRows":"4","rows":[
+                        {"f":[{"v":"000001-000002-000003"},{"v":"-1e-2"},{"v":"86400000001"},{"v":null},{"v":"USD"}]},
+                        {"f":[{"v":"000001-000002-000003"},{"v":"990"},{"v":"172800000000"},{"v":[]},{"v":"INR"}]}]}
+                        """
+                } else {
+                    let account = testCase == "wrong-account" ? "000004-000005-000006" : "000001-000002-000003"
+                    response = """
+                        {"totalRows":"4","pageToken":"page-two","rows":[
+                        {"f":[{"v":"\(account)"},{"v":"1.1"},{"v":"86400000001"},{"v":[{"v":{"f":[{"v":"-0.15"}]}},{"v":{"f":[{"v":"-0.075"}]}}]},{"v":"INR"}]},
+                        {"f":[{"v":"000001-000002-000003"},{"v":"0.200001"},{"v":"86400000002"},{"v":[]},{"v":"INR"}]}]}
+                        """
+                }
+            default:
+                Issue.record("Unexpected request: \(path)")
+                throw LiveBillingError.invalidReport
+            }
+            return Data(response.utf8)
+        }
     }
 
     @Test func acceptsOnlyReadOnlyAntigravityCreditReplies() throws {

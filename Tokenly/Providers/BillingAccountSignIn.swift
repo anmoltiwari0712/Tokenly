@@ -8,7 +8,7 @@ enum BillingSignInError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .googleClient: "Choose a Google OAuth client JSON file registered for a Desktop app."
+        case .googleClient: "Google sign-in is unavailable in this build."
         case .browser: "Tokenly couldn’t open the browser sign-in. Try again."
         case .cancelled: "Sign-in was cancelled or the requested permissions were declined."
         case .timeout: "Browser sign-in timed out. Try again from Finances."
@@ -28,19 +28,6 @@ enum GoogleBillingOAuth {
             guard let id = Bundle.main.object(forInfoDictionaryKey: "TokenlyGoogleOAuthClientID") as? String,
                   validID(id) else { return nil }
             return Self(client_id: id, client_secret: nil)
-        }
-
-        static func read(_ file: URL) throws -> Self {
-            struct Document: Decodable { let installed: Client }
-            let accessed = file.startAccessingSecurityScopedResource()
-            defer { if accessed { file.stopAccessingSecurityScopedResource() } }
-            guard let handle = try? FileHandle(forReadingFrom: file) else { throw BillingSignInError.googleClient }
-            defer { try? handle.close() }
-            guard let data = try? handle.read(upToCount: 16_385), data.count <= 16_384,
-                  let client = try? JSONDecoder().decode(Document.self, from: data).installed,
-                  validID(client.client_id),
-                  (client.client_secret ?? "").utf8.count < 1_024 else { throw BillingSignInError.googleClient }
-            return client
         }
 
         private static func validID(_ id: String) -> Bool {

@@ -16,6 +16,8 @@ final class LiveBillingMonitor {
     private(set) var googleAccounts: [LiveBillingClient.GoogleBillingAccount]?
     private(set) var googleTable: String?
     private(set) var googleDiscoveryIssue: String?
+    private(set) var googleExports: [GoogleBillingExport] = []
+    private(set) var googleAwaitingSignIn = false
 
     private let store = BillingConnectionStore()
     private let client = LiveBillingClient()
@@ -60,30 +62,29 @@ final class LiveBillingMonitor {
         }
     }
 
-    func signInWithGoogle(clientIDFile: URL? = nil) async -> Bool {
-        guard busy.insert(.googleCloud).inserted else { return false }
-        defer { busy.remove(.googleCloud) }
+    func signInWithGoogle() async {
+        guard busy.insert(.googleCloud).inserted else { return }
+        defer {
+            busy.remove(.googleCloud)
+            googleAwaitingSignIn = false
+        }
         do {
-            let clientID: GoogleBillingOAuth.Client
-            if let clientIDFile {
-                clientID = try await Task.detached(priority: .utility) { try GoogleBillingOAuth.Client.read(clientIDFile) }.value
-            } else if let registered = GoogleBillingOAuth.Client.registered {
-                clientID = registered
-            } else {
-                throw BillingSignInError.googleClient
-            }
+            guard let clientID = GoogleBillingOAuth.Client.registered else { throw BillingSignInError.googleClient }
+            googleAwaitingSignIn = true
             let (session, token) = try await GoogleBillingOAuth.signIn(clientID)
+            googleAwaitingSignIn = false
             try await store.save(SavedBillingConnection.google(session).storedValue(), for: .googleCloud)
             connected.insert(.googleCloud)
             accountConnections.insert(.googleCloud)
             googleTable = nil
+            googleAccounts = nil
+            googleExports = []
+            googleDiscoveryIssue = nil
             reports[.googleCloud] = nil
-            await discoverGoogleAccounts(token: token)
             issues[.googleCloud] = nil
-            return true
+            try await discoverGoogleExports(token: token)
         } catch {
             issues[.googleCloud] = description(for: error)
-            return false
         }
     }
 
@@ -131,13 +132,26 @@ final class LiveBillingMonitor {
         }
     }
 
-    private func discoverGoogleAccounts(token: String) async {
+    private func discoverGoogleExports(token: String) async throws {
+        let accounts: [LiveBillingClient.GoogleBillingAccount]
         do {
-            googleAccounts = try await client.googleAccounts(token: token)
+            accounts = try await client.googleAccounts(token: token)
+            googleAccounts = accounts
+        } catch {
+            try Task.checkCancellation()
+            googleAccounts = nil
+            googleExports = []
+            googleDiscoveryIssue = "Couldn’t list Cloud Billing accounts. Check your account permissions."
+            return
+        }
+
+        do {
+            googleExports = try await client.googleExports(accounts: accounts, token: token)
             googleDiscoveryIssue = nil
         } catch {
-            googleAccounts = nil
-            googleDiscoveryIssue = "Couldn’t list Cloud Billing accounts. Check Cloud Billing API access and your account permissions."
+            try Task.checkCancellation()
+            googleExports = []
+            googleDiscoveryIssue = "Couldn’t search BigQuery for billing exports. Check BigQuery access or try Refresh."
         }
     }
 
@@ -151,6 +165,7 @@ final class LiveBillingMonitor {
             connected.remove(source)
             if source == .googleCloud {
                 googleAccounts = nil
+                googleExports = []
                 googleTable = nil
                 googleDiscoveryIssue = nil
             }
@@ -194,7 +209,7 @@ final class LiveBillingMonitor {
                 accountConnections.insert(source)
                 googleTable = session.table
                 let token = try await GoogleBillingOAuth.accessToken(session)
-                await discoverGoogleAccounts(token: token)
+                try await discoverGoogleExports(token: token)
                 if let table = session.table {
                     reports[source] = try await client.googleTableReport(table, token: token)
                 }

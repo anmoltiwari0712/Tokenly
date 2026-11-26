@@ -143,6 +143,7 @@
 				A10000000000000000000095 /* LiveBillingMonitor.swift in Sources */,
 				A10000000000000000000093 /* LiveBillingClient.swift in Sources */,
 				A10000000000000000000097 /* BillingAccountSignIn.swift in Sources */,
+				A10000000000000000000099 /* GoogleCloudBilling.swift in Sources */,
 				A1000000000000000000008D /* BillingLedger.swift in Sources */,
 				A1000000000000000000008B /* Pricing.swift in Sources */,
 				A10000000000000000000089 /* Billing.swift in Sources */,
@@ -345,7 +346,7 @@
 		A1000000000000000000005D /* SQLiteDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000059; };
 		A1000000000000000000005A /* SQLiteUsageRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteUsageRepository.swift; sourceTree = "<group>"; };
 		A1000000000000000000005E /* SQLiteUsageRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000005A; };
-		A10000000000000000000060 /* Providers */ = {isa = PBXGroup; children = (A10000000000000000000096, A10000000000000000000092, A10000000000000000000061, A10000000000000000000062, A10000000000000000000063, A10000000000000000000069, A1000000000000000000006A, A1000000000000000000006D, A10000000000000000000072, A10000000000000000000074, A10000000000000000000076, A10000000000000000000078, A10000000000000000000086); path = Providers; sourceTree = "<group>"; };
+		A10000000000000000000060 /* Providers */ = {isa = PBXGroup; children = (A10000000000000000000098, A10000000000000000000096, A10000000000000000000092, A10000000000000000000061, A10000000000000000000062, A10000000000000000000063, A10000000000000000000069, A1000000000000000000006A, A1000000000000000000006D, A10000000000000000000072, A10000000000000000000074, A10000000000000000000076, A10000000000000000000078, A10000000000000000000086); path = Providers; sourceTree = "<group>"; };
 		A10000000000000000000061 /* CodexRolloutParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexRolloutParser.swift; sourceTree = "<group>"; };
 		A10000000000000000000065 /* CodexRolloutParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061; };
 		A10000000000000000000062 /* HistoricalJSONLFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoricalJSONLFile.swift; sourceTree = "<group>"; };
@@ -401,6 +402,8 @@
 	A10000000000000000000097 /* BillingAccountSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000096; };
 	A10000000000000000000094 /* LiveBillingMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveBillingMonitor.swift; sourceTree = "<group>"; };
 		A10000000000000000000095 /* LiveBillingMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000094; };
+		A10000000000000000000098 /* GoogleCloudBilling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleCloudBilling.swift; sourceTree = "<group>"; };
+		A10000000000000000000099 /* GoogleCloudBilling.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000098; };
 	};
 	rootObject = A10000000000000000000001 /* Project object */;
 }

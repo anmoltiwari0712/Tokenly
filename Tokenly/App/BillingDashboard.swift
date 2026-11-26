@@ -163,27 +163,32 @@ struct BillingDashboard: View {
                     } label: {
                         Label("Manage \(source.title)", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
                     }.fixedSize().disabled(loading)
+                } else if source == .googleCloud {
+                    Button("Connect Google", systemImage: "person.crop.circle") {
+                        Task { await billing.signInWithGoogle() }
+                    }
+                    .disabled(loading || GoogleBillingOAuth.Client.registered == nil)
                 } else {
                     Button("Connect…") { connectionEditor = source }
                         .accessibilityLabel("Connect \(source.title)").disabled(loading)
                 }
             }
-            let amounts = report?.amounts(starting: start, through: now) ?? [:]
-            let value = amounts.isEmpty ? (report == nil ? "Spending unavailable" : "No cost rows for this range")
-                : money(amounts.map { ($0.key, $0.value) })
-            metric(status, value)
-            if source == .googleCloud, account {
-                if let accounts = billing.googleAccounts {
-                    let count = accounts.count
-                    Text(count == 0 ? "No accessible Cloud Billing accounts" :
-                            count == 1 ? "1 Cloud Billing account" : "\(count) Cloud Billing accounts")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else if let issue = billing.googleDiscoveryIssue {
-                    Label(issue, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+            if source == .googleCloud {
+                let configured = GoogleBillingOAuth.Client.registered != nil
+                if billing.googleAwaitingSignIn {
+                    ProgressView("Complete Google sign-in in your browser").controlSize(.small)
+                } else if account {
+                    googleExportRows(status: status)
+                } else if !connected && !configured {
+                    metric("Google sign-in unavailable in this build", "Spending unavailable")
                 }
-                if billing.googleTable == nil {
-                    Button("Add billing export table…") { connectionEditor = source }.disabled(loading)
+                if let report {
+                    metric("Custom billing table", reportValue(report))
+                } else if !account && !billing.googleAwaitingSignIn && (connected || configured) {
+                    metric(status, "Spending unavailable")
                 }
+            } else {
+                metric(status, reportValue(report))
             }
             if let report {
                 Text("Last fetched \(report.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
@@ -195,6 +200,43 @@ struct BillingDashboard: View {
             }
             if let issue = billing.issues[source] {
                 Label(issue, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func reportValue(_ report: LiveBillingReport?) -> String {
+        guard let report else { return "Spending unavailable" }
+        let amounts = report.amounts(starting: start, through: now)
+        return amounts.isEmpty ? "No cost rows for this range" : money(amounts.map { ($0.key, $0.value) })
+    }
+
+    private func googleExportRows(status: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(status).font(.caption.weight(.semibold))
+            if let issue = billing.googleDiscoveryIssue {
+                Label(issue, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+            } else if billing.googleAccounts?.isEmpty == true {
+                Text("No accessible Cloud Billing accounts.").font(.caption).foregroundStyle(.secondary)
+            } else if billing.busy.contains(.googleCloud) && billing.googleExports.isEmpty {
+                ProgressView("Looking for Cloud Billing exports…").controlSize(.small)
+            }
+            ForEach(billing.googleExports) { export in
+                VStack(alignment: .leading, spacing: 3) {
+                    metric(export.account.displayName ?? export.account.name,
+                           provider == nil ? reportValue(export.report) : "See All providers")
+                    Text(export.status).font(.caption).foregroundStyle(.secondary)
+                    if let report = export.report, provider == nil {
+                        let fetched = report.fetchedAt.formatted(date: .abbreviated, time: .shortened)
+                        Text("All Google Cloud services · Last fetched \(fetched)")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if let coverage = report.coverage {
+                            let first = coverage.start.formatted(.iso8601.year().month().day())
+                            let last = coverage.end.addingTimeInterval(-86_400).formatted(.iso8601.year().month().day())
+                            Text("Billing days with data \(first) – \(last) (UTC)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
         }
     }

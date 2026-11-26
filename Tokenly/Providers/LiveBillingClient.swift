@@ -26,7 +26,7 @@ enum BillingConnection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .openAI: "Enter an organization Admin API key for OpenAI’s Costs API."
         case .anthropic: "Sign in with a Claude Console organization admin account, or use an authorized billing API key."
-        case .googleCloud: "Connect a Google account to find its Cloud Billing accounts. Add an existing BigQuery billing table to see spending."
+        case .googleCloud: "Connect your Google account to find its Cloud Billing accounts and existing BigQuery billing exports."
         }
     }
 
@@ -145,6 +145,14 @@ actor BillingConnectionStore {
 }
 
 struct LiveBillingClient: Sendable {
+    let readResponse: @Sendable (URLRequest, Int) async throws -> Data
+
+    init(readResponse: @escaping @Sendable (URLRequest, Int) async throws -> Data = {
+        try await Self.response(to: $0, maxBytes: $1)
+    }) {
+        self.readResponse = readResponse
+    }
+
     func fetch(_ source: BillingConnection, configuration: String, bearer: Bool = false, at now: Date = .now) async throws -> LiveBillingReport {
         if source == .googleCloud { return try await google(configuration, now: now) }
         // Use the last 30 complete UTC days. Avoid treating an unfinished billing day as a final charge.
@@ -219,11 +227,17 @@ struct LiveBillingClient: Sendable {
 
     struct GoogleSchema: Decodable {
         struct Schema: Decodable {
-            struct Field: Decodable { let name: String; let type: String; let mode: String? }
+            struct Field: Decodable {
+                let name: String
+                let type: String
+                let mode: String?
+                let fields: [Field]?
+            }
             let fields: [Field]
         }
         let schema: Schema
         let type: String
+        let numRows: String?
     }
 
     struct GooglePage: Decodable {
@@ -237,11 +251,19 @@ struct LiveBillingClient: Sendable {
 
     static func googleTable(_ config: String) throws -> String {
         let parts = config.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts[0].range(of: #"^[a-z][a-z0-9-]{3,62}$"#, options: .regularExpression) != nil,
-              parts.dropFirst().allSatisfy({ $0.range(of: #"^[A-Za-z0-9_]{1,128}$"#, options: .regularExpression) != nil }) else {
+        guard parts.count == 3, validGoogleProject(String(parts[0])),
+              parts.dropFirst().allSatisfy({ validGoogleTablePart(String($0)) }) else {
             throw LiveBillingError.invalidTable
         }
         return "https://bigquery.googleapis.com/bigquery/v2/projects/\(parts[0])/datasets/\(parts[1])/tables/\(parts[2])"
+    }
+
+    static func validGoogleProject(_ project: String) -> Bool {
+        project.range(of: #"^[a-z][a-z0-9-]{3,62}$"#, options: .regularExpression) != nil
+    }
+
+    static func validGoogleTablePart(_ part: String) -> Bool {
+        part.range(of: #"^[A-Za-z0-9_]{1,128}$"#, options: .regularExpression) != nil
     }
 
     static func normalizeGoogle(_ rows: [GooglePage.Row], columns: [String]) throws -> [ImportedAPICost] {
@@ -329,10 +351,10 @@ struct LiveBillingClient: Sendable {
         return amount
     }
 
-    private func pages(_ read: (String?) async throws -> String?) async throws {
+    func pages(limit: Int = 12, _ read: (String?) async throws -> String?) async throws {
         var cursor: String?
         var seen = Set<String>()
-        for _ in 0..<12 {
+        for _ in 0..<limit {
             try Task.checkCancellation()
             guard let next = try await read(cursor) else { return }
             guard !next.isEmpty, next.count <= 4096, seen.insert(next).inserted else { throw LiveBillingError.invalidReport }
@@ -347,13 +369,13 @@ struct LiveBillingClient: Sendable {
         return cursor
     }
 
-    private func adding(_ cursor: String?, as name: String, to query: [String: String]) -> [String: String] {
+    func adding(_ cursor: String?, as name: String, to query: [String: String]) -> [String: String] {
         var result = query
         result[name] = cursor
         return result
     }
 
-    private func get<Value: Decodable>(_ endpoint: String, query: [String: String],
+    func get<Value: Decodable>(_ endpoint: String, query: [String: String],
                                        headers: [String: String]) async throws -> Value {
         var components = URLComponents(string: endpoint)!
         components.queryItems = query.sorted { $0.key < $1.key }.map(URLQueryItem.init)
@@ -361,7 +383,7 @@ struct LiveBillingClient: Sendable {
         var request = URLRequest(url: url, timeoutInterval: 20)
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let data = try await Self.response(to: request, maxBytes: 2 * 1024 * 1024)
+        let data = try await readResponse(request, 2 * 1024 * 1024)
         do { return try JSONDecoder().decode(Value.self, from: data) }
         catch { throw LiveBillingError.invalidReport }
     }
