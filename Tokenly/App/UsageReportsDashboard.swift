@@ -60,6 +60,8 @@ struct UsageReportsDashboard: View {
                           revision: revision, retry: retry)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                DashboardHeading(showsInsights ? "Usage insights" : "Usage reports",
+                    showsInsights ? "Trends, cache utilization, and quota signals." : "Compare periods and export the underlying usage.")
                 filters(today: today)
                 if let loaded, loaded.query == query {
                     if showsInsights {
@@ -165,8 +167,15 @@ struct UsageReportsDashboard: View {
                         ForEach(report.current.sortedProviders, id: \.self) { provider in
                             if let usage = report.current.providers[provider] {
                                 Divider()
-                                metric(usage.totals.knownTokens.reportCount, provider.quotaName,
-                                       detail: "\(usage.totals.requestCount.formatted()) requests")
+                                HStack {
+                                    AgentGlyph(provider: provider)
+                                    metric(usage.totals.knownTokens.reportCount, provider.quotaName,
+                                           detail: "\(usage.totals.requestCount.formatted()) requests")
+                                }
+                                if let tokens = usage.totals.knownTokens, let total = report.current.usage.totals.knownTokens, total > 0 {
+                                    ProgressView(value: Double(tokens) / Double(total)).progressViewStyle(.linear)
+                                        .tint(palette.tint(for: provider)).accessibilityLabel("Share of recorded tokens")
+                                }
                             }
                         }
                     }
@@ -248,6 +257,16 @@ struct UsageReportsDashboard: View {
                 Text("Usage trend").font(.headline).accessibilityAddTraits(.isHeader)
                 metric(report.current.usage.totals.knownTokens.reportCount, report.range.label(for: report.current.interval))
                 metric(report.previous.usage.totals.knownTokens.reportCount, report.range.label(for: report.previous.interval))
+                let current = report.current.usage.totals.knownTokens
+                let previous = report.previous.usage.totals.knownTokens
+                if let current, let previous, max(current, previous) > 0 {
+                    Chart {
+                        BarMark(x: .value("Tokens", previous), y: .value("Period", "Previous"))
+                            .foregroundStyle(palette.mutedText.opacity(0.6)).cornerRadius(4)
+                        BarMark(x: .value("Tokens", current), y: .value("Period", "Selected"))
+                            .foregroundStyle(palette.accent).cornerRadius(4)
+                    }.frame(height: 82)
+                }
                 if let change = report.tokenChange {
                     Text(change == 0 ? "No change in recorded tokens." :
                         "\(abs(change).formatted(.percent.precision(.fractionLength(0...1)))) \(change > 0 ? "more" : "fewer") recorded tokens.")
@@ -334,7 +353,7 @@ struct UsageReportsDashboard: View {
         VStack(alignment: .leading, spacing: 9, content: content)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
+            .dashboardSurface()
     }
 
     private func load(_ query: Query) async {

@@ -21,6 +21,7 @@ struct TokenlyApp: App {
     @NSApplicationDelegateAdaptor(TokenlyAppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @State private var selection: SidebarPage? = .overview
+    @AppStorage("workspaceAppearance") private var appearance: WorkspaceAppearance = .system
     @AppStorage("hasSeenProviderSetup") private var hasSeenProviderSetup = false
     @AppStorage("quotaIndicator") private var indicator: QuotaIndicator = .icon
     @AppStorage("quotaIndicatorProvider") private var indicatorProvider: ProviderID = .codex
@@ -30,6 +31,7 @@ struct TokenlyApp: App {
             MainWindowView(selection: $selection, quotaMonitor: appDelegate.quotaMonitor,
                                usage: appDelegate.usageOverview, projects: appDelegate.projects,
                                billing: appDelegate.billing, access: appDelegate.providerAccess)
+                .preferredColorScheme(appearance.scheme)
                 .frame(minWidth: 640, minHeight: 480)
                 .onAppear {
                     if !hasSeenProviderSetup {
@@ -48,7 +50,7 @@ struct TokenlyApp: App {
                     }
                 }
         }
-        .defaultSize(width: 1000, height: 700)
+        .defaultSize(width: 1160, height: 790)
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .appSettings) {

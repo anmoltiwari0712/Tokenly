@@ -7,6 +7,8 @@ struct ProjectsDashboard: View {
     let usage: UsageOverviewModel
     @State private var addingFolder = false
     @State private var edit: ProjectEditor?
+    @State private var search = ""
+    @State private var agent: ProviderID?
     @State private var sessionLimit = 20
 
     private var palette: TokenlyPalette { TokenlyPalette(colorScheme: colorScheme) }
@@ -29,10 +31,12 @@ struct ProjectsDashboard: View {
                 }
                 if let selection = model.selection {
                     detailControls
+                    detailAgentPicker
                     if let reports = model.reports {
                         let report = reports.reports[selection] ?? ProjectReport()
                         summary(report)
                         ProjectHeatmap(days: report.days, today: reports.today, range: model.range)
+                            .padding(16).dashboardSurface()
                         breakdowns(report)
                         sessions(report)
                     } else if model.issue == nil {
@@ -57,6 +61,15 @@ struct ProjectsDashboard: View {
         }
         .onChange(of: model.selection) { sessionLimit = 20 }
         .onChange(of: model.range) { sessionLimit = 20 }
+    }
+
+    private var detailAgentPicker: some View {
+        Picker("Usage from", selection: Binding(get: { model.provider }, set: {
+            model.open(model.selection, range: model.range, provider: $0)
+        })) {
+            Text("All agents").tag(nil as ProviderID?)
+            ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag(Optional($0)) }
+        }.fixedSize()
     }
 
     private var detailControls: some View {
@@ -119,14 +132,22 @@ struct ProjectsDashboard: View {
     private var directory: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("All projects").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                DashboardHeading("Project directory", "Workspaces ordered by most recent activity.")
                 Spacer()
                 managementMenu
             }
-            if let entries = model.directory {
+            ViewThatFits(in: .horizontal) {
+                HStack { projectSearch; agentPicker }
+                VStack(alignment: .leading) { projectSearch; agentPicker }
+            }
+            if let directory = model.directory {
+                let entries = directory.filter { entry in
+                    (search.isEmpty || entry.name.localizedCaseInsensitiveContains(search)) &&
+                        (agent.map { entry.activity.providers.contains($0) } ?? true)
+                }
                 if entries.isEmpty {
-                    ContentUnavailableView("No projects yet", systemImage: "folder",
-                                           description: Text("Projects appear as Tokenly finds workspace activity."))
+                    ContentUnavailableView(directory.isEmpty ? "No projects yet" : "No matching projects", systemImage: "folder",
+                                           description: Text(directory.isEmpty ? "Projects appear as Tokenly finds workspace activity." : "Try another name or agent."))
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(entries) { entry in
@@ -134,12 +155,26 @@ struct ProjectsDashboard: View {
                             directoryRow(entry)
                         }
                     }
-                    .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
+                    .dashboardSurface()
                 }
             } else if model.issue == nil {
                 ProgressView("Loading projects…").padding(.vertical)
             }
         }
+    }
+
+    private var projectSearch: some View {
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find a project", text: $search).textFieldStyle(.plain)
+        }.padding(10).dashboardSurface()
+    }
+
+    private var agentPicker: some View {
+        Picker("Worked with", selection: $agent) {
+            Text("Any agent").tag(nil as ProviderID?)
+            ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag(Optional($0)) }
+        }.fixedSize().help("Find projects used with this agent. Totals include all agents.")
     }
 
     private func directoryRow(_ entry: ProjectDirectoryEntry) -> some View {
@@ -224,7 +259,7 @@ struct ProjectsDashboard: View {
             tokenDetails(totals)
         }
         .padding(16)
-        .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
+        .dashboardSurface()
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -318,7 +353,7 @@ struct ProjectsDashboard: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(heading).font(.headline).accessibilityAddTraits(.isHeader)
             content()
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16).dashboardSurface()
     }
 
     private func breakdownRow(_ name: String, usage: ProjectUsage, total: Int64?) -> some View {

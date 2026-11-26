@@ -68,6 +68,40 @@ struct UsageReportTests {
         #expect(!csv.contains("fixture-session"))
     }
 
+    @Test func workspaceDrillDownsReconcileAcrossAgentsWithSharedSessionIDs() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try await SQLiteUsageRepository.open(file: directory.appendingPathComponent("usage.sqlite"))
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let start = now.addingTimeInterval(-60)
+        let project = try await store.createProject(at: directory.appendingPathComponent("Workspace"))
+        for provider in [ProviderID.codex, .geminiCLI] {
+            let rows = [request("old", provider, start.addingTimeInterval(-1), input: 999),
+                        request("in", provider, start, input: 100, cache: 50),
+                        request("partial", provider, now, input: nil),
+                        request("future", provider, now.addingTimeInterval(1), input: 999)]
+            _ = try await store.ingest(UsageImportBatch(source: ImportSource(providerID: provider, sourceID: "fixture"),
+                expectedCheckpoint: nil, nextCheckpoint: ImportCheckpoint(sourceVersion: "1", position: 4), records: rows))
+        }
+        let key = ProjectSessionKey(provider: .codex, session: "fixture-session")
+        try await store.correctProject(for: key, to: .project(project))
+        let all = try await store.workspaceAnalytics(provider: nil, starting: start, through: now, hourly: true, calendar: .current)
+        #expect(all.usage.totals.knownTokens == 340)
+        #expect(all.usage.totals.requestCount == 4)
+        #expect(all.buckets.values.compactMap(\.knownTokens).reduce(0, +) == 340)
+        #expect(all.sessions.count == 2)
+        #expect(all.models.count == 2)
+        #expect(all.sessionProjects[key] == [.project(project)])
+        #expect(all.projects[.unassigned]?.totals.knownTokens == 170)
+        let filtered = try await store.workspaceAnalytics(provider: .codex, starting: start, through: now, hourly: false, calendar: .current)
+        let detail = try await store.projectReports(starting: start, through: now, calendar: .current, provider: .codex)
+        #expect(filtered.usage.totals == detail.reports[.project(project)]?.usage.totals)
+        #expect(filtered.usage.totals.knownInputTokens == 150)
+        #expect(filtered.usage.totals.cacheCreation.value == nil)
+        #expect(filtered.usage.incompleteRequests == 1)
+        #expect(filtered.usage.totals.knownTokens == all.agents[.codex]?.totals.knownTokens)
+    }
+
     @Test func highlightsOnlyFreshQuotaWindows() {
         let now = Date(timeIntervalSince1970: 100_000)
         let active = QuotaWindow(id: .primary, remainingPercent: 15, durationMinutes: 300,

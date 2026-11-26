@@ -11,7 +11,7 @@ struct QuotaMenu: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ScrollView {
-                QuotaPanel(monitor: monitor)
+                QuotaPanel(monitor: monitor, selectedAgent: .constant(nil))
                     .padding(.trailing, 6)
             }
             .frame(height: 420)
@@ -91,6 +91,7 @@ struct QuotaPanel: View {
     @Environment(\.colorScheme) private var colorScheme
     let monitor: QuotaMonitor
     var dashboard = false
+    @Binding var selectedAgent: ProviderID?
     var showUsage: ((ProviderID) -> Void)? = nil
     var history: ((ProviderID) -> ProviderRecordedUsage)? = nil
     @State private var copiedClaudeSetup = false
@@ -106,9 +107,13 @@ struct QuotaPanel: View {
             VStack(alignment: .leading, spacing: 12) {
                 header(palette: palette)
                 if dashboard {
+                    Picker("Agent", selection: $selectedAgent) {
+                        Text("All agents").tag(nil as ProviderID?)
+                        ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag(Optional($0)) }
+                    }.fixedSize()
                     ViewThatFits(in: .horizontal) {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 340), spacing: 16, alignment: .top),
-                                                 count: 2), spacing: 16) {
+                                                 count: selectedAgent == nil ? 2 : 1), spacing: 16) {
                             providerCards(snapshot: snapshot, now: now, palette: palette)
                         }
                         .frame(minWidth: 696)
@@ -124,7 +129,7 @@ struct QuotaPanel: View {
                         if provider != ProviderID.allCases.last { Divider() }
                     }
                 }
-                let resets = snapshot.upcomingResets(after: now)
+                let resets = snapshot.upcomingResets(after: now).filter { selectedAgent == nil || selectedAgent == $0.provider }
                 if !resets.isEmpty {
                     Divider()
                     Text("Upcoming resets")
@@ -154,20 +159,25 @@ struct QuotaPanel: View {
     }
 
     private func providerCards(snapshot: QuotaSnapshot, now: Date, palette: TokenlyPalette) -> some View {
-        ForEach(ProviderID.allCases, id: \.self) { provider in
+        ForEach(ProviderID.allCases.filter { selectedAgent == nil || selectedAgent == $0 }, id: \.self) { provider in
             quotaRow(provider, snapshot: snapshot, now: now, palette: palette)
                 .padding(14)
-                .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
+                .dashboardSurface()
         }
     }
 
     private func header(palette: TokenlyPalette) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Provider quotas")
+                if dashboard {
+                    DashboardHeading("Provider quotas", "Allowance windows, reset times, and recorded usage.")
+                        .foregroundStyle(.primary)
+                } else {
+                    Text("Provider quotas")
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
+                }
                 if monitor.isRefreshing { Text("Checking live quotas…") }
             }
             .font(.caption)
@@ -184,8 +194,14 @@ struct QuotaPanel: View {
         let quota = snapshot.quota(for: provider)
 
         return VStack(alignment: .leading, spacing: 6) {
-            Label(provider.quotaName, systemImage: provider.quotaSymbol)
-                .font(.callout.weight(.semibold))
+            if dashboard {
+                HStack { AgentGlyph(provider: provider); Text(provider.quotaName).font(.headline) }
+            } else {
+                HStack(spacing: 7) {
+                    Image(systemName: provider.quotaSymbol).foregroundStyle(palette.tint(for: provider))
+                    Text(provider.quotaName)
+                }.font(.callout.weight(.semibold))
+            }
             if let issue = monitor.refreshIssues[provider] {
                 quotaMessage(issue, symbol: "exclamationmark.circle", palette: palette)
             }

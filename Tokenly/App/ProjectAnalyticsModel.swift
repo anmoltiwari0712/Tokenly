@@ -4,6 +4,7 @@ import Observation
 @MainActor @Observable
 final class ProjectAnalyticsModel {
     private(set) var range: OverviewRange = .allTime
+    private(set) var provider: ProviderID?
     private(set) var selection: ProjectSelection?
     private(set) var directory: [ProjectDirectoryEntry]?
     private(set) var reports: ProjectReports?
@@ -32,10 +33,11 @@ final class ProjectAnalyticsModel {
 
     func selectRange(_ range: OverviewRange) {
         guard range != self.range else { return }
-        open(selection, range: range)
+        open(selection, range: range, provider: provider)
     }
 
-    func open(_ selection: ProjectSelection?, range: OverviewRange = .allTime) {
+    func open(_ selection: ProjectSelection?, range: OverviewRange = .allTime, provider: ProviderID? = nil) {
+        self.provider = provider
         self.selection = selection
         reports = nil
         self.range = range
@@ -46,6 +48,7 @@ final class ProjectAnalyticsModel {
         guard !suspended else { return }
         loadTask?.cancel()
         let range = range
+        let provider = provider
         let updateWidget = needsWidget
         loadTask = Task {
             defer { if !Task.isCancelled { loadTask = nil } }
@@ -65,7 +68,7 @@ final class ProjectAnalyticsModel {
                 var report: ProjectReports?
                 if selection != nil {
                     let start = range == .allTime ? nil : calendar.date(byAdding: .day, value: 1 - range.dayCount, to: today)
-                    let detail = try await repository.projectReports(starting: start, through: now, calendar: calendar)
+                    let detail = try await repository.projectReports(starting: start, through: now, calendar: calendar, provider: provider)
                     try Task.checkCancellation()
                     if case .project(let id) = selection {
                         if let target = detail.catalog.redirects[id] {
@@ -79,7 +82,7 @@ final class ProjectAnalyticsModel {
                 }
                 if updateWidget {
                     let weeklyReport: ProjectReports
-                    if range == .week, let report {
+                    if range == .week, provider == nil, let report {
                         weeklyReport = report
                     } else {
                         weeklyReport = try await repository.projectReports(starting: week, through: now, calendar: calendar)

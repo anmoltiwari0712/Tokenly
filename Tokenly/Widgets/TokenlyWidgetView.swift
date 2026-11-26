@@ -49,10 +49,10 @@ struct TokenlyWidgetView: View {
 
             if let remaining, let window {
                 Text(window.percentLabel)
-                    .font(.title.weight(.semibold))
+                    .font(.system(.title, design: .rounded).weight(.semibold))
                     .monospacedDigit()
                     .accessibilityLabel("\(window.percentLabel) remaining")
-                meter(remaining, palette: palette)
+                meter(remaining, tint: palette.tint(for: provider))
             }
 
             if let window, remaining != nil {
@@ -95,7 +95,7 @@ struct TokenlyWidgetView: View {
                         }
                         .font(.caption2.weight(.semibold))
 
-                        if remaining != nil { meter(remaining, palette: palette) }
+                        if remaining != nil { meter(remaining, tint: palette.tint(for: provider)) }
                         HStack(spacing: 6) {
                             if let window, remaining != nil {
                                 Text(window.title)
@@ -164,19 +164,21 @@ struct TokenlyWidgetView: View {
     }
 
     private func providerName(_ provider: ProviderID) -> some View {
-        Label(provider.quotaName, systemImage: provider.quotaSymbol)
+        Label { Text(provider.quotaName) } icon: {
+            Image(systemName: provider.quotaSymbol).foregroundStyle(TokenlyPalette(colorScheme: colorScheme).tint(for: provider))
+        }
             .lineLimit(1)
             .minimumScaleFactor(0.75)
     }
 
-    private func meter(_ remaining: Double?, palette: TokenlyPalette) -> some View {
+    private func meter(_ remaining: Double?, tint: Color) -> some View {
         Capsule()
             .fill(.primary.opacity(0.16))
             .overlay(alignment: .leading) {
                 if let remaining {
                     GeometryReader { geometry in
                         Capsule()
-                            .fill(remaining <= 20 ? Color.orange : palette.accent)
+                            .fill(remaining <= 20 ? Color.orange : tint)
                             .frame(width: geometry.size.width * CGFloat(remaining) / 100)
                     }
                 }

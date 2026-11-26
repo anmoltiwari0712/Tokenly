@@ -21,6 +21,8 @@ The shared `Tokenly` scheme builds the app and embeds the `TokenlyWidgets` exten
 
 Overview uses isolated Foundation fixtures with 90 days of sample history ending on the local day the view opens. Range totals and chart buckets come from the same entries. Today groups by hour, 7 and 30 days group by day, and All time groups in seven-day intervals. Trailing ranges include today. Spending and API-equivalent estimates follow the selected range. Credits show the current sample balance. These fixtures use their own entry type and stay outside normalized provider records.
 
+The recorded Overview, Activity, and Models views share a provider and period selection, with all agents selected by default. A read transaction resolves effective projects and groups matching usage by agent, model within agent, session within agent, project, and local hour or day. The chart, agent shares, and drill-downs use these same records. Empty time buckets show zero recorded activity. A bucket containing responses without the selected metric retains an unavailable reading. Project drill-downs retain the selected agent and period, while project widget snapshots always include all agents.
+
 ## Live quota monitoring
 
 Tokenly asks the installed Codex CLI or the CLI bundled with ChatGPT for `account/rateLimits/read` using App Server over stdio. Codex manages its own sign-in. The client initializes the connection, sends the read request, and bounds the time and output it accepts from the subprocess. Tokenly stores only the normalized windows and local observation time. [Codex App Server rate limits](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)

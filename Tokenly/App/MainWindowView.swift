@@ -8,6 +8,7 @@ struct MainWindowView: View {
     let projects: ProjectAnalyticsModel
     let billing: LiveBillingMonitor
     let access: ProviderAccess
+    @State private var providerFilter: ProviderID?
     @State private var overviewRange: OverviewRange = .week
 
     var body: some View {
@@ -15,27 +16,37 @@ struct MainWindowView: View {
         let page = selection ?? .overview
 
         NavigationSplitView {
-            List(SidebarPage.allCases, selection: $selection) { page in
-                Label(page.title, systemImage: page.symbol)
-                    .tag(page)
+            List(selection: $selection) {
+                navigationSection("Workspace", [.overview, .providers, .projects, .activity, .models])
+                navigationSection("Analysis", [.finances, .insights, .reports])
+                navigationSection("Preferences", [.widgets, .settings])
             }
             .listStyle(.sidebar)
             .safeAreaInset(edge: .top, spacing: 0) {
-                Text("tokenly.")
-                    .font(.title2.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                HStack(spacing: 9) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable().frame(width: 35, height: 35).accessibilityHidden(true)
+                    Text("tokenly.").font(.system(size: 24, weight: .bold)).tracking(-1.4)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14).padding(.vertical, 10)
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
         } detail: {
             Group {
-                if page == .overview {
-                    OverviewDashboard(range: $overviewRange, usage: usage)
+                if page == .overview || page == .activity || page == .models {
+                    WorkspaceDashboard(page: page, range: $overviewRange, usage: usage, revision: projects.financeRevision,
+                                       quotas: quotaMonitor) { agent in
+                        providerFilter = agent
+                        selection = .providers
+                    } openProject: { id in
+                        projects.open(id, range: overviewRange, provider: usage.source.providerID)
+                        selection = .projects
+                    } navigate: { selection = $0 }
+                    .id(page)
                 } else if page == .providers {
                     ScrollView {
-                        QuotaPanel(monitor: quotaMonitor, dashboard: true) { provider in
+                        QuotaPanel(monitor: quotaMonitor, dashboard: true, selectedAgent: $providerFilter) { provider in
                             usage.selectProvider(provider)
                             overviewRange = .allTime
                             selection = .overview
@@ -58,15 +69,14 @@ struct MainWindowView: View {
                         selection = $0
                     }
                 } else if page == .widgets {
-                    WidgetSetupDashboard()
-                } else {
-                    pagePlaceholder(for: page, palette: palette)
+                    WidgetSetupDashboard(quotas: quotaMonitor)
                 }
             }
             .navigationTitle(page.title)
         }
         .tint(palette.accent)
         .onChange(of: selection) { previous, next in
+            if next == .models || next == .activity, usage.source == .demo { usage.source = .all }
             if previous == .projects && next != .projects { projects.open(nil) }
         }
     }
@@ -80,22 +90,13 @@ struct MainWindowView: View {
         return .empty
     }
 
-    private func pagePlaceholder(for page: SidebarPage, palette: TokenlyPalette) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: page.symbol)
-                .font(.title2.weight(.medium))
-                .foregroundStyle(palette.accent)
-                .frame(width: 54, height: 54)
-                .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
-                .accessibilityHidden(true)
-
-            Text(page.placeholder)
-                .foregroundStyle(palette.mutedText)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
+    private func navigationSection(_ title: String, _ pages: [SidebarPage]) -> some View {
+        Section(title) {
+            ForEach(pages) { page in
+                Label(page.title, systemImage: page.symbol)
+                    .font(.system(size: 13, weight: selection == page ? .semibold : .regular))
+                    .padding(.vertical, 3).tag(page)
+            }
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(palette.background)
     }
 }

@@ -3,61 +3,87 @@ import SwiftUI
 
 struct OverviewUsageChart: View {
     @Environment(\.calendar) private var calendar
-    @Environment(\.colorScheme) private var colorScheme
     @FocusState private var chartFocused: Bool
     @State private var selectedDate: Date?
+
+    @AppStorage("usageChartBars") private var bars = false
 
     let range: OverviewRange
     let buckets: [OverviewBucket]
     let dateLabel: String
-    let total: Int
+    let total: Int?
+    var measure: Binding<TrendMeasure>? = nil
+
+    enum TrendMeasure: String, CaseIterable {
+        case tokens = "Recorded tokens"
+        case input = "Input tokens"
+        case output = "Output tokens"
+        case responses = "Responses"
+
+        func count(in totals: UsageTotals) -> Int64? {
+            switch self {
+            case .tokens: totals.knownTokens
+            case .input: totals.knownInputTokens
+            case .output: totals.output.value
+            case .responses: Int64(totals.requestCount)
+            }
+        }
+    }
+
+    private var unit: String { measure?.wrappedValue == .responses ? "responses" : "tokens" }
+    private func reading(_ bucket: OverviewBucket) -> String {
+        bucket.available ? "\(bucket.tokens.formatted()) " + unit : "Unavailable"
+    }
 
     var body: some View {
-        let palette = TokenlyPalette(colorScheme: colorScheme)
+        let palette = TokenlyPalette(colorScheme: .dark)
         let selected = selectedBucket
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Token usage")
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(total.formatted())
-                            .font(.system(size: 28, weight: .semibold))
-                            .monospacedDigit()
-                        Text("tokens")
-                            .font(.callout)
-                            .foregroundStyle(palette.mutedText)
+                    if let measure {
+                        Picker("Chart metric", selection: measure) {
+                            ForEach(TrendMeasure.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.menu).labelsHidden().fixedSize().accessibilityLabel("Chart metric")
+                    } else {
+                        Text("Demo tokens").font(.headline).accessibilityAddTraits(.isHeader)
                     }
-                    .accessibilityElement(children: .combine)
+                    Text(total?.formatted() ?? "Unavailable")
+                        .font(.system(size: 38, weight: .medium, design: .rounded))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
                 }
 
                 Spacer(minLength: 0)
 
                 VStack(alignment: .trailing, spacing: 4) {
+                    Picker("Chart style", selection: $bars) {
+                        Image(systemName: "chart.xyaxis.line").accessibilityLabel("Trend").tag(false)
+                        Image(systemName: "chart.bar.fill").accessibilityLabel("Bars").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
                     Text(selected.map(bucketLabel) ?? dateLabel)
                         .foregroundStyle(palette.mutedText)
 
                     if let selected {
-                        Text("\(selected.tokens.formatted()) tokens")
+                        Text(reading(selected))
                             .fontWeight(.medium)
                             .monospacedDigit()
                     }
                 }
                 .font(.callout)
                 .multilineTextAlignment(.trailing)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
             }
 
             usageChart(palette: palette, selected: selected)
-                .frame(height: 176)
+                .frame(height: 161)
         }
-        .padding(16)
-        .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
+        .padding(19)
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .background(LinearGradient(colors: [Color(red: 0.12, green: 0.24, blue: 0.20), Color(red: 0.065, green: 0.125, blue: 0.115)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 17)
                 .strokeBorder(.primary.opacity(0.08))
                 .allowsHitTesting(false)
         }
@@ -83,6 +109,8 @@ struct OverviewUsageChart: View {
         let start = buckets.first?.start ?? Date.distantPast
         let end = buckets.last?.end ?? start.addingTimeInterval(3600)
 
+        let drawable = buckets.filter(\.available)
+        let hasMissing = buckets.count != drawable.count
         return Chart {
             if let selected {
                 RuleMark(x: .value("Period", selected.midpoint))
@@ -91,18 +119,31 @@ struct OverviewUsageChart: View {
                     .accessibilityHidden(true)
             }
 
-            ForEach(buckets) { bucket in
+            ForEach(drawable) { bucket in
                 let inset = bucket.end.timeIntervalSince(bucket.start) * 0.16
-                RectangleMark(
-                    xStart: .value("Start", bucket.start.addingTimeInterval(inset)),
-                    xEnd: .value("End", bucket.end.addingTimeInterval(-inset)),
-                    yStart: .value("Baseline", 0),
-                    yEnd: .value("Tokens", bucket.tokens)
-                )
-                .cornerRadius(3)
-                .foregroundStyle(palette.accent.opacity(selected == nil || selected?.id == bucket.id ? 0.9 : 0.35))
-                .accessibilityLabel(Text(bucketLabel(bucket)))
-                .accessibilityValue(Text("\(bucket.tokens.formatted()) tokens"))
+                if bars || hasMissing {
+                    RectangleMark(xStart: .value("Start", bucket.start.addingTimeInterval(inset)),
+                                  xEnd: .value("End", bucket.end.addingTimeInterval(-inset)),
+                                  yStart: .value("Baseline", 0), yEnd: .value("Tokens", bucket.tokens))
+                        .cornerRadius(3)
+                        .foregroundStyle(palette.accent.opacity(selected == nil || selected?.id == bucket.id ? 0.95 : 0.4))
+                        .accessibilityLabel(Text(bucketLabel(bucket)))
+                        .accessibilityValue(Text(reading(bucket)))
+                } else {
+                    AreaMark(x: .value("Period", bucket.midpoint), y: .value("Tokens", bucket.tokens))
+                        .interpolationMethod(.monotone)
+                        .foregroundStyle(LinearGradient(colors: [palette.accent.opacity(0.42), palette.accent.opacity(0.015)], startPoint: .top, endPoint: .bottom))
+                        .accessibilityHidden(true)
+                    LineMark(x: .value("Period", bucket.midpoint), y: .value("Tokens", bucket.tokens))
+                        .interpolationMethod(.monotone).lineStyle(StrokeStyle(lineWidth: 2.6))
+                        .foregroundStyle(palette.accent)
+                        .accessibilityLabel(Text(bucketLabel(bucket)))
+                        .accessibilityValue(Text(reading(bucket)))
+                    if buckets.count == 1 || selected?.id == bucket.id {
+                        PointMark(x: .value("Period", bucket.midpoint), y: .value("Tokens", bucket.tokens))
+                            .foregroundStyle(.white).accessibilityHidden(true)
+                    }
+                }
             }
         }
         .chartXScale(domain: start...end, range: .plotDimension(padding: 8))
@@ -119,7 +160,7 @@ struct OverviewUsageChart: View {
         }
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
-                AxisGridLine()
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.7, dash: [3, 4]))
                     .foregroundStyle(palette.mutedText.opacity(0.23))
                 if let tokens = value.as(Int.self) {
                     AxisValueLabel {
@@ -135,6 +176,15 @@ struct OverviewUsageChart: View {
             GeometryReader { geometry in
                 Color.clear
                     .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        guard let frame = proxy.plotFrame else { return }
+                        let plot = geometry[frame]
+                        if case .active(let point) = phase, plot.contains(point) {
+                            selectedDate = proxy.value(atX: point.x - plot.minX)
+                        } else if !chartFocused {
+                            selectedDate = nil
+                        }
+                    }
                     .gesture(SpatialTapGesture().onEnded { event in
                         guard let plotFrame = proxy.plotFrame else { return }
                         let plot = geometry[plotFrame]
@@ -146,7 +196,7 @@ struct OverviewUsageChart: View {
                     .accessibilityHidden(true)
             }
         }
-        .accessibilityLabel("Tokens by period")
+        .accessibilityLabel((measure?.wrappedValue.rawValue ?? "Demo tokens") + " by period")
         .focusable()
         .focused($chartFocused)
         .onMoveCommand(perform: moveSelection)

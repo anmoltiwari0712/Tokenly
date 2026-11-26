@@ -1,0 +1,512 @@
+import Charts
+import SwiftUI
+
+struct WorkspaceDashboard: View {
+    let page: SidebarPage
+    @Binding var range: OverviewRange
+    @Bindable var usage: UsageOverviewModel
+    let revision: Int
+    let quotas: QuotaMonitor
+    let openQuotas: (ProviderID) -> Void
+    let openProject: (ProjectSelection) -> Void
+    let navigate: (SidebarPage) -> Void
+
+    private struct Filter: Equatable {
+        let range: OverviewRange
+        let source: UsageOverviewModel.Source
+        let day: Date
+        let calendar: Calendar
+        let revision: Int
+        let retry: Int
+    }
+
+    @Environment(\.colorScheme) private var scheme
+    @State private var loaded: (Filter, WorkspaceAnalytics)?
+    @State private var failure: Filter?
+    @State private var retry = 0
+    @State private var search = ""
+    @State private var showActiveProjects = false
+    @State private var trendMeasure: OverviewUsageChart.TrendMeasure = .tokens
+    @State private var byVolume = false
+    @State private var limit = 25
+    private var palette: TokenlyPalette { TokenlyPalette(colorScheme: scheme) }
+
+    var body: some View {
+        let calendar = Calendar.current
+        let query = Filter(range: range, source: usage.source, day: calendar.startOfDay(for: .now),
+                           calendar: calendar, revision: revision, retry: retry)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 16) {
+                        DashboardHeading(title, subtitle).fixedSize()
+                        Spacer(minLength: 20)
+                        sourcePicker
+                        rangePicker
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        DashboardHeading(title, subtitle)
+                        ViewThatFits(in: .horizontal) {
+                            HStack { sourcePicker; Spacer(); rangePicker }
+                            VStack(alignment: .leading, spacing: 8) { sourcePicker; rangePicker }
+                        }
+                    }
+                }
+                if usage.source == .demo {
+                    OverviewDashboard(range: $range)
+                } else if let loaded, loaded.0 == query {
+                    if page == .overview {
+                        overview(loaded.1, filter: query)
+                    } else {
+                        explorer(loaded.1)
+                    }
+                } else if failure == query {
+                    ContentUnavailableView {
+                        Label("Couldn’t read recorded usage", systemImage: "externaldrive.badge.exclamationmark")
+                    } actions: { Button("Try again") { retry += 1 } }
+                } else {
+                    ProgressView("Reading local history…").frame(maxWidth: .infinity, minHeight: 160)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
+        }
+        .background(palette.background)
+        .onChange(of: query) { _, _ in limit = 25 }
+        .onChange(of: search) { limit = 25 }
+        .task(id: query) {
+            guard query.source != .demo else { return }
+            let start = query.range == .allTime ? nil : calendar.date(byAdding: .day, value: 1 - query.range.dayCount, to: query.day)
+            do {
+                let store = try await SQLiteUsageRepository.open()
+                let result = try await store.workspaceAnalytics(provider: query.source.providerID, starting: start,
+                    through: .now, hourly: range == .today, calendar: calendar)
+                try Task.checkCancellation()
+                loaded = (query, result)
+            } catch {
+                if !Task.isCancelled { failure = query }
+            }
+        }
+    }
+
+    private var title: String {
+        switch page {
+        case .models: "Model usage"
+        case .activity: "Session activity"
+        default: "Usage overview"
+        }
+    }
+
+    private var subtitle: String {
+        switch page {
+        case .models: "Compare recorded models across coding agents."
+        case .activity: "Explore sessions by project, model, or agent."
+        default: Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
+        }
+    }
+
+    private var sourcePicker: some View {
+        Picker("Agent", selection: $usage.source) {
+            Text("All agents").tag(UsageOverviewModel.Source.all)
+            ForEach(UsageOverviewModel.Source.allCases.filter { $0.providerID != nil }, id: \.self) { source in
+                Text(source.rawValue).tag(source)
+            }
+            if page == .overview { Divider(); Text("Demo data").tag(UsageOverviewModel.Source.demo) }
+        }
+        .fixedSize()
+    }
+
+    private var rangePicker: some View {
+        Picker("Period", selection: $range) {
+            ForEach(OverviewRange.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .labelsHidden().pickerStyle(.segmented).fixedSize()
+    }
+
+    private func overview(_ data: WorkspaceAnalytics, filter: Filter) -> some View {
+        let totals = data.usage.totals
+        return VStack(alignment: .leading, spacing: 14) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { kpis(data, firstPair: true); kpis(data, firstPair: false) }.frame(minWidth: 620)
+                VStack(spacing: 12) {
+                    HStack(spacing: 12) { kpis(data, firstPair: true) }
+                    HStack(spacing: 12) { kpis(data, firstPair: false) }
+                }
+            }
+            if totals.requestCount == 0 {
+                emptyState
+            } else {
+                let chart = trend(data, filter: filter)
+                let mix = agentSummary(data)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 14) { chart.frame(minWidth: 370); mix.frame(width: 240) }
+                    VStack(spacing: 14) { chart; mix }
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 14) {
+                        topProjects(data).frame(minWidth: 250)
+                        accounting(data).frame(minWidth: 235)
+                    }
+                    VStack(spacing: 14) { topProjects(data); accounting(data) }
+                }
+            }
+            if let top = rankedModels(data).first {
+                Button { navigate(.models) } label: {
+                    HStack(spacing: 10) {
+                        AgentGlyph(provider: top.key.provider)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Most-used model").font(.caption).foregroundStyle(.secondary)
+                            Text(top.key.model ?? "Unknown model").font(.headline)
+                        }
+                        Spacer()
+                        Text("\(compact(top.value.totals.knownTokens)) tokens").monospacedDigit()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    }.padding(14).dashboardSurface()
+                }.buttonStyle(.plain).help("Compare models")
+            }
+            if let period = usage.overview, usage.source.providerID != nil {
+                DisclosureGroup("Recorded token totals by period") {
+                    ForEach(OverviewRange.allCases) { range in
+                        LabeledContent(range.rawValue, value: period.periods[range]?.tokens.formatted() ?? "Unavailable")
+                    }
+                }.padding(16).dashboardSurface()
+            }
+        }
+    }
+
+    @ViewBuilder private func kpis(_ data: WorkspaceAnalytics, firstPair: Bool) -> some View {
+        let totals = data.usage.totals
+        if firstPair {
+            Button { trendMeasure = .input } label: {
+                StatTile(title: "Input tokens", value: compact(totals.knownInputTokens),
+                     detail: shareLabel(totals.knownInputTokens, of: totals.knownTokens),
+                     symbol: "arrow.down.left", color: palette.accent)
+            }.buttonStyle(.plain)
+                .help("Chart recorded input including cache reads and writes: " + (totals.knownInputTokens?.formatted() ?? "Unavailable"))
+            Button { trendMeasure = .output } label: {
+                StatTile(title: "Output tokens", value: compact(totals.output.value),
+                     detail: shareLabel(totals.output.value, of: totals.knownTokens),
+                     symbol: "arrow.up.right", color: palette.tint(for: .antigravity))
+            }.buttonStyle(.plain)
+                .help("Chart recorded output including reasoning: " + (totals.output.value?.formatted() ?? "Unavailable"))
+        } else {
+            Button { navigate(.activity) } label: {
+                StatTile(title: "Responses", value: totals.requestCount.formatted(), detail: "\(data.sessions.count.formatted()) identified sessions",
+                         symbol: "text.bubble", color: palette.tint(for: .geminiCLI))
+            }.buttonStyle(.plain).help("Explore session activity")
+            Button { showActiveProjects = true } label: {
+                StatTile(title: "Active projects", value: data.projects.keys.filter { $0 != .unassigned }.count.formatted(),
+                         detail: "With attributed usage", symbol: "folder", color: palette.tint(for: .claudeCode))
+            }.buttonStyle(.plain).help("See projects active in this period")
+            .popover(isPresented: $showActiveProjects) {
+                let projects = data.projects.keys.filter { $0 != .unassigned }
+                    .sorted { data.projectName($0).localizedStandardCompare(data.projectName($1)) == .orderedAscending }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Active projects · " + range.rawValue).font(.headline)
+                    if projects.isEmpty { Text("No attributed projects in this period.").foregroundStyle(.secondary) }
+                    else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(projects) { id in
+                                    Button {
+                                        showActiveProjects = false
+                                        openProject(id)
+                                    } label: {
+                                        HStack { Text(data.projectName(id)); Spacer(); Image(systemName: "chevron.right") }
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }.frame(height: CGFloat(min(projects.count, 8)) * 27)
+                    }
+                }.padding(16).frame(width: 265)
+            }
+        }
+    }
+
+    private func shareLabel(_ amount: Int64?, of total: Int64?) -> String {
+        guard let amount, let total, total > 0 else { return "Share unavailable" }
+        return (Double(amount) / Double(total)).formatted(.percent.precision(.fractionLength(0...1))) + " of recorded tokens"
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("No recorded responses", systemImage: "waveform.path")
+        } description: {
+            Text("Try a longer period or check this agent’s import status.")
+        } actions: {
+            Button("Open provider settings") { navigate(.settings) }
+        }
+        .frame(maxWidth: .infinity).padding().dashboardSurface()
+    }
+
+    private func trend(_ data: WorkspaceAnalytics, filter: Filter) -> some View {
+        let calendar = filter.calendar
+        let start = range == .allTime ? calendar.startOfDay(for: data.first ?? filter.day)
+            : calendar.date(byAdding: .day, value: 1 - range.dayCount, to: filter.day) ?? filter.day
+        let end = calendar.date(byAdding: .day, value: 1, to: filter.day) ?? filter.day
+        let dates = RecordedOverview.boundaries(from: start, to: end, range: range, calendar: calendar)
+        var index = 0
+        let values = data.buckets.sorted { $0.key < $1.key }
+        let buckets = zip(dates, dates.dropFirst()).prefix { $0.0 <= Date.now }.enumerated().map { item in
+            let (left, right) = item.element
+            var tokens: Int64 = 0
+            var hasRecords = false
+            var hasCounts = false
+            while index < values.count && values[index].key < right {
+                hasRecords = true
+                if let amount = trendMeasure.count(in: values[index].value) {
+                    hasCounts = true
+                    tokens += amount
+                }
+                index += 1
+            }
+            return OverviewBucket(id: item.offset, start: left, end: right, tokens: Int(tokens), available: !hasRecords || hasCounts)
+        }
+        let dateLabel = start == filter.day ? start.formatted(.dateTime.month(.abbreviated).day())
+            : (start..<filter.day).formatted(.interval.month(.abbreviated).day())
+        return OverviewUsageChart(range: range, buckets: buckets,
+            dateLabel: dateLabel,
+            total: trendMeasure.count(in: data.usage.totals).map(Int.init), measure: $trendMeasure).id(filter.range)
+    }
+
+    @ViewBuilder private func agentSummary(_ data: WorkspaceAnalytics) -> some View {
+        if let provider = usage.source.providerID {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                let quota = quotas.snapshot.quota(for: provider)
+                let window = quota?.tightestWindow
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack { AgentGlyph(provider: provider); Text("Current quota").font(.headline) }
+                    if let quota, let window, let remaining = quota.remaining(for: window, at: context.date) {
+                        Text(window.percentLabel).font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
+                        Text("Remaining · " + window.title).font(.callout)
+                        ProgressView(value: remaining, total: 100).progressViewStyle(.linear).tint(palette.tint(for: provider))
+                        if let reset = window.resetsAt {
+                            Text("Resets " + reset.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Label(quota?.status(for: window, at: context.date).rawValue ?? "Unavailable", systemImage: "clock")
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("View provider windows") { openQuotas(provider) }.buttonStyle(.link)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(16).dashboardSurface()
+            }
+        } else {
+            agentMix(data)
+        }
+    }
+
+    private func agentMix(_ data: WorkspaceAnalytics) -> some View {
+        let total = data.usage.totals.knownTokens ?? 0
+        let agents = ProviderID.allCases
+        return VStack(alignment: .leading, spacing: 11) {
+            Text("Agent mix").font(.headline)
+            if total > 0 {
+                Chart(agents, id: \.self) { agent in
+                    if let tokens = data.agents[agent]?.totals.knownTokens, tokens > 0 {
+                        SectorMark(angle: .value("Recorded tokens", tokens), innerRadius: .ratio(0.77), angularInset: 1)
+                            .foregroundStyle(palette.tint(for: agent))
+                            .accessibilityLabel(agent.quotaName).accessibilityValue(tokens.formatted())
+                    }
+                }
+                .frame(height: 105)
+                .overlay {
+                    VStack(spacing: 0) {
+                        Text(data.agents.count.formatted()).font(.system(size: 26, weight: .semibold, design: .rounded))
+                        Text(data.agents.count == 1 ? "agent" : "agents").font(.caption).foregroundStyle(.secondary)
+                    }.allowsHitTesting(false)
+                }
+            }
+            ForEach(agents, id: \.self) { agent in
+                let amount = data.agents[agent]?.totals.knownTokens
+                Button {
+                    usage.selectProvider(agent)
+                } label: {
+                    HStack {
+                        Image(systemName: agent.quotaSymbol).foregroundStyle(palette.tint(for: agent)).frame(width: 18)
+                        Text(agent.quotaName)
+                        Spacer()
+                        Text(amount.flatMap { total > 0 ? (Double($0) / Double(total)).formatted(.percent.precision(.fractionLength(0...1))) : nil } ?? "—")
+                            .monospacedDigit().foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).help("Filter by \(agent.quotaName)")
+            }
+        }.font(.callout).padding(16).dashboardSurface().accessibilityElement(children: .contain)
+    }
+
+    private func topProjects(_ data: WorkspaceAnalytics) -> some View {
+        let ranked = data.projects.sorted { a, b in
+            let lhs = a.value.totals.knownTokens ?? 0, rhs = b.value.totals.knownTokens ?? 0
+            return lhs == rhs ? data.projectName(a.key) < data.projectName(b.key) : lhs > rhs
+        }
+        return VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Text("Top projects").font(.headline)
+                Spacer()
+                Button("View all") { navigate(.projects) }.buttonStyle(.link)
+            }
+            ForEach(Array(ranked.prefix(4)), id: \.key) { id, value in
+                Button { openProject(id) } label: {
+                    VStack(spacing: 5) {
+                        HStack {
+                            Text(data.projectName(id)).lineLimit(1)
+                            Spacer()
+                            Text(compact(value.totals.knownTokens)).monospacedDigit()
+                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        ProgressView(value: Double(value.totals.knownTokens ?? 0), total: max(1, Double(data.usage.totals.knownTokens ?? 0)))
+                            .progressViewStyle(.linear).accessibilityHidden(true)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).help("Open project details")
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16).dashboardSurface()
+    }
+
+    private func accounting(_ data: WorkspaceAnalytics) -> some View {
+        let t = data.usage.totals
+        return VStack(alignment: .leading, spacing: 11) {
+            Text("Token breakdown").font(.headline)
+            tokenRows(t)
+            if data.usage.incompleteRequests > 0 {
+                Text("\(data.usage.incompleteRequests.formatted()) responses have partial counts.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Divider()
+            detailRow("Estimated API value", value: BillingAmount.summary(t.estimatedCosts, requests: t.requestCount))
+            detailRow("Recorded charges", value: BillingAmount.summary(t.actualCosts, requests: t.requestCount))
+        }.font(.callout).padding(16).dashboardSurface().accessibilityElement(children: .contain)
+    }
+
+    private func tokenRows(_ t: UsageTotals) -> some View {
+        Group {
+            detailRow("Fresh input", value: t.freshInput.value?.formatted() ?? "Unavailable")
+            detailRow("Cache reads", value: t.cachedInput.value?.formatted() ?? "Unavailable")
+            detailRow("Cache writes", value: t.cacheCreation.value?.formatted() ?? "Unavailable")
+            detailRow("Output", value: t.output.value?.formatted() ?? "Unavailable")
+            detailRow("Reasoning within output", value: t.reasoning.value?.formatted() ?? "Unavailable")
+        }.monospacedDigit()
+    }
+
+    private func detailRow(_ title: String, value: String) -> some View {
+        HStack {
+            Text(title).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).monospacedDigit().multilineTextAlignment(.trailing)
+        }.accessibilityElement(children: .combine)
+    }
+
+    private func compact(_ value: Int64?) -> String {
+        value?.formatted(.number.notation(.compactName).precision(.significantDigits(1...4))) ?? "—"
+    }
+
+    private func explorer(_ data: WorkspaceAnalytics) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(page == .models ? "Find model or agent" : "Find project, session, model, or agent", text: $search)
+                    .textFieldStyle(.plain)
+                if !search.isEmpty {
+                    Button("Clear search", systemImage: "xmark.circle.fill") { search = "" }.labelStyle(.iconOnly).buttonStyle(.plain)
+                }
+                if page == .activity {
+                    Picker("Sort", selection: $byVolume) {
+                        Text("Most recent").tag(false)
+                        Text("Most tokens").tag(true)
+                    }.labelsHidden().fixedSize()
+                }
+            }.padding(12).dashboardSurface()
+            if data.usage.totals.requestCount == 0 { emptyState }
+            else if page == .models { modelRows(data) }
+            else { sessionRows(data) }
+        }
+    }
+
+    private func matches(_ text: String) -> Bool {
+        search.isEmpty || text.localizedCaseInsensitiveContains(search)
+    }
+
+    private func rankedModels(_ data: WorkspaceAnalytics) -> [(key: ProjectModelKey, value: ProjectUsage)] {
+        data.models.sorted {
+            let left = $0.value.totals.knownTokens ?? 0, right = $1.value.totals.knownTokens ?? 0
+            if left != right { return left > right }
+            return ($0.key.model ?? "", $0.key.provider.rawValue) < ($1.key.model ?? "", $1.key.provider.rawValue)
+        }
+    }
+
+    private func modelRows(_ data: WorkspaceAnalytics) -> some View {
+        let rows = rankedModels(data).filter { matches("\($0.key.model ?? "Unknown model") \($0.key.provider.quotaName)") }
+        return LazyVStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(rows.prefix(limit)), id: \.key) { key, usage in
+                DisclosureGroup {
+                    tokenRows(usage.totals).padding(.leading, 20)
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        explorerLabel(key.model ?? "Unknown model", agent: key.provider,
+                                      detail: key.provider.quotaName + " · " + shareLabel(usage.totals.knownTokens, of: data.usage.totals.knownTokens),
+                                      usage: usage)
+                        if let tokens = usage.totals.knownTokens, let total = data.usage.totals.knownTokens, total > 0 {
+                            ProgressView(value: Double(tokens) / Double(total)).progressViewStyle(.linear)
+                                .tint(palette.tint(for: key.provider)).accessibilityHidden(true)
+                        }
+                    }
+                }.padding(14).dashboardSurface()
+            }
+            listFooter(count: rows.count)
+        }
+    }
+
+    private func sessionRows(_ data: WorkspaceAnalytics) -> some View {
+        let rows = data.sessions.values.filter { session in
+            matches(([session.id.session, session.id.provider.quotaName] + session.models.sorted() +
+                (data.sessionProjects[session.id] ?? []).map(data.projectName)).joined(separator: " "))
+        }.sorted {
+            if byVolume, $0.usage.totals.knownTokens != $1.usage.totals.knownTokens {
+                return ($0.usage.totals.knownTokens ?? -1) > ($1.usage.totals.knownTokens ?? -1)
+            }
+            if $0.last != $1.last { return $0.last > $1.last }
+            return ($0.id.provider.rawValue, $0.id.session) < ($1.id.provider.rawValue, $1.id.session)
+        }
+        return LazyVStack(alignment: .leading, spacing: 10) {
+            if data.requestsWithoutSession > 0 {
+                Text("\(data.requestsWithoutSession.formatted()) responses have no session ID.").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Array(rows.prefix(limit))) { session in
+                let projects = (data.sessionProjects[session.id] ?? []).sorted { data.projectName($0) < data.projectName($1) }
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 8) {
+                        LabeledContent("Session", value: session.id.session).textSelection(.enabled)
+                        LabeledContent("Models", value: session.models.isEmpty ? "Unavailable" : session.models.sorted().joined(separator: ", "))
+                        tokenRows(session.usage.totals)
+                        ForEach(projects) { project in
+                            Button("Open \(data.projectName(project))") { openProject(project) }.buttonStyle(.link)
+                        }
+                    }.padding(.top, 8)
+                } label: {
+                    explorerLabel(projects.map(data.projectName).joined(separator: ", "), agent: session.id.provider,
+                        detail: "\(session.id.provider.quotaName) · \(session.last.formatted(date: .abbreviated, time: .shortened))", usage: session.usage)
+                }.padding(14).dashboardSurface()
+            }
+            listFooter(count: rows.count)
+        }
+    }
+
+    private func explorerLabel(_ title: String, agent: ProviderID, detail: String, usage: ProjectUsage) -> some View {
+        HStack(spacing: 10) {
+            AgentGlyph(provider: agent)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline).lineLimit(2)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("\(compact(usage.totals.knownTokens)) tokens").monospacedDigit()
+                Text("\(usage.totals.requestCount.formatted()) responses").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private func listFooter(count: Int) -> some View {
+        if count > limit { Button("Show more (\(count - limit) remaining)") { limit += 25 } }
+        else if count == 0 { Text(search.isEmpty ? "No recorded sessions." : "No matches for this search.").foregroundStyle(.secondary) }
+    }
+}

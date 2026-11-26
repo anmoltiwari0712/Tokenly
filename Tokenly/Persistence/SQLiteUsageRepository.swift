@@ -72,22 +72,30 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
         return totals
     }
 
-    func projectHistory(for provider: ProviderID) throws -> (catalog: ProjectCatalog, records: [UsageRecord]) {
+    func workspaceAnalytics(provider: ProviderID?, starting start: Date?, through now: Date,
+                            hourly: Bool, calendar: Calendar) throws -> WorkspaceAnalytics {
         try database.transaction(writing: false) {
             let catalog = try SQLiteProjects(database: database).catalog()
-            return (catalog, try records(matching: UsageQuery(providerID: provider)))
+            let names = Dictionary(uniqueKeysWithValues: catalog.projects.map { ($0.id, $0.name) })
+            var snapshot = WorkspaceAnalytics(names: names)
+            try scan(UsageQuery(providerID: provider), ordered: false, starting: start, through: now) { record in
+                let bucket = calendar.dateInterval(of: hourly ? .hour : .day, for: record.timestamp)?.start
+                    ?? calendar.startOfDay(for: record.timestamp)
+                try snapshot.add(record, project: catalog.selection(for: record), bucket: bucket)
+            }
+            return snapshot
         }
     }
 
-    func projectReports(starting start: Date?, through now: Date, calendar: Calendar) throws -> ProjectReports {
+    func projectReports(starting start: Date?, through now: Date, calendar: Calendar, provider: ProviderID? = nil) throws -> ProjectReports {
         try database.transaction(writing: false) {
             let catalog = try SQLiteProjects(database: database).catalog()
             var reports: [ProjectSelection: ProjectReport] = [:]
-            try scan(UsageQuery(), ordered: false, starting: start, through: now) { record in
+            try scan(UsageQuery(providerID: provider), ordered: false, starting: start, through: now) { record in
                 try reports[catalog.selection(for: record), default: ProjectReport()].add(record, calendar: calendar)
             }
             for (key, session) in catalog.providerSessions {
-                guard session.lastActivity <= now, start.map({ session.lastActivity >= $0 }) ?? true,
+                guard provider == nil || key.provider == provider, session.lastActivity <= now, start.map({ session.lastActivity >= $0 }) ?? true,
                       let selection = catalog.selection(for: key, session: session) else { continue }
                 reports[selection, default: ProjectReport()].noteSession(key, at: session.lastActivity)
             }

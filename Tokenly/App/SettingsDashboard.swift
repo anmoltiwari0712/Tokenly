@@ -2,7 +2,22 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
+enum WorkspaceAppearance: String, CaseIterable {
+    case system = "System"
+    case light = "Light"
+    case dark = "Dark"
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 struct SettingsDashboard: View {
+    @AppStorage("workspaceAppearance") private var appearance: WorkspaceAppearance = .system
     let access: ProviderAccess
     let usage: UsageOverviewModel
     let projects: ProjectAnalyticsModel
@@ -20,6 +35,12 @@ struct SettingsDashboard: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                DashboardHeading("Workspace settings", "Manage imports, permissions, and local data.")
+                section("Appearance") {
+                    Picker("Window appearance", selection: $appearance) {
+                        ForEach(WorkspaceAppearance.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.segmented).fixedSize()
+                }
                 section("Provider setup") {
                     Text("Run a session in your coding tool to record usage. Tokenly checks enabled folders automatically.")
                         .foregroundStyle(.secondary)
@@ -79,7 +100,6 @@ struct SettingsDashboard: View {
                 }
             }
             .padding(24)
-            .frame(maxWidth: 950)
             .frame(maxWidth: .infinity)
         }
         .background(TokenlyPalette(colorScheme: colorScheme).background)
@@ -126,7 +146,7 @@ struct SettingsDashboard: View {
                     Text(provider.quotaName).fontWeight(.medium)
                     Text(state.rawValue).font(.caption).foregroundStyle(.secondary)
                 }
-            } icon: { Image(systemName: provider.quotaSymbol) }
+            } icon: { AgentGlyph(provider: provider) }
             Spacer(minLength: 4)
             Menu("History") {
                 Button("Choose Folder…") { chooseFolder(provider) }
@@ -193,6 +213,7 @@ struct SettingsDashboard: View {
                 if report.unreadableLocations > 0 || report.unsupportedFiles > 0 || report.invalidRecords > 0 {
                     Text("\(report.unreadableLocations.formatted()) unreadable · \(report.unsupportedFiles.formatted()) unsupported · \(report.invalidRecords.formatted()) invalid records")
                 }
+                Text("\(report.filesChecked.formatted()) checked · \(report.unchangedFiles.formatted()) unchanged · \(report.incompleteFiles.formatted()) with incomplete tails")
                 if let checked = status?.checkedAt {
                     Text("Last checked \(checked.formatted(date: .abbreviated, time: .shortened))")
                 }
@@ -211,11 +232,13 @@ struct SettingsDashboard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(TokenlyPalette(colorScheme: colorScheme).secondarySurface, in: RoundedRectangle(cornerRadius: 12))
+        .dashboardSurface()
     }
 }
 
 struct WidgetSetupDashboard: View {
+    let quotas: QuotaMonitor
+    @State private var previewAgent: ProviderID = .codex
     @Environment(\.colorScheme) private var colorScheme
 
     private var widgetIsEmbedded: Bool {
@@ -226,7 +249,29 @@ struct WidgetSetupDashboard: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Add a Tokenly widget").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                DashboardHeading("Desktop widgets", "Keep quota windows and project activity in view.")
+                HStack {
+                    Text("Provider quota preview").font(.headline)
+                    Spacer()
+                    Picker("Preview agent", selection: $previewAgent) {
+                        ForEach(ProviderID.allCases, id: \.self) { Text($0.quotaName).tag($0) }
+                    }.labelsHidden().fixedSize()
+                }
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let quota = quotas.snapshot.quota(for: previewAgent)
+                    let window = quota?.tightestWindow
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack { AgentGlyph(provider: previewAgent); Text(previewAgent.quotaName).font(.headline) }
+                        if let quota, let window, let remaining = quota.remaining(for: window, at: context.date) {
+                            Text(window.percentLabel + " remaining").font(.system(.title, design: .rounded).bold()).monospacedDigit()
+                            ProgressView(value: Double(remaining), total: 100).progressViewStyle(.linear)
+                            Text(window.title).font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Label("Quota unavailable", systemImage: "minus.circle")
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).dashboardSurface()
+                }
+                Text("Add to desktop").font(.headline).accessibilityAddTraits(.isHeader)
                 if !widgetIsEmbedded {
                     Label("Widget extension unavailable in this build. Use a signed Tokenly build with widgets.", systemImage: "info.circle")
                         .foregroundStyle(.secondary)

@@ -24,6 +24,8 @@ struct OverviewBucket: Identifiable, Sendable {
     let end: Date
     let tokens: Int
 
+    var available = true
+
     var midpoint: Date { start.addingTimeInterval(end.timeIntervalSince(start) / 2) }
 }
 

@@ -27,19 +27,4 @@ enum SidebarPage: String, CaseIterable, Identifiable {
         case .settings: "gearshape"
         }
     }
-
-    var placeholder: String {
-        switch self {
-        case .overview: "Know what you burn. Usage analytics will appear here."
-        case .providers: "View connected providers, usage allowances, and reset times here."
-        case .projects: "Review token usage across your workspaces here."
-        case .activity: "Browse recorded coding sessions here."
-        case .models: "Compare usage by model here."
-        case .finances: "Review AI spending, plans, and API-equivalent value here."
-        case .insights: "Find usage trends and changes here."
-        case .reports: "Review and export usage over a selected date range here."
-        case .widgets: "Configure Tokenly’s desktop widgets here."
-        case .settings: "Manage preferences and privacy controls here."
-        }
-    }
 }

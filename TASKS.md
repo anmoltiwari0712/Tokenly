@@ -171,7 +171,7 @@ Complete only the milestone assigned for the current session. Dependencies refer
 
 **Backlog**
 
-- [ ] Redesign Finances to make actual spending, subscription payments, credits, and API-equivalent value easy to distinguish visually.
+- [x] Organize Finances by plans, spending, estimated value, and account connections. Keep live billing verification in the backlog.
 - [ ] Provision the developer-owned Google Desktop OAuth client and verify the complete sign-in, export discovery, and spending flow on a live account.
 - [ ] Verify live OpenAI and Claude organization cost reports with authorized accounts. Revisit lower-friction imports for subscription invoices, renewals, and API wallets where live access is unavailable.
 
@@ -219,3 +219,11 @@ Complete only the milestone assigned for the current session. Dependencies refer
 - **Acceptance** Release checks pass and a signed distributable app is ready.
 - **Sources** `Tokenly.xcodeproj`, future app and widget assets and tests, `README.md`.
 - **Blockers** Full Xcode, a Developer ID Application identity, a provisioned or team-prefixed App Group, and notarization access are required for signed checks and packaging.
+
+
+## Dashboard redesign
+
+- [x] Present recorded usage across all four agents by default with interactive metric cards, a trend or bar chart, agent shares, and project drill-downs.
+- [x] Make Activity and Models searchable. Carry the selected agent and period from Overview into the explorers and project details.
+- [x] Apply shared native surfaces, type, and appearance controls across the dashboard. Add provider and project filters, period comparisons, finance sections, and a quota widget preview.
+- [x] Reconcile drill-down totals in a synthetic regression test. Review navigation, keyboard search, light and dark appearance, and wide and narrow layouts on macOS.

@@ -25,6 +25,14 @@ struct BillingDashboard: View {
     @State private var disconnecting: BillingConnection?
     @State private var showDetectedAccounts = true
 
+    private enum FinanceSection: String, CaseIterable {
+        case subscriptions = "Plans"
+        case spending = "Spending"
+        case value = "Value"
+        case connections = "Connections"
+    }
+    @State private var sectionSelection: FinanceSection = .subscriptions
+
     private struct ReportQuery: Equatable {
         let range: OverviewRange
         let provider: ProviderID?
@@ -47,26 +55,40 @@ struct BillingDashboard: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ViewThatFits(in: .horizontal) {
-                    HStack { providerPicker; rangePicker; Spacer(minLength: 8); currencyPicker }
-                    VStack(alignment: .leading, spacing: 8) { providerPicker; rangePicker; currencyPicker }
+                DashboardHeading("Financial overview", "Plan commitments, recorded charges, and estimated usage value.")
+                Picker("Finance section", selection: $sectionSelection) {
+                    ForEach(FinanceSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().pickerStyle(.segmented)
+                if sectionSelection == .spending || sectionSelection == .value {
+                    ViewThatFits(in: .horizontal) {
+                        HStack { providerPicker; Spacer(); rangePicker }
+                        VStack(alignment: .leading, spacing: 8) { providerPicker; rangePicker }
+                    }
                 }
-                connectedBilling
+                if sectionSelection == .subscriptions || sectionSelection == .spending { currencyPicker }
                 if let issue {
                     Label(issue, systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
                 }
-                if let ledger {
-                    subscriptionContent(ledger)
-                    valueContent(ledger)
-                    costContent(ledger)
-                    projectContent
+                if sectionSelection == .connections {
+                    connectedBilling
+                } else if let ledger {
+                    switch sectionSelection {
+                    case .subscriptions:
+                        subscriptionContent(ledger)
+                    case .spending:
+                        costContent(ledger)
+                    case .value:
+                        projectContent
+                        valueContent(ledger)
+                    case .connections: EmptyView()
+                    }
                 } else if issue == nil {
                     ProgressView("Loading billing records…")
                 } else {
                     Button("Retry") { Task { await load() } }
                 }
             }
-            .frame(maxWidth: 1000, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .center)
         }
@@ -244,6 +266,7 @@ struct BillingDashboard: View {
     private func subscriptionContent(_ ledger: BillingLedger) -> some View {
         section("Subscriptions") {
             HStack {
+                Text("\(ledger.subscriptions.count.formatted()) tracked plans").foregroundStyle(.secondary)
                 Spacer()
                 Button("Add plan", systemImage: "plus") { editor = .plan(nil) }.disabled(isSaving)
             }
@@ -288,8 +311,10 @@ struct BillingDashboard: View {
     }
 
     @ViewBuilder private func subscriptionTotals(_ plans: [TrackedSubscription]) -> some View {
-        highlight("Monthly subscription expenditure", money(plans.map { ($0.currencyCode, $0.monthlyAmount) }))
-        highlight("Annual subscription expenditure", money(plans.map { ($0.currencyCode, $0.annualAmount) }))
+        StatTile(title: "Monthly commitment", value: money(plans.map { ($0.currencyCode, $0.monthlyAmount) }),
+                 detail: "Across tracked plans", symbol: "calendar", color: palette.accent)
+        StatTile(title: "Annual commitment", value: money(plans.map { ($0.currencyCode, $0.annualAmount) }),
+                 detail: "At current plan prices", symbol: "calendar.circle", color: palette.tint(for: .geminiCLI))
     }
 
     private func sortedPlans(_ plans: [TrackedSubscription]) -> [TrackedSubscription] {
@@ -564,7 +589,7 @@ struct BillingDashboard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.secondarySurface, in: RoundedRectangle(cornerRadius: 12))
+        .dashboardSurface()
     }
 
     private func metric(_ title: String, _ value: String) -> some View {
