@@ -33,6 +33,7 @@ struct UsageReportsDashboard: View {
     }
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var chartRequests = false
     @State private var preset: Preset = .week
     @State private var customStart = Calendar.current.date(byAdding: .day, value: -6, to: .now) ?? .now
     @State private var customEnd = Date.now
@@ -121,13 +122,7 @@ struct UsageReportsDashboard: View {
     }
 
     private var providerPicker: some View {
-        Picker("Provider", selection: $selectedProvider) {
-            Text("All providers").tag(nil as ProviderID?)
-            ForEach(ProviderID.allCases, id: \.self) { provider in
-                Text(provider.quotaName).tag(Optional(provider))
-            }
-        }
-        .fixedSize()
+        AgentFilterMenu(provider: $selectedProvider)
     }
 
     private var startPicker: some View {
@@ -156,11 +151,13 @@ struct UsageReportsDashboard: View {
                     periodSummary(report.previous, title: "Previous period", report: report)
                 }
             }
+            if report.current.usage.totals.requestCount > 0 || report.previous.usage.totals.requestCount > 0 {
+                dailyChart(report)
+            }
             if report.current.usage.totals.requestCount == 0 {
                 ContentUnavailableView("No recorded requests", systemImage: "chart.bar",
                                        description: Text("Choose another date range or provider."))
             } else {
-                dailyChart(report)
                 if !report.current.providers.isEmpty {
                     card {
                         Text("By provider").font(.headline).accessibilityAddTraits(.isHeader)
@@ -230,24 +227,37 @@ struct UsageReportsDashboard: View {
     }
 
     private func dailyChart(_ report: UsageReport) -> some View {
-        let period = report.current
-        let days = period.days.keys.sorted()
-        let samples = days.compactMap { day in
-            period.days[day]?.totals.knownTokens.map { (day: day, tokens: $0) }
-        }
+        let calendar = report.range.calendar
+        let series = [("Selected", report.current), ("Previous", report.previous)]
         return card {
-            Text("Daily recorded tokens").font(.headline).accessibilityAddTraits(.isHeader)
-            if samples.isEmpty {
-                Text("Token counts are unavailable for the recorded days.").foregroundStyle(.secondary)
-            } else {
-                Chart(samples, id: \.day) { sample in
-                    BarMark(x: .value("Date", sample.day, unit: .day, calendar: report.range.calendar),
-                            y: .value("Recorded tokens", sample.tokens))
-                        .foregroundStyle(palette.accent)
-                }
-                .chartXScale(domain: period.interval.start...period.interval.end)
-                .frame(height: 210)
+            HStack {
+                Text("Period comparison").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Picker("Compare by", selection: $chartRequests) {
+                    Text("Tokens").tag(false)
+                    Text("Responses").tag(true)
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
+            Text("Days from the start of each period").font(.caption).foregroundStyle(.secondary)
+            Chart {
+                ForEach(series, id: \.0) { name, period in
+                    ForEach(period.days.keys.sorted(), id: \.self) { day in
+                        if let totals = period.days[day]?.totals,
+                           let value = chartRequests ? Int64(totals.requestCount) : totals.knownTokens,
+                           let index = calendar.dateComponents([.day], from: period.interval.start, to: day).day {
+                            BarMark(x: .value("Day", index + 1), y: .value(chartRequests ? "Responses" : "Tokens", value))
+                                .position(by: .value("Period", name)).foregroundStyle(by: .value("Period", name))
+                                .accessibilityLabel(name + " · " + day.formatted(date: .abbreviated, time: .omitted))
+                                .accessibilityValue(value.formatted() + (chartRequests ? " responses" : " tokens"))
+                        }
+                    }
+                }
+            }
+            .chartForegroundStyleScale(domain: ["Selected", "Previous"], range: [palette.accent, palette.tint(for: .antigravity)])
+            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 7)) { value in
+                if let day = value.as(Int.self), day > 0 { AxisValueLabel { Text("Day \(day)") } }
+            } }
+            .frame(height: 190)
         }
     }
 
