@@ -14,6 +14,7 @@ struct MainWindowView: View {
     var body: some View {
         RootSplitView(store: store)
             .preferredColorScheme(store.isDarkMode ? .dark : .light)
+            .task(id: store.query) { [query = store.query] in await store.load(query) }
             .onAppear {
                 store.connect(
                     quotaMonitor: quotaMonitor,

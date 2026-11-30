@@ -5,29 +5,35 @@ import Charts
 
 struct FinancesView: View {
     @Bindable var store: TokenlyStore
-    @State private var monthlyPlanCost: Double = 60
+    @State private var ledger: BillingLedger?
+    @State private var scenario: Double?
 
-    private let weeklyApiValue: Double = 84.9001
-
-    private var projected30dApiValue: Double {
-        weeklyApiValue * (30.0 / 7.0)
+    private var monthlyPlanCost: Double? {
+        if let scenario { return scenario }
+        let plans = ledger?.subscriptions.filter { store.agentFilter == nil || $0.provider == store.agentFilter?.providerID } ?? []
+        guard !plans.isEmpty, plans.allSatisfy({ $0.currencyCode == "USD" }) else { return nil }
+        return NSDecimalNumber(decimal: plans.reduce(Decimal.zero) { $0 + $1.monthlyAmount }).doubleValue
     }
 
-    private var netSubscriptionSavings: Double {
-        projected30dApiValue - monthlyPlanCost
+    private var projected30dApiValue: Double? {
+        guard let start = store.query.start ?? store.workspace?.first else { return nil }
+        let calendar = store.query.calendar
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: store.query.today).day ?? 0
+        return store.totals.usdEstimate.map { $0 * 30 / Double(max(1, days + 1)) }
     }
 
     private struct CumulativeCostPoint: Identifiable {
-        let id: String
-        let day: String
+        let day: Date
         let cumulativeUsd: Double
+        var id: Date { day }
     }
 
     private var cumulativeCostData: [CumulativeCostPoint] {
-        var running = 0.0
-        return TokenlySampleData.daily7dSeries.map { pt in
-            running += pt.estCostUsd
-            return CumulativeCostPoint(id: pt.id, day: pt.dayShort, cumulativeUsd: (running * 100).rounded() / 100)
+        var running = Decimal.zero
+        return (store.workspace?.buckets ?? [:]).sorted { $0.key < $1.key }.compactMap { date, totals in
+            guard let value = totals.estimatedCosts["USD"] else { return nil }
+            running += value.amount
+            return CumulativeCostPoint(day: date, cumulativeUsd: NSDecimalNumber(decimal: running).doubleValue)
         }
     }
 
@@ -37,7 +43,7 @@ struct FinancesView: View {
                 Text("Finances & API-equivalent value")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(TokenlyPalette.textPrimary)
-                Text("Compare seat subscription spend against equivalent pay-per-token API pricing across priced responses")
+                Text(store.readStatus ?? "Compare seat subscription spend against equivalent pay-per-token API pricing across priced responses")
                     .font(.system(size: 13))
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
@@ -45,28 +51,28 @@ struct FinancesView: View {
             // 4-Column Financial KPI Strip
             TokenlyCardGrid(minimumColumnWidth: 190, maximumColumns: 4, spacing: 1) {
                 financeKpi(
-                    label: "7-Day API-Equivalent Value",
-                    value: String(format: "$%.2f", weeklyApiValue),
+                    label: "API-equivalent value · \(store.range.label)",
+                    value: TokenlyFormat.usd(store.totals.usdEstimate),
                     accent: TokenlyPalette.textPrimary,
-                    sub: "3,125 of 3,147 responses priced (partial)"
+                    sub: "\(store.totals.estimatedCosts["USD"]?.recordedRequests ?? 0) of \(store.totals.requestCount) responses priced"
                 )
                 financeKpi(
                     label: "30-Day API Run-Rate",
-                    value: String(format: "$%.2f", projected30dApiValue),
+                    value: TokenlyFormat.usd(projected30dApiValue, isPartial: store.totals.partiallyPriced),
                     accent: TokenlyPalette.textPrimary,
-                    sub: "At current 7-day pace ($12.13/day)"
+                    sub: "Projected from the selected period"
                 )
                 financeKpi(
-                    label: "Subscription Value Delta",
-                    value: String(format: "+$%.2f", max(0, netSubscriptionSavings)),
+                    label: "Projected value above budget",
+                    value: TokenlyFormat.usd(projected30dApiValue.flatMap { value in monthlyPlanCost.map { value - $0 } }, isPartial: store.totals.partiallyPriced),
                     accent: TokenlyPalette.green,
-                    sub: "vs $\(Int(monthlyPlanCost))/mo combined seat cost"
+                    sub: "API-equivalent projection less monthly benchmark"
                 )
                 financeKpi(
-                    label: "Prompt Cache Cost Avoidance",
-                    value: "97.7%",
+                    label: "Recorded input cached",
+                    value: TokenlyFormat.percent(store.totals.cachePercent),
                     accent: TokenlyPalette.textPrimary,
-                    sub: "528.47M cached reads vs 12.45M fresh"
+                    sub: "\(TokenlyFormat.count(store.totals.cachedInput.value)) cached · \(TokenlyFormat.count(store.totals.freshInput.value)) fresh"
                 )
             }
             .background(TokenlyPalette.divider)
@@ -76,24 +82,26 @@ struct FinancesView: View {
             TokenlyCardGrid(minimumColumnWidth: 310, spacing: 24, firstColumnShare: 0.6) {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("7-Day Cumulative API-Equivalent Spend")
+                        Text("Cumulative API-equivalent value")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(TokenlyPalette.textPrimary)
-                        Text("Dashed line shows your configured monthly subscription cost ($\(Int(monthlyPlanCost)))")
+                        Text("\(store.range.label) · Priced responses in USD")
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                     }
 
                     Divider().overlay(TokenlyPalette.divider)
 
+                    let points = cumulativeCostData
                     Chart {
-                        ForEach(cumulativeCostData) { pt in
+                        ForEach(points) { pt in
                             AreaMark(
                                 x: .value("Day", pt.day),
                                 y: .value("Cumulative USD", pt.cumulativeUsd)
                             )
                             .interpolationMethod(.catmullRom)
                             .foregroundStyle(TokenlyPalette.green.opacity(0.16))
+                            .accessibilityHidden(true)
 
                             LineMark(
                                 x: .value("Day", pt.day),
@@ -102,16 +110,24 @@ struct FinancesView: View {
                             .interpolationMethod(.catmullRom)
                             .lineStyle(StrokeStyle(lineWidth: 2))
                             .foregroundStyle(TokenlyPalette.green)
+
+                            if points.count == 1 {
+                                PointMark(x: .value("Date", pt.day), y: .value("Cumulative USD", pt.cumulativeUsd))
+                                    .foregroundStyle(TokenlyPalette.green)
+                                    .accessibilityHidden(true)
+                            }
                         }
 
-                        RuleMark(y: .value("Seat Cost", monthlyPlanCost))
-                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-                            .foregroundStyle(TokenlyPalette.red)
-                            .annotation(position: .top, alignment: .leading) {
-                                Text("Seat Cost ($\(Int(monthlyPlanCost)))")
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(TokenlyPalette.red)
-                            }
+                        if let monthlyPlanCost {
+                            RuleMark(y: .value("Seat Cost", monthlyPlanCost))
+                                .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                                .foregroundStyle(TokenlyPalette.red)
+                                .annotation(position: .top, alignment: .leading) {
+                                    Text("Budget " + TokenlyFormat.usd(monthlyPlanCost))
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundStyle(TokenlyPalette.red)
+                                }
+                        }
                     }
                     .chartYAxis {
                         AxisMarks(position: .leading) { val in
@@ -119,7 +135,7 @@ struct FinancesView: View {
                                 .foregroundStyle(TokenlyPalette.divider)
                             AxisValueLabel {
                                 if let num = val.as(Double.self) {
-                                    Text("$\(Int(num))")
+                                    Text(num.formatted(.currency(code: "USD").precision(.fractionLength(0...2))))
                                         .font(.system(size: 11, design: .monospaced))
                                         .foregroundStyle(TokenlyPalette.textMuted)
                                 }
@@ -141,16 +157,17 @@ struct FinancesView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("Combined Monthly Plans")
+                            Text(scenario == nil ? "Monthly plan benchmark" : "Monthly scenario benchmark")
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(TokenlyPalette.textPrimary)
                             Spacer()
-                            Text("$\(Int(monthlyPlanCost))/mo")
+                            Text(TokenlyFormat.usd(monthlyPlanCost))
                                 .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.textPrimary)
                         }
-                        Slider(value: $monthlyPlanCost, in: 20...250, step: 10)
+                        Slider(value: Binding(get: { monthlyPlanCost ?? 0 }, set: { scenario = $0 }), in: 0...max(250, monthlyPlanCost ?? 0), step: 1)
+                            .accessibilityLabel("Hypothetical monthly budget in USD")
                             .tint(TokenlyPalette.green)
                     }
 
@@ -162,7 +179,7 @@ struct FinancesView: View {
                                     .foregroundStyle(TokenlyPalette.textSecondary)
                                     .lineLimit(1)
                                 Spacer()
-                                Text(String(format: "$%.2f", model.estApiValueUsd ?? 0))
+                                Text(TokenlyFormat.usd(model.estApiValueUsd, isPartial: model.totals.partiallyPriced))
                                     .font(.system(size: 12.5, design: .monospaced))
                                     .monospacedDigit()
                                     .foregroundStyle(TokenlyPalette.textPrimary)
@@ -177,7 +194,7 @@ struct FinancesView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                         Spacer()
-                        Text("Unavailable")
+                        Text(store.totals.recordedCharges)
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(TokenlyPalette.textMuted)
                     }
@@ -185,6 +202,7 @@ struct FinancesView: View {
                 .tokenlyCard(fillRow: true)
             }
         }
+        .task { ledger = try? await BillingLedgerStore.shared.load() }
     }
 
     private func financeKpi(label: String, value: String, accent: Color, sub: String) -> some View {
@@ -213,7 +231,7 @@ struct InsightsView: View {
     @Bindable var store: TokenlyStore
 
     private struct InsightItem: Identifiable {
-        let id = UUID()
+        var id: String { category }
         let category: String
         let severity: String
         let severityColor: Color
@@ -224,56 +242,38 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        let items: [InsightItem] = [
-            InsightItem(
-                category: "Attribution Gap",
-                severity: "Actionable",
-                severityColor: TokenlyPalette.amber,
-                title: "46.8% of 7-day volume (253.76M tokens) is unassigned to a project",
-                detail: "Five Antigravity sessions — led by a 253.57M run on 24 Nov at 11:39 PM — were recorded outside a mapped workspace directory.",
-                actionLabel: "Inspect unassigned sessions",
-                action: { store.inspectProjectActivity("Unassigned") }
-            ),
-            InsightItem(
-                category: "Cache Efficiency",
-                severity: "Optimal",
-                severityColor: TokenlyPalette.green,
-                title: "97.7% prompt cache reuse across 540.92M recorded input tokens",
-                detail: "GPT 6.2 Sol (98.7% cached) and Gemini 3.8 Flash Medium (96.8% cached) kept fresh input down to 12.45M tokens.",
-                actionLabel: "Compare model cache rates",
-                action: { store.activePage = .models }
-            ),
-            InsightItem(
-                category: "Quota Pacing",
-                severity: "Watch",
-                severityColor: TokenlyPalette.indigo,
-                title: "Antigravity Claude & GPT weekly window is at 51.1% consumed with 5 days left",
-                detail: "Your Codex weekly window remains 99% free despite 266.43M tokens on Tokenly today. Shifting heavy non-Claude refactors keeps Antigravity comfortably under cap.",
-                actionLabel: "Open provider quotas",
-                action: { store.activePage = .providers }
-            ),
-            InsightItem(
-                category: "Connector Health",
-                severity: "Setup Needed",
-                severityColor: TokenlyPalette.textMuted,
-                title: "Claude Code status line is not yet piping live quota telemetry",
-                detail: "Configure the one-line statusLine bridge command in Providers or Settings to track Claude Code alongside Codex and Antigravity.",
-                actionLabel: "Configure status line",
-                action: { store.activePage = .providers }
-            )
-        ]
+        var items: [InsightItem] = []
+        if let unassigned = store.workspace?.projects[.unassigned]?.totals {
+            items.append(InsightItem(category: "Project attribution", severity: "Review", severityColor: TokenlyPalette.amber,
+                                     title: "\(unassigned.requestCount.formatted()) responses have no assigned project",
+                                     detail: "\(TokenlyFormat.count(unassigned.knownTokens)) recorded tokens in this selection.",
+                                     actionLabel: "Inspect sessions", action: { store.inspectProjectActivity("Unassigned") }))
+        }
+        if let percent = store.totals.cachePercent {
+            items.append(InsightItem(category: "Input cache", severity: "Recorded", severityColor: TokenlyPalette.green,
+                                     title: "\(TokenlyFormat.percent(percent)) of recorded input came from cache reads",
+                                     detail: "\(TokenlyFormat.count(store.totals.cachedInput.value)) cached tokens across the selected agents and period.",
+                                     actionLabel: "Compare models", action: { store.activePage = .models }))
+        }
+        if let provider = store.providers.filter({ $0.primaryWindow != nil && (store.agentFilter == nil || store.agentFilter == $0.id) })
+            .min(by: { ($0.primaryWindow?.remainingPct ?? 100) < ($1.primaryWindow?.remainingPct ?? 100) }), let window = provider.primaryWindow {
+            items.append(InsightItem(category: "Live allowance", severity: "Observed", severityColor: TokenlyPalette.indigo,
+                                     title: "\(provider.name) · \(TokenlyFormat.percent(window.remainingPct)) remaining",
+                                     detail: "\(window.label) · \(window.resetLabel)", actionLabel: "Provider quotas", action: { store.activePage = .providers }))
+        }
 
-        VStack(alignment: .leading, spacing: 24) {
+        return VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Usage insights")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(TokenlyPalette.textPrimary)
-                Text("Diagnostics derived directly from your 20–26 Nov recorded token telemetry")
+                Text("Insights from recorded usage · \(store.range.label)")
                     .font(.system(size: 13))
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
 
             VStack(spacing: 0) {
+                if items.isEmpty { Text(store.readStatus ?? "No insights available for this selection").padding(20) }
                 ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                     HStack(alignment: .center, spacing: 20) {
                         VStack(alignment: .leading, spacing: 5) {
@@ -334,7 +334,7 @@ struct ReportsView: View {
                 Text("Reports & exports")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(TokenlyPalette.textPrimary)
-                Text("Export structured CSV ledgers for expense reconciliation or local archival")
+                Text(store.readStatus ?? "Export structured CSV ledgers for expense reconciliation or local archival")
                     .font(.system(size: 13))
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
@@ -343,21 +343,21 @@ struct ReportsView: View {
                 reportRow(
                     id: "models-csv",
                     title: "Model usage & cache efficiency ledger",
-                    meta: "8 models · 542.77M tokens · CSV",
+                    meta: "\(store.models.count) models · \(TokenlyFormat.count(store.totals.knownTokens)) recorded tokens · CSV",
                     action: { store.exportModelsCsv() }
                 )
                 Divider().overlay(TokenlyPalette.divider)
                 reportRow(
                     id: "projects-csv",
                     title: "Project directory attribution report",
-                    meta: "11 workspaces · Input/Output splits & Est. API value · CSV",
+                    meta: "\(store.projects.count) workspaces · Input/Output splits & Est. API value · CSV",
                     action: { store.exportProjectsCsv() }
                 )
                 Divider().overlay(TokenlyPalette.divider)
                 reportRow(
                     id: "sessions-csv",
-                    title: "Session activity log (20–26 Nov 2026)",
-                    meta: "9 sessions · 3,147 responses · CSV",
+                    title: "Session activity log · \(store.range.label)",
+                    meta: "\(store.sessions.count) sessions · \(store.sessions.reduce(0) { $0 + $1.responses }) session responses · CSV",
                     action: { store.exportSessionsCsv() }
                 )
             }
@@ -366,7 +366,7 @@ struct ReportsView: View {
         }
     }
 
-    private func reportRow(id: String, title: String, meta: String, action: @escaping () -> Void) -> some View {
+    private func reportRow(id: String, title: String, meta: String, action: @escaping () -> Bool) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
@@ -378,7 +378,7 @@ struct ReportsView: View {
             }
             Spacer()
             Button {
-                action()
+                guard action() else { return }
                 exportedId = id
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
                     if exportedId == id { exportedId = nil }
@@ -402,6 +402,7 @@ struct ReportsView: View {
                 )
             }
             .buttonStyle(.plain)
+            .disabled(id == "projects-csv" ? store.projectModel?.directory == nil : store.workspace == nil)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
@@ -420,7 +421,7 @@ struct WidgetsView: View {
                 Text("macOS desktop & menu bar widgets")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(TokenlyPalette.textPrimary)
-                Text("SwiftUI WidgetKit gallery preview reflecting your live Codex and Antigravity quotas")
+                Text("SwiftUI WidgetKit gallery preview using recorded usage and observed quota windows")
                     .font(.system(size: 13))
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
@@ -439,14 +440,14 @@ struct WidgetsView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("7-day recorded")
+                        Text("\(store.range.label) recorded")
                             .font(.system(size: 11))
                             .foregroundStyle(TokenlyPalette.textSecondary)
-                        Text("542.77M")
+                        Text(TokenlyFormat.count(store.totals.knownTokens))
                             .font(.system(size: 28, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textPrimary)
-                        Text("97.7% cache hit · $84.90")
+                        Text("\(TokenlyFormat.percent(store.totals.cachePercent)) cached · \(TokenlyFormat.usd(store.totals.usdEstimate, isPartial: store.totals.partiallyPriced))")
                             .font(.system(size: 11.5, design: .monospaced))
                             .foregroundStyle(TokenlyPalette.green)
                     }
@@ -454,11 +455,11 @@ struct WidgetsView: View {
                     Divider().overlay(TokenlyPalette.divider)
 
                     HStack {
-                        Text("5h reset")
+                        Text("Next reset")
                             .font(.system(size: 11.5, design: .monospaced))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                         Spacer()
-                        Text(TokenlyFormat.countdown(store.fiveHourRemainingSeconds))
+                        Text(store.nextReset)
                             .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.indigo)
@@ -469,7 +470,7 @@ struct WidgetsView: View {
                 // systemMedium Preview
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Text("tokenly. · Provider Quotas & 7-Day Pulse")
+                        Text("tokenly. · Provider quotas & usage")
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(TokenlyPalette.textPrimary)
                         Spacer()
@@ -505,18 +506,16 @@ struct WidgetsView: View {
                         .frame(maxWidth: .infinity)
 
                         HStack(alignment: .bottom, spacing: 8) {
-                            ForEach(TokenlySampleData.daily7dSeries) { day in
-                                let pct = day.totalM / 262.31
-                                let barColor = day.codexM > day.antigravityM
-                                    ? TokenlyAgentId.codex.tint(for: colorScheme)
-                                    : TokenlyAgentId.antigravity.tint(for: colorScheme)
-
+                            let buckets = (store.workspace?.buckets ?? [:]).sorted { $0.key < $1.key }.suffix(7)
+                            let maximum = max(buckets.compactMap { $0.value.knownTokens }.max() ?? 0, 1)
+                            ForEach(Array(buckets), id: \.key) { date, totals in
+                                let pct = Double(totals.knownTokens ?? 0) / Double(maximum)
                                 VStack(spacing: 4) {
                                     RoundedRectangle(cornerRadius: 3)
-                                        .fill(day.totalM == 0 ? TokenlyPalette.track : barColor)
+                                        .fill(pct == 0 ? TokenlyPalette.track : TokenlyPalette.green)
                                         .frame(height: 44)
                                         .tokenlyBarFill(pct, anchor: .bottom)
-                                    Text(String(day.dayShort.prefix(1)))
+                                    Text(date.formatted(store.range == .today ? .dateTime.hour() : .dateTime.weekday(.narrow)))
                                         .font(.system(size: 10, design: .monospaced))
                                         .foregroundStyle(TokenlyPalette.textMuted)
                                 }
@@ -540,7 +539,7 @@ struct SettingsView: View {
     @Bindable var store: TokenlyStore
     @State private var copied = false
 
-    private let claudeCmd = #"claude config set --global statusLine.command "tokenly-bridge --agent claude-code --stdin""#
+    private var claudeCmd: String { store.claudeSetup ?? "Setup unavailable" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -587,7 +586,7 @@ struct SettingsView: View {
                     Text("Claude Code status line bridge")
                         .font(.system(size: 14.5, weight: .semibold))
                         .foregroundStyle(TokenlyPalette.textPrimary)
-                    Text("Run this once in Terminal to stream live Claude Code usage and quota windows into tokenly.")
+                    Text("Add this statusLine entry to your Claude Code settings to capture reported quota windows.")
                         .font(.system(size: 12.5))
                         .foregroundStyle(TokenlyPalette.textSecondary)
                 }
@@ -656,9 +655,7 @@ struct SettingsView: View {
                                 .foregroundStyle(TokenlyPalette.textPrimary)
                         }
                         Spacer()
-                        Text(provider.lifetimeTokensM > 0
-                             ? "\(TokenlyFormat.volume(provider.lifetimeTokensM)) lifetime recorded"
-                             : "Waiting for first event")
+                        Text(provider.lifetimeLabel)
                             .font(.system(size: 12, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textSecondary)

@@ -37,7 +37,7 @@ struct ProjectsView: View {
         if let model = store.projectModel, let usage = store.usage, model.selection != nil {
             ProjectsDashboard(model: model, usage: usage, embedded: true)
         } else {
-            directory
+            directory.preference(key: ExportRowsPreference.self, value: .projects(filteredProjects.map(\.id)))
         }
     }
 

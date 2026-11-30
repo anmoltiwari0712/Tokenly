@@ -5,18 +5,17 @@ struct ProvidersView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var store: TokenlyStore
 
-    @State private var localAgentFilter: TokenlyAgentId? = nil
     @State private var expandedIds: Set<TokenlyAgentId> = []
     @State private var copiedId: TokenlyAgentId? = nil
-    @State private var isRefreshing = false
+    private var isRefreshing: Bool { store.quotaMonitor?.isRefreshing == true }
 
     private var visibleProviders: [ProviderStatus] {
-        guard let filter = localAgentFilter else { return store.providers }
+        guard let filter = store.providerExportFilter else { return store.providers }
         return store.providers.filter { $0.id == filter }
     }
 
     private var visibleResets: [UpcomingResetItem] {
-        guard let filter = localAgentFilter else { return store.upcomingResets }
+        guard let filter = store.providerExportFilter else { return store.upcomingResets }
         return store.upcomingResets.filter { $0.agentId == filter }
     }
 
@@ -34,14 +33,10 @@ struct ProvidersView: View {
                 }
             } actions: {
                 HStack(spacing: 10) {
-                    TokenlyAgentMenuPicker(selection: $localAgentFilter)
+                    TokenlyAgentMenuPicker(selection: $store.providerExportFilter)
 
                     Button {
-                        isRefreshing = true
                         store.refreshQuotas()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                            isRefreshing = false
-                        }
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.clockwise")
@@ -119,7 +114,7 @@ struct ProvidersView: View {
                         Spacer(minLength: 8)
 
                         let displayTime = item.countdownSeconds.map {
-                            TokenlyFormat.countdown($0 - store.countdownOffsetSec)
+                            TokenlyFormat.countdown($0)
                         } ?? item.resetText
 
                         Text(displayTime)
@@ -176,7 +171,7 @@ struct ProvidersView: View {
                                 .foregroundStyle(TokenlyPalette.textMuted)
                         }
                     } else {
-                        Text(provider.status == .unconfigured ? "Setup needed" : "CLI check")
+                        Text(provider.id == .claudeCode && provider.observedAt == nil ? "Setup needed" : provider.status.rawValue)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(TokenlyPalette.textMuted)
                     }
@@ -198,9 +193,9 @@ struct ProvidersView: View {
                         HairlineProgressBar(progress: primary.remainingPct, color: swatch, height: 8)
 
                         TokenlyHeader {
-                            Text(provider.status == .warning ? "Near limit" : "Healthy")
+                            Text(provider.status.rawValue)
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(provider.status == .warning ? TokenlyPalette.amber : TokenlyPalette.green)
+                                .foregroundStyle(provider.status == .exhausted ? TokenlyPalette.red : provider.status == .nearLimit ? TokenlyPalette.amber : TokenlyPalette.green)
                         } actions: {
                             Text(primary.resetLabel)
                                 .font(.system(size: 12))
@@ -232,7 +227,7 @@ struct ProvidersView: View {
                             if isExpanded {
                                 ForEach(provider.otherWindows) { win in
                                     let liveReset = win.countdownSeconds.map {
-                                        "Resets in \(TokenlyFormat.countdown($0 - store.countdownOffsetSec))"
+                                        "Resets in \(TokenlyFormat.countdown($0))"
                                     } ?? win.resetLabel
 
                                     VStack(alignment: .leading, spacing: 5) {
@@ -310,9 +305,7 @@ struct ProvidersView: View {
             Divider().overlay(TokenlyPalette.divider)
 
             HStack {
-                Text(provider.lifetimeTokensM > 0
-                     ? "\(TokenlyFormat.volume(provider.lifetimeTokensM)) lifetime tokens"
-                     : "No recorded usage")
+                Text(provider.lifetimeLabel)
                     .font(.system(size: 12, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(TokenlyPalette.textSecondary)

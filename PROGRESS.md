@@ -2,23 +2,12 @@
 
 ## Current handoff
 
-The next session is for UI enhancement. The native reference pass landed on private `origin/main` at `6668ead` and covered **Overview, Providers, Projects, Activity, and Models**. Finances, Insights, Reports, Widgets, and Settings were deferred from that pass. Use the user's next brief to decide which pages to edit. Milestone 12 billing work remains on hold. Signed WidgetKit delivery and production packaging are tracked in milestones 11 and 15.
+Milestone 16 connected the approved SwiftUI dashboard to recorded data. Milestone 17 is next. See the [paid release milestones](TASKS.md#paid-release-milestones) for acceptance criteria. Preserve the current appearance, layout, and native interactions.
 
-The TokenDock reference is available on the development Mac at `~/Downloads/tokendock.zip`. The five reference views are under `src/components/views/` in the archive. The TypeScript export contains sample telemetry. Take typography, layout, colors, and interaction ideas from the reference. Verify counts and statuses against Tokenly's existing data.
-
-| Page | Start here | Working behavior to exercise |
-| --- | --- | --- |
-| Overview | `Tokenly/App/WorkspaceDashboard.swift`, `Tokenly/Overview/OverviewUsageChart.swift` | Agent and period filters, metric selection, Trend and Bars, agent split, token composition, estimated API value, and project and provider drill-downs. Demo Data is an explicit choice. |
-| Providers | The dashboard branch of `Tokenly/MenuBar/QuotaMenu.swift` | Refresh, provider filter, expanded quota windows, reset times, setup actions, and View usage. The same file contains the menu bar panel. |
-| Projects | `Tokenly/App/ProjectsDashboard.swift`, `Tokenly/App/ProjectHeatmap.swift` | Recent-first cards and table, search, agent and unavailable-count filters, Unassigned activity, date-scoped details, and workspace management. Automatic discovery and import feed the directory. |
-| Activity | The explorer and inspector in `Tokenly/App/WorkspaceDashboard.swift`, with `Tokenly/App/ProjectHeatmap.swift` | The heatmap filters by a session's last active day. Exercise search, sorting, the session inspector, and Open Project. |
-| Models | The explorer, distribution, and matrix in `Tokenly/App/WorkspaceDashboard.swift` | Agent and period filters, search, sorting, cache share, estimated API value, and the inspector from a table row or matrix cell. |
-
-The five pages activate the slate appearance via `referenceDashboard` in `Tokenly/App/MainWindowView.swift`. Shared surfaces and controls are in `Tokenly/Design/DashboardComponents.swift` and `Tokenly/Design/TokenlyPalette.swift`. Keep that appearance scoped to the targeted pages.
-
-**Verified baseline** The standalone app built successfully and all 53 tests passed. The five pages were exercised at wide and half-window widths. The latest pass verified chart switching, quota disclosure, project card and table switching, project drill-down, activity day filtering, session and model inspectors, and keyboard model search. Use the [UI acceptance checklist](TASKS.md#ui-enhancement-handoff) for the next change.
-
-**Current UI shell** After the handoff, the default window began using `RootSplitView`, `TokenlyStore`, and the standalone page views under `Tokenly/App`. The source map above describes the earlier live-data reference pass. The current Overview, Activity, Models, and several exports still read sample values. Keep the revamped layout when reconnecting those surfaces to the existing data engines.
+- The default window uses `RootSplitView`. `MainWindowView` loads `TokenlyStore` from a single filtered SQLite workspace snapshot when the provider, period, local day, or import revision changes. Overview, Activity, Models, the finance estimates, reports, and previews consume that snapshot. The Projects directory still shows all-time activity with its own filters. Provider quotas use the monitor’s current observation and freshness rules.
+- Model and session CSVs export exact counts and USD pricing coverage. Directory CSVs use all-time project aggregates. Toolbar export on a filtered ledger uses its visible rows. Workspace and project drill-down exports use their respective selections.
+- Verified with the standalone app build and 55 passing tests. The regression fixture checks empty history and reconciles one priced response across daily totals, project, model, session, and CSV fields. Local visual checks covered ten pages at compact and wide widths in light and dark, with empty and populated synthetic data. On the running app, verified navigation, quota disclosure, model matrix, appearance switching, and Agent Split for responses and USD estimates. A filtered single-model CSV matched an independent read-only SQLite query for input, output, total tokens, and responses.
+- Still pending are provider format-change detection and replay, signed-in Claude Code verification, live billing reconciliation for three providers, signed widget installation, and direct distribution. Local screenshots, real logs, and billing data stay outside Git.
 
 ## Development history
 

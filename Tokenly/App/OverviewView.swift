@@ -11,16 +11,6 @@ struct OverviewView: View {
     @State private var measure: OverviewMeasure = .tokens
     @State private var hiddenAgents: Set<TokenlyAgentId> = []
 
-    @State private var chartHistory: (range: TokenlyRange, buckets: [Date: [ProviderID: UsageTotals]])?
-    @State private var chartReadFailed = false
-
-    private struct ChartQuery: Equatable {
-        let range: TokenlyRange
-        let calendar: Calendar
-        let today: Date
-        let revision: Int
-    }
-
     private struct HistoryPoint: Identifiable {
         let date: Date
         let totals: [ProviderID: UsageTotals]
@@ -33,38 +23,9 @@ struct OverviewView: View {
         }
     }
 
-    private var chartQuery: ChartQuery {
-        let calendar = Calendar.current
-        return ChartQuery(range: store.range, calendar: calendar, today: calendar.startOfDay(for: .now),
-                          revision: store.projectModel?.financeRevision ?? 0)
-    }
-
-    private func loadChart(_ query: ChartQuery) async {
-        chartReadFailed = false
-        let start = rangeStart(query)
-        do {
-            let repository = try await SQLiteUsageRepository.open()
-            let usage = try await repository.workspaceAnalytics(provider: nil, starting: start, through: .now,
-                                                               hourly: query.range == .today, calendar: query.calendar)
-            try Task.checkCancellation()
-            chartHistory = (query.range, usage.history)
-        } catch {
-            if !Task.isCancelled { chartReadFailed = true }
-        }
-    }
-
-    private func rangeStart(_ query: ChartQuery) -> Date? {
-        switch query.range {
-        case .today: query.today
-        case .sevenDays: query.calendar.date(byAdding: .day, value: -6, to: query.today)
-        case .thirtyDays: query.calendar.date(byAdding: .day, value: -29, to: query.today)
-        case .all: nil
-        }
-    }
-
-    private func historyPoints(_ query: ChartQuery) -> [HistoryPoint] {
-        guard let chartHistory, chartHistory.range == query.range,
-              let start = rangeStart(query) ?? chartHistory.buckets.keys.min() else { return [] }
+    private func historyPoints(_ query: TokenlyStore.Query) -> [HistoryPoint] {
+        guard let buckets = store.workspace?.history,
+              let start = query.start ?? buckets.keys.min() else { return [] }
         let unit: Calendar.Component = switch query.range {
         case .today: .hour
         case .sevenDays, .thirtyDays: .day
@@ -74,159 +35,16 @@ struct OverviewView: View {
         var points: [HistoryPoint] = []
         let now = Date.now
         while date <= now {
-            points.append(HistoryPoint(date: date, totals: chartHistory.buckets[date] ?? [:]))
+            points.append(HistoryPoint(date: date, totals: buckets[date] ?? [:]))
             guard let next = query.calendar.date(byAdding: unit, value: 1, to: date), next > date else { break }
             date = next
         }
         return points
     }
 
-    private struct FilteredPoint {
-        let visibleTotalM: Double
-        let visibleCostUsd: Double
-        let visibleResponses: Int
-    }
-
-    private struct OverviewStats {
-        let totalM: Double
-        let inputM: Double
-        let outputM: Double
-        let freshInputM: Double
-        let cacheReadsM: Double
-        let reasoningK: Double
-        let responses: Int
-        let pricedResponses: Int
-        let estApiUsd: Double
-        let sessionsCount: Int
-        let activeProjects: Int
-        let inputShare: Double
-        let outputShare: Double
-        let cacheShare: Double
-    }
-
-    private var filteredSeries: [FilteredPoint] {
-        let raw = TokenlySampleData.series(for: store.range)
-        return raw.map { pt in
-            let codexRaw = (store.agentFilter == nil || store.agentFilter == .codex) ? pt.codexM : 0
-            let agRaw = (store.agentFilter == nil || store.agentFilter == .antigravity) ? pt.antigravityM : 0
-            let ccRaw = (store.agentFilter == nil || store.agentFilter == .claudeCode) ? pt.claudeCodeM : 0
-            let gemRaw = (store.agentFilter == nil || store.agentFilter == .geminiCli) ? pt.geminiCliM : 0
-
-            let totalFiltered = codexRaw + agRaw + ccRaw + gemRaw
-            let ratio = pt.totalM > 0 ? totalFiltered / pt.totalM : 0
-
-            let codex = hiddenAgents.contains(.codex) ? 0 : codexRaw
-            let ag = hiddenAgents.contains(.antigravity) ? 0 : agRaw
-            let cc = hiddenAgents.contains(.claudeCode) ? 0 : ccRaw
-            let gem = hiddenAgents.contains(.geminiCli) ? 0 : gemRaw
-
-            return FilteredPoint(
-                visibleTotalM: codex + ag + cc + gem,
-                visibleCostUsd: (pt.estCostUsd * ratio * 100).rounded() / 100,
-                visibleResponses: Int((Double(pt.responses) * ratio).rounded())
-            )
-        }
-    }
-
-    private var stats: OverviewStats {
-        let sumTotalM = filteredSeries.reduce(0) { $0 + $1.visibleTotalM }
-        let sumResponses = filteredSeries.reduce(0) { $0 + $1.visibleResponses }
-        let sumCostUsd = filteredSeries.reduce(0) { $0 + $1.visibleCostUsd }
-
-        let isExact7dAll = store.range == .sevenDays
-            && store.agentFilter == nil
-            && !hiddenAgents.contains(.codex)
-            && !hiddenAgents.contains(.antigravity)
-
-        let isExactToday = store.range == .today
-            && store.agentFilter == nil
-            && !hiddenAgents.contains(.codex)
-            && !hiddenAgents.contains(.antigravity)
-
-        let totalM: Double = {
-            if isExact7dAll { return 542.77 }
-            if isExactToday { return 292.54 }
-            return sumTotalM
-        }()
-        let outputM: Double = {
-            if isExact7dAll { return 1.85 }
-            if isExactToday { return 0.70455 }
-            return (totalM * 0.0034 * 100).rounded() / 100
-        }()
-        let inputM: Double = {
-            if isExact7dAll { return 540.92 }
-            if isExactToday { return 291.83 }
-            return max(0, ((totalM - outputM) * 100).rounded() / 100)
-        }()
-        let freshInputM: Double = {
-            if isExact7dAll { return 12.45 }
-            if isExactToday { return 4.38 }
-            return (inputM * 0.023 * 100).rounded() / 100
-        }()
-        let cacheReadsM: Double = {
-            if isExact7dAll { return 528.47 }
-            if isExactToday { return 287.45 }
-            return max(0, ((inputM - freshInputM) * 100).rounded() / 100)
-        }()
-        let reasoningK: Double = {
-            if isExact7dAll { return 161.63 }
-            if isExactToday { return 159.93 }
-            return (outputM * 87.3 * 100).rounded() / 100
-        }()
-        let responses: Int = {
-            if isExact7dAll { return 3147 }
-            if isExactToday { return 1397 }
-            return sumResponses
-        }()
-        let pricedResponses: Int = {
-            if isExact7dAll { return 3125 }
-            if isExactToday { return 1391 }
-            return max(0, Int((Double(responses) * 0.993).rounded()))
-        }()
-        let estApiUsd: Double = {
-            if isExact7dAll { return 84.9001 }
-            if isExactToday { return 32.9500 }
-            return sumCostUsd
-        }()
-
-        let sessionsCount: Int = switch store.range {
-        case .today: 3
-        case .sevenDays: store.agentFilter == .codex ? 2 : (store.agentFilter == .antigravity ? 7 : 9)
-        case .thirtyDays: 24
-        case .all: 58
-        }
-
-        let activeProjects: Int = switch store.range {
-        case .today: 1
-        case .sevenDays: store.agentFilter == .codex ? 1 : (store.agentFilter == .antigravity ? 2 : 3)
-        case .thirtyDays: 6
-        case .all: 7
-        }
-
-        let inputShare = totalM > 0 ? (inputM / totalM) * 100 : 0
-        let outputShare = totalM > 0 ? (outputM / totalM) * 100 : 0
-        let cacheShare = inputM > 0 ? (cacheReadsM / inputM) * 100 : 0
-
-        return OverviewStats(
-            totalM: totalM,
-            inputM: inputM,
-            outputM: outputM,
-            freshInputM: freshInputM,
-            cacheReadsM: cacheReadsM,
-            reasoningK: reasoningK,
-            responses: responses,
-            pricedResponses: pricedResponses,
-            estApiUsd: estApiUsd,
-            sessionsCount: sessionsCount,
-            activeProjects: activeProjects,
-            inputShare: inputShare,
-            outputShare: outputShare,
-            cacheShare: cacheShare
-        )
-    }
+    private var stats: UsageTotals { store.totals }
 
     var body: some View {
-        let query = chartQuery
         VStack(alignment: .leading, spacing: 24) {
             headerControls
             kpiLedgerStrip
@@ -234,7 +52,6 @@ struct OverviewView: View {
             midSplitSection
             bottomSplitSection
         }
-        .task(id: query) { await loadChart(query) }
     }
 
     // MARK: - Header & Controls
@@ -261,11 +78,12 @@ struct OverviewView: View {
     private var rangePicker: some View { RangeSegmentedPicker(selection: $store.range) }
 
     private var periodSubtitle: String {
-        let query = chartQuery
+        if let status = store.readStatus { return status }
+        let query = store.query
         if query.range == .today {
             return query.today.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
         }
-        let start = rangeStart(query) ?? (chartHistory?.range == query.range ? chartHistory?.buckets.keys.min() : nil)
+        let start = query.start ?? store.workspace?.first
         guard let start, start < query.today else { return query.range.label }
         return (start..<query.today).formatted(.interval.day().month(.abbreviated).year())
     }
@@ -276,33 +94,31 @@ struct OverviewView: View {
         TokenlyCardGrid(minimumColumnWidth: 185, maximumColumns: 4, spacing: 1) {
             kpiCell(
                 title: "Input tokens",
-                trailingText: "\(String(format: "%.1f", stats.inputShare))% share",
+                trailingText: "\(TokenlyFormat.percent(TokenlyFormat.percentage(stats.knownInputTokens, of: stats.knownTokens))) share",
                 trailingColor: TokenlyPalette.green,
-                value: TokenlyFormat.volume(stats.inputM),
-                subtitle: "\(String(format: "%.1f", stats.cacheShare))% served from prompt cache"
+                value: TokenlyFormat.count(stats.knownInputTokens),
+                subtitle: "\(TokenlyFormat.percent(stats.cachePercent)) served from prompt cache"
             )
             kpiCell(
                 title: "Output tokens",
-                trailingText: "\(String(format: "%.1f", stats.outputShare))% share",
+                trailingText: "\(TokenlyFormat.percent(TokenlyFormat.percentage(stats.output.value, of: stats.knownTokens))) share",
                 trailingColor: TokenlyPalette.indigo,
-                value: TokenlyFormat.volume(stats.outputM),
-                subtitle: "Includes \(String(format: "%.2f", stats.reasoningK))K reasoning tokens"
+                value: TokenlyFormat.count(stats.output.value),
+                subtitle: "Includes \(TokenlyFormat.count(stats.reasoning.value)) reasoning tokens"
             )
             kpiActionCell(
                 title: "Responses",
                 actionLabel: "Inspect log",
                 action: { store.activePage = .activity },
-                value: stats.responses.formatted(),
-                subtitle: "\(stats.sessionsCount) identified sessions · \(stats.pricedResponses.formatted()) priced"
+                value: stats.requestCount.formatted(),
+                subtitle: "\(store.sessions.count) identified sessions · \((stats.estimatedCosts["USD"]?.recordedRequests ?? 0).formatted()) priced"
             )
             kpiActionCell(
                 title: "Active projects",
                 actionLabel: "Directory",
                 action: { store.activePage = .projects },
-                value: "\(stats.activeProjects)",
-                subtitle: store.range == .today
-                    ? "With attributed usage · 0 unassigned"
-                    : "With attributed usage · 253.76M unassigned"
+                value: "\((store.workspace?.projects.keys.filter { $0 != .unassigned }.count ?? 0))",
+                subtitle: "With attributed usage · \(TokenlyFormat.count(store.workspace?.projects[.unassigned]?.totals.knownTokens)) unassigned"
             )
         }
         .background(TokenlyPalette.divider)
@@ -376,7 +192,7 @@ struct OverviewView: View {
     // MARK: - Hero Split: Unified Chart + Agent Mix Donut
 
     private var heroSplitSection: some View {
-        let points = historyPoints(chartQuery)
+        let points = historyPoints(store.query)
         let agents = visibleAgents
         let slices = agentSlices(in: points, agents: agents)
         let total = slices.compactMap(\.value).reduce(0, +)
@@ -412,9 +228,9 @@ struct OverviewView: View {
 
                 chartLegend
 
-                if chartReadFailed {
+                if store.readFailed {
                     chartMessage("Couldn’t read recorded usage")
-                } else if chartHistory?.range != store.range {
+                } else if store.workspace == nil {
                     ProgressView("Loading recorded usage…").frame(maxWidth: .infinity, minHeight: 260)
                 } else if !slices.contains(where: { $0.value != nil }) {
                     chartMessage(agents.isEmpty ? "Select an agent to show usage" : "No recorded values for this measure")
@@ -623,7 +439,7 @@ struct OverviewView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(.vertical, 40)
                     } else {
-                        ForEach(attributedProjectRows, id: \.name) { row in
+                        ForEach(attributedProjectRows) { row in
                             Button {
                                 store.inspectProjectActivity(row.name)
                             } label: {
@@ -633,13 +449,13 @@ struct OverviewView: View {
                                             Text(row.name)
                                                 .font(.system(size: 13, weight: .medium))
                                                 .foregroundStyle(TokenlyPalette.textPrimary)
-                                            Text("· \(row.agentId.displayName)")
+                                            Text("· \(row.agents.map(\.displayName).joined(separator: ", "))")
                                                 .font(.system(size: 11.5))
                                                 .foregroundStyle(TokenlyPalette.textMuted)
                                         }
                                         Spacer()
                                         HStack(spacing: 4) {
-                                            Text(TokenlyFormat.volume(row.tokensM))
+                                            Text(TokenlyFormat.count(row.tokens))
                                                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                                                 .monospacedDigit()
                                                 .foregroundStyle(TokenlyPalette.textPrimary)
@@ -649,8 +465,8 @@ struct OverviewView: View {
                                         }
                                     }
                                     HairlineProgressBar(
-                                        progress: (row.tokensM / max(maxProjectM, 1)) * 100,
-                                        color: row.agentId.tint(for: colorScheme),
+                                        progress: 100 * Double(row.tokens ?? 0) / Double(maxProjectTokens),
+                                        color: row.agents.first?.tint(for: colorScheme) ?? TokenlyPalette.textMuted,
                                         height: 6
                                     )
                                 }
@@ -675,7 +491,7 @@ struct OverviewView: View {
                                     }
                                     Spacer()
                                     HStack(spacing: 4) {
-                                        Text(TokenlyFormat.volume(unassigned.tokensM))
+                                        Text(TokenlyFormat.count(unassigned.tokens))
                                             .font(.system(size: 13, weight: .semibold, design: .monospaced))
                                             .monospacedDigit()
                                         Image(systemName: "chevron.right")
@@ -709,7 +525,7 @@ struct OverviewView: View {
                             .foregroundStyle(TokenlyPalette.textSecondary)
                     }
                     Spacer()
-                    Text("Partial counts")
+                    Text((store.workspace?.usage.incompleteRequests ?? 0) > 0 ? "Partial counts" : "Recorded counts")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(TokenlyPalette.amber)
                 }
@@ -721,19 +537,20 @@ struct OverviewView: View {
                 VStack(spacing: 16) {
                     // Proportional bar
                     TokenlyCompositionBar(segments: [
-                        .init(amount: stats.freshInputM, color: TokenlyPalette.blue),
-                        .init(amount: stats.cacheReadsM, color: TokenlyPalette.green),
-                        .init(amount: stats.outputM, color: TokenlyPalette.indigo)
+                        .init(amount: Double(stats.freshInput.value ?? 0), color: TokenlyPalette.blue),
+                        .init(amount: Double(stats.cachedInput.value ?? 0), color: TokenlyPalette.green),
+                        .init(amount: Double(stats.cacheCreation.value ?? 0), color: TokenlyPalette.amber),
+                        .init(amount: Double(stats.output.value ?? 0), color: TokenlyPalette.indigo)
                     ])
 
                     VStack(spacing: 0) {
-                        compositionRow("Fresh input", value: TokenlyFormat.volume(stats.freshInputM), color: TokenlyPalette.blue)
+                        compositionRow("Fresh input", value: TokenlyFormat.count(stats.freshInput.value), color: TokenlyPalette.blue)
                         Divider().overlay(TokenlyPalette.divider)
-                        compositionRow("Cache reads", value: TokenlyFormat.volume(stats.cacheReadsM), color: TokenlyPalette.green)
+                        compositionRow("Cache reads", value: TokenlyFormat.count(stats.cachedInput.value), color: TokenlyPalette.green)
                         Divider().overlay(TokenlyPalette.divider)
-                        compositionRow("Cache writes", value: "0", color: TokenlyPalette.amber)
+                        compositionRow("Cache writes", value: TokenlyFormat.count(stats.cacheCreation.value), color: TokenlyPalette.amber)
                         Divider().overlay(TokenlyPalette.divider)
-                        compositionRow("Output", value: TokenlyFormat.volume(stats.outputM), color: TokenlyPalette.indigo)
+                        compositionRow("Output", value: TokenlyFormat.count(stats.output.value), color: TokenlyPalette.indigo)
                     }
 
                     Divider().overlay(TokenlyPalette.divider)
@@ -744,7 +561,7 @@ struct OverviewView: View {
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(TokenlyPalette.textSecondary)
                             Spacer()
-                            Text("\(String(format: "%.1f", stats.cacheShare))%")
+                            Text("\(TokenlyFormat.percent(stats.cachePercent))")
                                 .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.green)
@@ -754,7 +571,7 @@ struct OverviewView: View {
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(TokenlyPalette.textSecondary)
                             Spacer()
-                            Text("\(String(format: "%.2f", stats.reasoningK))K")
+                            Text("\(TokenlyFormat.count(stats.reasoning.value))")
                                 .font(.system(size: 12.5, weight: .medium, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.textPrimary)
@@ -783,7 +600,7 @@ struct OverviewView: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(TokenlyPalette.textPrimary)
                         Text(store.agentFilter == nil
-                            ? "Highest-volume models across Codex and Antigravity"
+                            ? "Highest-volume models across coding agents"
                             : "Highest-volume models for \(store.agentFilter!.displayName)")
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
@@ -823,9 +640,7 @@ struct OverviewView: View {
 
                     Divider().overlay(TokenlyPalette.divider)
 
-                    let visibleModels = store.agentFilter == nil
-                        ? Array(store.models.prefix(5))
-                        : store.models.filter { $0.agentId == store.agentFilter }
+                    let visibleModels = store.models.prefix(5)
 
                     if visibleModels.isEmpty {
                         VStack(spacing: 6) {
@@ -853,19 +668,19 @@ struct OverviewView: View {
                                     AgentSwatchLabel(agentId: model.agentId, fontSize: 12)
                                         .frame(width: 104, alignment: .leading)
 
-                                    Text("\(String(format: "%.1f", model.cachedInputPct))%")
+                                    Text(TokenlyFormat.percent(model.totals.cachePercent))
                                         .font(.system(size: 12, design: .monospaced))
                                         .monospacedDigit()
                                         .foregroundStyle(TokenlyPalette.textSecondary)
                                         .frame(width: 64, alignment: .trailing)
 
-                                    Text(TokenlyFormat.volume(model.tokensM))
+                                    Text(TokenlyFormat.count(model.totals.knownTokens))
                                         .font(.system(size: 12.5, weight: .medium, design: .monospaced))
                                         .monospacedDigit()
                                         .foregroundStyle(TokenlyPalette.textPrimary)
                                         .frame(width: 82, alignment: .trailing)
 
-                                    Text(TokenlyFormat.usd(model.estApiValueUsd))
+                                    Text(TokenlyFormat.usd(model.estApiValueUsd, isPartial: model.totals.partiallyPriced))
                                         .font(.system(size: 12, design: .monospaced))
                                         .monospacedDigit()
                                         .foregroundStyle(TokenlyPalette.textSecondary)
@@ -906,19 +721,19 @@ struct OverviewView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("$\(String(format: "%.4f", stats.estApiUsd))")
+                        Text(TokenlyFormat.usd(stats.usdEstimate))
                             .font(.system(size: 26, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textPrimary)
-                        Text("USD (partial)")
+                        Text(stats.usdEstimate != nil && stats.partiallyPriced ? "USD (partial)" : "USD")
                             .font(.system(size: 13))
                             .foregroundStyle(TokenlyPalette.textMuted)
                     }
 
                     HStack {
-                        Text("\(stats.pricedResponses.formatted()) of \(stats.responses.formatted()) responses priced")
+                        Text("\((stats.estimatedCosts["USD"]?.recordedRequests ?? 0).formatted()) of \(stats.requestCount.formatted()) responses priced")
                         Spacer()
-                        Text("Recorded charges: Unavailable")
+                        Text("Recorded charges: \(stats.recordedCharges)")
                     }
                     .font(.system(size: 12))
                     .foregroundStyle(TokenlyPalette.textSecondary)
@@ -1004,10 +819,13 @@ struct OverviewView: View {
                                 colors: [chartPrimaryColor.opacity(0.24), chartPrimaryColor.opacity(0.01)],
                                 startPoint: .top, endPoint: .bottom
                             ))
+                            .accessibilityHidden(true)
                         LineMark(x: .value("Date", point.id), y: .value(measure.label, total))
                             .interpolationMethod(.monotone)
                             .lineStyle(StrokeStyle(lineWidth: 2))
                             .foregroundStyle(chartPrimaryColor)
+                            .accessibilityLabel(chartDateLabel(point.date))
+                            .accessibilityValue(formattedMeasure(total))
                     }
                 } else {
                     ForEach(agents) { agent in
@@ -1119,42 +937,32 @@ struct OverviewView: View {
         }
     }
 
-    private struct ProjectUsageRow {
+    private struct ProjectUsageRow: Identifiable {
+        let id: ProjectSelection
         let name: String
-        let agentId: TokenlyAgentId
-        let tokensM: Double
-        let unassigned: Bool
+        let agents: [TokenlyAgentId]
+        let tokens: Int64?
     }
 
     private var projectUsageRows: [ProjectUsageRow] {
-        let scale: Double = switch store.range {
-        case .today: 0.985
-        case .sevenDays: 1.0
-        case .thirtyDays: 1.45
-        case .all: 1.7
-        }
-        let base: [ProjectUsageRow] = [
-            ProjectUsageRow(name: "Tokenly", agentId: .codex, tokensM: 266.43, unassigned: false),
-            ProjectUsageRow(name: "CrossFade", agentId: .antigravity, tokensM: store.range == .today ? 0 : 13.72 * (store.range == .sevenDays ? 1 : 3.57), unassigned: false),
-            ProjectUsageRow(name: "bilkuanmol.live", agentId: .antigravity, tokensM: store.range == .today ? 0 : 8.86 * (store.range == .sevenDays ? 1 : 3.95), unassigned: false),
-            ProjectUsageRow(name: "Unassigned activity", agentId: .antigravity, tokensM: store.range == .today ? 0 : 253.76 * (store.range == .sevenDays ? 1 : scale), unassigned: true)
-        ]
-        return base.filter { row in
-            (store.agentFilter == nil || store.agentFilter == row.agentId) && row.tokensM > 0
-        }
+        guard let workspace = store.workspace else { return [] }
+        return workspace.projects.map { id, usage in
+            let providers = workspace.projectProviders[id, default: []]
+            return ProjectUsageRow(id: id, name: workspace.projectName(id),
+                                   agents: TokenlyAgentId.allCases.filter { providers.contains($0.providerID) },
+                                   tokens: usage.totals.knownTokens)
+        }.sorted { ($0.tokens ?? -1) > ($1.tokens ?? -1) }
     }
 
     private var attributedProjectRows: [ProjectUsageRow] {
-        projectUsageRows.filter { !$0.unassigned }
+        Array(projectUsageRows.filter { $0.id != .unassigned }.prefix(5))
     }
 
     private var unassignedProjectRow: ProjectUsageRow? {
-        projectUsageRows.first { $0.unassigned }
+        projectUsageRows.first { $0.id == .unassigned }
     }
 
-    private var maxProjectM: Double {
-        projectUsageRows.map(\.tokensM).max() ?? 1
-    }
+    private var maxProjectTokens: Int64 { max(projectUsageRows.compactMap(\.tokens).max() ?? 0, 1) }
 
     private func compositionRow(_ label: String, value: String, color: Color) -> some View {
         HStack {

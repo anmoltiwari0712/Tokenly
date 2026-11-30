@@ -53,6 +53,7 @@ struct RootSplitView: View {
                 .background(TokenlyPalette.canvas)
             }
         }
+        .onPreferenceChange(ExportRowsPreference.self) { store.visibleExportRows = $0 }
         .navigationSplitViewStyle(.balanced)
         // The native toolbar draws a separate background over the detail column in full screen.
         .toolbar(isFullScreen ? .hidden : .automatic, for: .windowToolbar)
@@ -152,7 +153,7 @@ private struct TokenlySidebarView: View {
             // Bottom Compact Live Quota Summary
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Weekly Quotas")
+                    Text("Provider quotas")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(TokenlyPalette.textMuted)
                     Spacer()
@@ -364,6 +365,7 @@ private struct RootTopBarView: View {
             }
             .buttonStyle(.plain)
             .fixedSize()
+            .disabled(!store.canExport)
             .accessibilityLabel("Export CSV")
         }
     }
@@ -388,7 +390,7 @@ struct MenuBarExtraHUDView: View {
     var onDismiss: (() -> Void)? = nil
 
     private var primaryProviders: [ProviderStatus] {
-        store.providers.filter { $0.id == .codex || $0.id == .antigravity }
+        store.providers.filter { $0.primaryWindow != nil }
     }
 
     var body: some View {
@@ -398,7 +400,7 @@ struct MenuBarExtraHUDView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(TokenlyPalette.textMuted)
                 Spacer()
-                Text("542.77M · $84.90")
+                Text(TokenlyFormat.usd(store.totals.usdEstimate, isPartial: store.totals.partiallyPriced))
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(TokenlyPalette.textPrimary)
@@ -412,20 +414,20 @@ struct MenuBarExtraHUDView: View {
             VStack(spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("7-Day Recorded")
+                        Text("\(store.range.label) recorded")
                             .font(.system(size: 11))
                             .foregroundStyle(TokenlyPalette.textMuted)
-                        Text("542.77M")
+                        Text(TokenlyFormat.count(store.totals.knownTokens))
                             .font(.system(size: 18, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textPrimary)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("5h Reset In")
+                        Text("Next reset")
                             .font(.system(size: 11))
                             .foregroundStyle(TokenlyPalette.textMuted)
-                        Text(TokenlyFormat.countdown(store.fiveHourRemainingSeconds))
+                        Text(store.nextReset)
                             .font(.system(size: 15, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.indigo)
@@ -448,7 +450,7 @@ struct MenuBarExtraHUDView: View {
                                                 .font(.system(size: 12, weight: .medium))
                                                 .foregroundStyle(TokenlyPalette.textPrimary)
                                             Spacer()
-                                            Text("\(TokenlyFormat.volume(provider.lifetimeTokensM)) lifetime")
+                                            Text(provider.lifetimeLabel)
                                                 .font(.system(size: 11, design: .monospaced))
                                                 .monospacedDigit()
                                                 .foregroundStyle(TokenlyPalette.textMuted)
@@ -479,7 +481,7 @@ struct MenuBarExtraHUDView: View {
                     HStack(spacing: 4) {
                         Text("Cache share:")
                             .foregroundStyle(TokenlyPalette.textSecondary)
-                        Text("97.7%")
+                        Text(TokenlyFormat.percent(store.totals.cachePercent))
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(TokenlyPalette.textPrimary)
                     }

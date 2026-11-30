@@ -1,6 +1,15 @@
 import Foundation
 
 enum ClaudeQuotaCapture {
+    static func setupJSON(executable: URL? = Bundle.main.executableURL) -> String? {
+        guard let executable else { return nil }
+        let escaped = executable.path.replacingOccurrences(of: "'", with: "'\\''")
+        let settings = ["statusLine": ["type": "command", "command": "'\(escaped)' --capture-claude-quota"]]
+        guard let bytes = try? JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys]),
+              let text = String(data: bytes, encoding: .utf8) else { return nil }
+        return text
+    }
+
     static func decode(_ data: Data, at date: Date) throws -> ProviderQuota {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase

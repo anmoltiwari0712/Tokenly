@@ -126,3 +126,22 @@ extension UsageReport {
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }
+
+extension UsageTotals {
+    static let workspaceCSVColumns = ["Recorded tokens", "Input tokens", "Output tokens", "Responses", "Cached input (%)",
+                                      "Est. API value (USD)", "USD-priced responses"]
+
+    var workspaceCSVFields: [String] {
+        let cachedShare: String
+        if let cached = cachedInput.value, let input = knownInputTokens, input > 0 {
+            cachedShare = String(100 * Double(cached) / Double(input))
+        } else {
+            cachedShare = ""
+        }
+        let estimate = estimatedCosts["USD"]
+        return [knownTokens.map(String.init) ?? "", knownInputTokens.map(String.init) ?? "",
+                output.value.map(String.init) ?? "", String(requestCount), cachedShare,
+                estimate.map { NSDecimalNumber(decimal: $0.amount).stringValue } ?? "",
+                String(estimate?.recordedRequests ?? 0)]
+    }
+}

@@ -3,7 +3,7 @@ import Observation
 
 struct RecordedOverview: Sendable {
     struct Period: Sendable {
-        let tokens: Int
+        let tokens: Int64?
         let requests: Int
         let actualCosts: [String: CurrencyTotal]
         let today: Date
@@ -24,7 +24,7 @@ struct RecordedOverview: Sendable {
                 try Task.checkCancellation()
                 try totals.add(record)
             }
-            periods[range] = Period(tokens: Int(totals.knownTokens ?? 0), requests: totals.requestCount,
+            periods[range] = Period(tokens: totals.knownTokens, requests: totals.requestCount,
                                     actualCosts: totals.actualCosts, today: today)
         }
         return Self(periods: periods)

@@ -3,6 +3,19 @@ import AppKit
 import Observation
 import UniformTypeIdentifiers
 
+enum ExportRows: Equatable {
+    case sessions([ProjectSessionKey])
+    case models([ProjectModelKey])
+    case projects([ProjectSelection])
+}
+
+struct ExportRowsPreference: PreferenceKey {
+    static let defaultValue: ExportRows? = nil
+    static func reduce(value: inout ExportRows?, nextValue: () -> ExportRows?) {
+        value = nextValue() ?? value
+    }
+}
+
 // MARK: - Observable Application Store
 
 @MainActor
@@ -18,13 +31,80 @@ final class TokenlyStore {
         }
         return true
     }()
-    var countdownOffsetSec: Int = 0
-    var lastRefreshedLabel: String = "26 Nov 2026 at 11:25 AM"
+    private(set) var now = Date.now
+    private var day = Calendar.current.startOfDay(for: .now)
+    struct Query: Equatable {
+        let range: TokenlyRange
+        let agent: TokenlyAgentId?
+        let calendar: Calendar
+        let today: Date
+        let revision: Int
 
-    var providers: [ProviderStatus] = TokenlySampleData.providers
-    var upcomingResets: [UpcomingResetItem] = TokenlySampleData.upcomingResets
-    var sessions: [SessionEntry] = TokenlySampleData.sessions
-    var models: [ModelUsageEntry] = TokenlySampleData.models
+        var start: Date? {
+            range == .all ? nil : calendar.date(byAdding: .day, value: 1 - range.overviewRange.dayCount, to: today)
+        }
+    }
+
+    var query: Query {
+        let calendar = Calendar.current
+        return Query(range: range, agent: agentFilter, calendar: calendar,
+                     today: day, revision: projectModel?.financeRevision ?? 0)
+    }
+
+    private(set) var workspace: WorkspaceAnalytics?
+    private(set) var readFailed = false
+    private var loadedQuery: Query?
+    var readStatus: String? {
+        if readFailed { return "Couldn’t read recorded usage" }
+        return workspace == nil ? "Loading recorded usage…" : nil
+    }
+
+    private(set) var sessions: [SessionEntry] = []
+    private(set) var models: [ModelUsageEntry] = []
+    var totals: UsageTotals { workspace?.usage.totals ?? UsageTotals() }
+
+    func load(_ query: Query) async {
+        if loadedQuery?.range != query.range || loadedQuery?.agent != query.agent ||
+            loadedQuery?.today != query.today || loadedQuery?.calendar != query.calendar {
+            workspace = nil
+            sessions = []
+            models = []
+        }
+        readFailed = false
+        do {
+            let repository = try await SQLiteUsageRepository.open()
+            let result = try await repository.workspaceAnalytics(provider: query.agent?.providerID, starting: query.start,
+                                                                 through: .now, hourly: query.range == .today, calendar: query.calendar)
+            try Task.checkCancellation()
+            guard self.query == query else { return }
+            loadedQuery = query
+            apply(result)
+        } catch {
+            if !Task.isCancelled && self.query == query {
+                readFailed = true
+                workspace = nil
+                sessions = []
+                models = []
+            }
+        }
+    }
+
+    func apply(_ result: WorkspaceAnalytics) {
+        sessions = result.sessions.values.sorted {
+            $0.last == $1.last ? ($0.id.provider.rawValue, $0.id.session) < ($1.id.provider.rawValue, $1.id.session) : $0.last > $1.last
+        }.map { session in
+            let projects = result.sessionProjects[session.id, default: []].map(result.projectName).sorted()
+            return SessionEntry(report: session, project: projects.joined(separator: ", "))
+        }
+        models = result.models.map { id, usage in
+            ModelUsageEntry(id: id, totals: usage.totals,
+                            sharePct: TokenlyFormat.percentage(usage.totals.knownTokens, of: result.usage.totals.knownTokens))
+        }.sorted {
+            let lhs = $0.totals.knownTokens ?? -1, rhs = $1.totals.knownTokens ?? -1
+            return lhs == rhs ? ($0.model, $0.agentId.rawValue) < ($1.model, $1.agentId.rawValue) : lhs > rhs
+        }
+        workspace = result
+    }
 
     private(set) weak var quotaMonitor: QuotaMonitor?
     private(set) weak var usage: UsageOverviewModel?
@@ -39,7 +119,9 @@ final class TokenlyStore {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled, let self else { break }
-                self.countdownOffsetSec += 1
+                self.now = .now
+                let day = Calendar.current.startOfDay(for: self.now)
+                if day != self.day { self.day = day }
             }
         }
     }
@@ -65,7 +147,6 @@ final class TokenlyStore {
         self.projectModel = projects
         self.billing = billing
         self.access = access
-        syncFromEngines()
     }
 
     var projects: [ProjectDirectoryEntry] {
@@ -81,109 +162,62 @@ final class TokenlyStore {
         isDarkMode ? .dark : .light
     }
 
-    var fiveHourRemainingSeconds: Int {
-        max(0, 4 * 3600 + 56 * 60 + 54 - countdownOffsetSec)
+    private var quotaSnapshot: QuotaSnapshot { quotaMonitor?.snapshot ?? .unavailable }
+    var lastRefreshedLabel: String {
+        quotaSnapshot.providers.map(\.updatedAt).max()?.formatted(date: .abbreviated, time: .shortened) ?? "Unavailable"
     }
 
-    func refreshQuotas() {
-        quotaMonitor?.refresh()
-        let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm a"
-        lastRefreshedLabel = "Today at \(formatter.string(from: Date()))"
-        syncFromEngines()
-    }
+    var nextReset: String { upcomingResets.first?.resetText ?? "Unavailable" }
 
-    func syncFromEngines() {
-        guard let quotaMonitor, let usage else { return }
-        let snapshot = quotaMonitor.snapshot
-
-        // 1. Quotas & Providers
-        var updatedProviders: [ProviderStatus] = []
-        for agent in TokenlyAgentId.allCases {
-            let pId = agent.providerID
-            let quota = snapshot.quota(for: pId)
-            let primaryWin = quota?.tightestWindow
-            let remaining = primaryWin.flatMap { quota?.remaining(for: $0, at: .now) } ?? 99.0
-            let consumed = 100.0 - remaining
-            let resetsAt = primaryWin?.resetsAt
-            let countdown = resetsAt.map { max(0, Int($0.timeIntervalSinceNow)) }
-            let resetLabel: String = {
-                if let countdown {
-                    return "Resets in " + TokenlyFormat.countdown(countdown)
-                }
-                return resetsAt.map { "Resets " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "Rolling window"
-            }()
-
-            let primaryWindowObj = primaryWin.map { win in
-                ProviderQuotaWindow(
-                    id: String(describing: win.id),
-                    label: win.title,
-                    remainingPct: remaining,
-                    consumedPct: consumed,
-                    resetLabel: resetLabel,
-                    countdownSeconds: countdown
-                )
-            }
-
-            let otherWindows: [ProviderQuotaWindow] = (quota?.windows.filter { $0.id != primaryWin?.id } ?? []).map { win in
-                let winRemaining = quota?.remaining(for: win, at: .now) ?? 100.0
-                let winResets = win.resetsAt
-                let winCountdown = winResets.map { max(0, Int($0.timeIntervalSinceNow)) }
-                let winLabel = winResets.map { _ in "Resets in " + TokenlyFormat.countdown(winCountdown ?? 0) } ?? "Rolling window"
-                return ProviderQuotaWindow(
-                    id: String(describing: win.id),
-                    label: win.title,
-                    remainingPct: winRemaining,
-                    consumedPct: 100.0 - winRemaining,
-                    resetLabel: winLabel,
-                    countdownSeconds: winCountdown
-                )
-            }
-
-            let recordedTokensM = (usage.recordedUsage(for: pId)?.tokens).map { Double($0) / 1_000_000.0 } ?? 0.0
-
-            let status: ProviderHealthStatus = {
-                if primaryWindowObj != nil { return .healthy }
-                if pId == .claudeCode || pId == .geminiCLI { return .unconfigured }
-                return .healthy
-            }()
-
-            updatedProviders.append(ProviderStatus(
-                id: agent,
-                name: agent.displayName,
-                status: status,
-                observedAt: "Synced just now",
-                primaryWindow: primaryWindowObj,
-                otherWindows: otherWindows,
-                lifetimeTokensM: max(recordedTokensM, 0),
-                setupHint: nil,
-                setupActionLabel: nil,
-                setupCommand: nil,
-                statusNote: nil
-            ))
-        }
-        if !updatedProviders.isEmpty && updatedProviders.contains(where: { $0.primaryWindow != nil }) {
-            self.providers = updatedProviders
-        }
-
-        // 2. Upcoming Resets
-        var resets: [UpcomingResetItem] = []
-        for p in self.providers {
-            if let win = p.primaryWindow, let count = win.countdownSeconds {
-                resets.append(UpcomingResetItem(
-                    id: "\(p.id.rawValue)-\(win.id)",
-                    agentId: p.id,
-                    agentName: p.name,
-                    windowLabel: win.label,
-                    resetText: win.resetLabel,
-                    countdownSeconds: count
-                ))
-            }
-        }
-        if !resets.isEmpty {
-            self.upcomingResets = resets.sorted { ($0.countdownSeconds ?? 0) < ($1.countdownSeconds ?? 0) }
+    var upcomingResets: [UpcomingResetItem] {
+        quotaSnapshot.upcomingResets(after: now).map { item in
+            let agent = TokenlyAgentId(item.provider)
+            let seconds = Int(item.reset.timeIntervalSince(now))
+            return UpcomingResetItem(id: "\(agent.id)-\(item.window.id)", agentId: agent, agentName: agent.displayName,
+                                     windowLabel: item.window.title, resetText: TokenlyFormat.countdown(seconds), countdownSeconds: seconds)
         }
     }
+
+    let claudeSetup = ClaudeQuotaCapture.setupJSON()
+
+    var providers: [ProviderStatus] {
+        TokenlyAgentId.allCases.map { agent in
+            let quota = quotaSnapshot.quota(for: agent.providerID)
+            let windows: [ProviderQuotaWindow] = (quota?.windows ?? []).compactMap { window in
+                guard let remaining = quota?.remaining(for: window, at: now) else { return nil }
+                let seconds = window.resetsAt.map { Int($0.timeIntervalSince(now)) }
+                return ProviderQuotaWindow(id: String(describing: window.id), label: window.title,
+                                           remainingPct: remaining, consumedPct: 100 - remaining,
+                                           resetLabel: seconds.map { "Resets in " + TokenlyFormat.countdown($0) } ?? "Reset unavailable",
+                                           countdownSeconds: seconds)
+            }.sorted { $0.remainingPct < $1.remainingPct }
+            let primary = windows.first
+            let status = quota?.status(for: quota?.tightestWindow, at: now) ?? .unavailable
+            let setup = agent == .claudeCode ? claudeSetup : agent == .geminiCli ? "/stats model" : nil
+            let lifetime = usage?.recordedUsage(for: agent.providerID)
+            let lifetimeLabel: String
+            if let tokens = lifetime?.tokens {
+                lifetimeLabel = TokenlyFormat.count(tokens) + " lifetime tokens"
+            } else if lifetime?.requests == 0 {
+                lifetimeLabel = "No recorded usage"
+            } else {
+                lifetimeLabel = "Lifetime tokens unavailable"
+            }
+            return ProviderStatus(id: agent, name: agent.displayName,
+                                  status: primary.map { window in
+                                      if window.remainingPct == 0 { return .exhausted }
+                                      return window.remainingPct <= Double(quota?.warningPercent ?? 20) ? .nearLimit : .healthy
+                                  } ?? status,
+                                  observedAt: quota.map { "Observed " + $0.updatedAt.formatted(date: .abbreviated, time: .shortened) },
+                                  primaryWindow: primary, otherWindows: Array(windows.dropFirst()),
+                                  lifetimeLabel: lifetimeLabel,
+                                  setupHint: agent == .geminiCli ? "Check quota inside Gemini CLI" : agent == .claudeCode ? "Claude Code status line settings" : nil,
+                                  setupActionLabel: agent == .claudeCode ? "Copy status line settings" : "Copy /stats command",
+                                  setupCommand: setup, statusNote: quotaMonitor?.refreshIssues[agent.providerID])
+        }
+    }
+
+    func refreshQuotas() { quotaMonitor?.refresh() }
 
     func viewAgentUsage(_ agent: TokenlyAgentId) {
         agentFilter = agent
@@ -201,73 +235,72 @@ final class TokenlyStore {
         NSPasteboard.general.setString(string, forType: .string)
     }
 
-    func exportCurrentViewCsv() {
+    var visibleExportRows: ExportRows?
+
+    var canExport: Bool {
         switch activePage {
-        case .projects:
-            exportProjectsCsv()
-        case .activity:
-            exportSessionsCsv()
+        case .providers: return true
+        case .projects: return projectModel?.selection == nil ? projectModel?.directory != nil : projectModel?.reports != nil
+        default: return workspace != nil
+        }
+    }
+
+    func exportCurrentViewCsv() {
+        switch (activePage, visibleExportRows) {
+        case (.activity, .sessions(let keys)):
+            let lookup = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+            exportSessionsCsv(keys.compactMap { lookup[$0] })
+        case (.models, .models(let keys)):
+            let lookup = Dictionary(uniqueKeysWithValues: models.map { ($0.id, $0) })
+            exportModelsCsv(keys.compactMap { lookup[$0] })
+        case (.projects, .projects(let keys)):
+            let lookup = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0) })
+            exportProjectsCsv(keys.compactMap { lookup[$0] })
+        case (.projects, _):
+            if let projectModel, let selected = projectModel.selection {
+                let report = projectModel.reports?.reports[selected]
+                saveCsv(filename: "tokenly-project-detail.csv", headers: ["Agent"] + UsageTotals.workspaceCSVColumns,
+                        rows: (report?.providers ?? [:]).sorted { $0.key.rawValue < $1.key.rawValue }.map {
+                            [TokenlyAgentId($0.key).displayName] + $0.value.totals.workspaceCSVFields
+                        })
+            } else { exportProjectsCsv() }
+        case (.activity, _): exportSessionsCsv()
+        case (.models, _): exportModelsCsv()
+        case (.providers, _):
+            let rows = providers.filter { providerExportFilter == nil || $0.id == providerExportFilter }.flatMap { provider -> [[String]] in
+                let windows = [provider.primaryWindow].compactMap { $0 } + provider.otherWindows
+                if windows.isEmpty { return [[provider.name, "", "Unavailable", ""]] }
+                return windows.map { [provider.name, $0.label, String($0.remainingPct), $0.resetLabel] }
+            }
+            saveCsv(filename: "tokenly-quotas.csv", headers: ["Agent", "Window", "Remaining (%)", "Reset"], rows: rows)
         default:
-            exportModelsCsv()
+            let agents = (workspace?.agents ?? [:]).sorted { $0.key.rawValue < $1.key.rawValue }
+            saveCsv(filename: "tokenly-usage-\(range.rawValue).csv", headers: ["Agent"] + UsageTotals.workspaceCSVColumns,
+                    rows: agents.map { [TokenlyAgentId($0.key).displayName] + $0.value.totals.workspaceCSVFields })
         }
     }
 
-    func exportModelsCsv() {
-        let headers = ["Model", "Agent", "Tokens (M)", "Share (%)", "Responses", "Cached Input (%)", "Est. API Value (USD)"]
-        let rows = models.map { m in
-            [
-                m.model,
-                m.agentId.displayName,
-                String(m.tokensM),
-                String(m.sharePct),
-                String(m.responses),
-                String(m.cachedInputPct),
-                m.estApiValueUsd.map { String($0) } ?? "Unavailable"
-            ]
-        }
-        saveCsv(filename: "tokenly-\(activePage.rawValue)-\(range.rawValue).csv", headers: headers, rows: rows)
+    var providerExportFilter: TokenlyAgentId?
+
+    @discardableResult func exportModelsCsv(_ entries: [ModelUsageEntry]? = nil) -> Bool {
+        saveCsv(filename: "tokenly-models-\(range.rawValue).csv", headers: ["Model", "Agent", "Share (%)"] + UsageTotals.workspaceCSVColumns,
+                rows: (entries ?? models).map { [$0.model, $0.agentId.displayName, $0.sharePct.map { String($0) } ?? ""] + $0.totals.workspaceCSVFields })
     }
 
-    func exportProjectsCsv() {
-        let headers = ["Project", "Agents", "Last Active", "Recorded Tokens (M)", "Input (M)", "Output (K)", "Est. API Value (USD)"]
-        let rows = projects.map { project in
-            let activity = project.activity
-            let totals = activity.totals
-            let agents = TokenlyAgentId.allCases.filter { activity.providers.contains($0.providerID) }
-            let recorded = totals.knownTokens.map { String(Double($0) / 1_000_000) }
-            let input = totals.knownInputTokens.map { String(Double($0) / 1_000_000) }
-            let output = totals.output.value.map { String(Double($0) / 1_000) }
-            let estimated = totals.estimatedCosts["USD"].map { NSDecimalNumber(decimal: $0.amount).stringValue }
-            return [
-                project.name,
-                agents.map(\.displayName).joined(separator: ", "),
-                activity.lastActivity?.formatted(date: .abbreviated, time: .omitted) ?? "Unavailable",
-                recorded ?? "Unavailable",
-                input ?? "Unavailable",
-                output ?? "Unavailable",
-                estimated ?? "Unavailable"
-            ]
-        }
-        saveCsv(filename: "tokenly-projects.csv", headers: headers, rows: rows)
+    @discardableResult func exportProjectsCsv(_ entries: [ProjectDirectoryEntry]? = nil) -> Bool {
+        saveCsv(filename: "tokenly-projects-all-time.csv", headers: ["Project", "Agents", "Last active"] + UsageTotals.workspaceCSVColumns,
+                rows: (entries ?? projects).map { project in
+                    let names = TokenlyAgentId.allCases.filter { project.activity.providers.contains($0.providerID) }.map(\.displayName)
+                    return [project.name, names.joined(separator: ", "), project.activity.lastActivity?.ISO8601Format() ?? ""] + project.activity.totals.workspaceCSVFields
+                })
     }
 
-    func exportSessionsCsv() {
-        let headers = ["Project", "Agent", "Model", "Last Active", "Tokens (M)", "Responses", "Est. API Value (USD)"]
-        let rows = sessions.map { s in
-            [
-                s.project,
-                s.agentId.displayName,
-                s.model,
-                s.lastActive,
-                String(s.tokensM),
-                String(s.responses),
-                s.estApiValueUsd.map { String($0) } ?? "Unavailable"
-            ]
-        }
-        saveCsv(filename: "tokenly-sessions-7d.csv", headers: headers, rows: rows)
+    @discardableResult func exportSessionsCsv(_ entries: [SessionEntry]? = nil) -> Bool {
+        saveCsv(filename: "tokenly-sessions-\(range.rawValue).csv", headers: ["Project", "Agent", "Model", "Last active"] + UsageTotals.workspaceCSVColumns,
+                rows: (entries ?? sessions).map { [$0.project, $0.agentId.displayName, $0.model, $0.report.last.ISO8601Format()] + $0.totals.workspaceCSVFields })
     }
 
-    private func saveCsv(filename: String, headers: [String], rows: [[String]]) {
+    @discardableResult private func saveCsv(filename: String, headers: [String], rows: [[String]]) -> Bool {
         func escape(_ value: String) -> String {
             "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\""
         }
@@ -278,8 +311,13 @@ final class TokenlyStore {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = filename
         panel.allowedContentTypes = [.commaSeparatedText]
-        if panel.runModal() == .OK, let url = panel.url {
-            try? csvString.write(to: url, atomically: true, encoding: .utf8)
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        do {
+            try csvString.write(to: url, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            NSAlert(error: error).runModal()
+            return false
         }
     }
 }

@@ -427,11 +427,7 @@ struct QuotaPanel: View {
     }
 
     private func copyClaudeSetup() {
-        guard let executable = Bundle.main.executableURL else { return }
-        let escaped = executable.path.replacingOccurrences(of: "'", with: "'\\''")
-        let settings = ["statusLine": ["type": "command", "command": "'\(escaped)' --capture-claude-quota"]]
-        guard let bytes = try? JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: bytes, encoding: .utf8) else { return }
+        guard let text = ClaudeQuotaCapture.setupJSON() else { return }
         NSPasteboard.general.clearContents()
         copiedClaudeSetup = NSPasteboard.general.setString(text, forType: .string)
     }

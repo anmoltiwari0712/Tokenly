@@ -177,13 +177,6 @@ enum ChartStyleMode: String, CaseIterable, Identifiable {
 
 // MARK: - Domain Models
 
-enum ProviderHealthStatus: String, Codable {
-    case healthy
-    case warning
-    case unconfigured
-    case cliCheck
-}
-
 struct ProviderQuotaWindow: Identifiable, Hashable, Codable {
     let id: String
     let label: String
@@ -193,14 +186,14 @@ struct ProviderQuotaWindow: Identifiable, Hashable, Codable {
     let countdownSeconds: Int?
 }
 
-struct ProviderStatus: Identifiable, Hashable, Codable {
+struct ProviderStatus: Identifiable {
     let id: TokenlyAgentId
     let name: String
-    let status: ProviderHealthStatus
+    let status: QuotaStatus
     let observedAt: String?
     let primaryWindow: ProviderQuotaWindow?
     let otherWindows: [ProviderQuotaWindow]
-    let lifetimeTokensM: Double
+    let lifetimeLabel: String
     let setupHint: String?
     let setupActionLabel: String?
     let setupCommand: String?
@@ -216,48 +209,59 @@ struct UpcomingResetItem: Identifiable, Hashable, Codable {
     let countdownSeconds: Int?
 }
 
-struct DailyAgentPoint: Identifiable, Hashable, Codable {
-    var id: String { "\(dayShort)-\(dateLabel)" }
-    let dayShort: String
-    let dateLabel: String
-    let codexM: Double
-    let antigravityM: Double
-    let claudeCodeM: Double
-    let geminiCliM: Double
-    let totalM: Double
-    let estCostUsd: Double
-    let responses: Int
-}
-
-struct SessionEntry: Identifiable, Hashable, Codable {
-    let id: String
+struct SessionEntry: Identifiable {
+    let report: ProjectSessionReport
     let project: String
-    let agentId: TokenlyAgentId
-    let model: String
-    let dayShort: String
-    let lastActive: String
-    let tokensM: Double
-    let responses: Int
-    let estApiValueUsd: Double?
-    let isPartialValue: Bool
-    let cacheSharePct: Double
-    let avgTokensPerResponseK: Double
+    var id: ProjectSessionKey { report.id }
+    var agentId: TokenlyAgentId { TokenlyAgentId(id.provider) }
+    var model: String { report.models.isEmpty ? "Unknown model" : report.models.sorted().joined(separator: ", ") }
+    var lastActive: String { report.last.formatted(date: .abbreviated, time: .shortened) }
+    var totals: UsageTotals { report.usage.totals }
+    var responses: Int { totals.requestCount }
+    var estApiValueUsd: Double? { totals.usdEstimate }
+    var isPartialValue: Bool { totals.partiallyPriced }
 }
 
-struct ModelUsageEntry: Identifiable, Hashable, Codable {
-    let id: String
-    let model: String
-    let agentId: TokenlyAgentId
-    let tokensM: Double
-    let sharePct: Double
-    let responses: Int
-    let cachedInputPct: Double
-    let estApiValueUsd: Double?
+struct ModelUsageEntry: Identifiable {
+    let id: ProjectModelKey
+    let totals: UsageTotals
+    let sharePct: Double?
+    var tokensM: Double { Double(totals.knownTokens ?? 0) / 1_000_000 }
+    var model: String { id.model ?? "Unknown model" }
+    var agentId: TokenlyAgentId { TokenlyAgentId(id.provider) }
+    var responses: Int { totals.requestCount }
+    var estApiValueUsd: Double? { totals.usdEstimate }
+}
+
+extension UsageTotals {
+    var usdEstimate: Double? { estimatedCosts["USD"].map { NSDecimalNumber(decimal: $0.amount).doubleValue } }
+    var partiallyPriced: Bool { (estimatedCosts["USD"]?.recordedRequests ?? 0) < requestCount }
+    var cachePercent: Double? { TokenlyFormat.percentage(cachedInput.value, of: knownInputTokens) }
+    var recordedCharges: String {
+        guard !actualCosts.isEmpty else { return "Unavailable" }
+        return actualCosts.sorted { $0.key < $1.key }.map { code, cost in
+            cost.amount.formatted(.currency(code: code)) + " " + code
+        }.joined(separator: ", ")
+    }
 }
 
 // MARK: - Formatters
 
 enum TokenlyFormat {
+    static func count(_ value: Int64?) -> String {
+        guard let value else { return "—" }
+        return value < 1_000 ? value.formatted() : volume(Double(value) / 1_000_000)
+    }
+
+    static func percentage(_ part: Int64?, of whole: Int64?) -> Double? {
+        guard let part, let whole, whole > 0 else { return nil }
+        return Double(part) * 100 / Double(whole)
+    }
+
+    static func percent(_ value: Double?) -> String {
+        value.map { ($0 / 100).formatted(.percent.precision(.fractionLength(0...1))) } ?? "—"
+    }
+
     static func volume(_ millions: Double) -> String {
         if millions == 0 { return "0" }
         if millions < 1 {

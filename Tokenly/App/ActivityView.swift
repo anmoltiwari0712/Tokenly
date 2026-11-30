@@ -5,29 +5,42 @@ struct ActivityView: View {
     @Bindable var store: TokenlyStore
 
     @State private var searchText = ""
-    @State private var agentFilter: TokenlyAgentId? = nil
-    @State private var selectedDay: String? = nil
+    @State private var selectedDay: Date? = nil
     @State private var sortKey: SessionSortKey = .recent
     @State private var sortAscending = false
-    @State private var activeSessionId: String? = nil
+    @State private var activeSessionId: ProjectSessionKey? = nil
 
     private enum SessionSortKey {
         case recent, tokens, responses, value
     }
 
-    private var heatmapDays: [DailyAgentPoint] {
-        TokenlySampleData.daily7dSeries
+    private struct SessionDay: Identifiable {
+        let id: Date
+        let tokens: Int64?
     }
 
-    private var maxDayM: Double {
-        max(heatmapDays.map(\.totalM).max() ?? 1, 1)
+    private var heatmapDays: [SessionDay] {
+        let calendar = store.query.calendar
+        let grouped = Dictionary(grouping: store.sessions) { calendar.startOfDay(for: $0.report.last) }
+        let dates: [Date]
+        if store.range == .all {
+            dates = grouped.keys.sorted()
+        } else {
+            dates = (0..<store.range.overviewRange.dayCount).reversed().compactMap {
+                calendar.date(byAdding: .day, value: -$0, to: store.query.today)
+            }
+        }
+        return dates.map { date in
+            let counts = grouped[date]?.compactMap { $0.totals.knownTokens }
+            let tokens: Int64? = counts?.isEmpty == true ? nil : counts?.reduce(0, +) ?? 0
+            return SessionDay(id: date, tokens: tokens)
+        }
     }
 
     private var filteredSessions: [SessionEntry] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let base = store.sessions.filter { session in
-            if let agentFilter, session.agentId != agentFilter { return false }
-            if let selectedDay, session.dayShort != selectedDay { return false }
+            if let selectedDay, !Calendar.current.isDate(session.report.last, inSameDayAs: selectedDay) { return false }
             if q.isEmpty { return true }
             return session.project.lowercased().contains(q)
                 || session.model.lowercased().contains(q)
@@ -40,7 +53,7 @@ struct ActivityView: View {
             let right: Double
             switch sortKey {
             case .recent: return false
-            case .tokens: (left, right) = (a.tokensM, b.tokensM)
+            case .tokens: (left, right) = (Double(a.totals.knownTokens ?? -1), Double(b.totals.knownTokens ?? -1))
             case .responses: (left, right) = (Double(a.responses), Double(b.responses))
             case .value: (left, right) = (a.estApiValueUsd ?? -1, b.estApiValueUsd ?? -1)
             }
@@ -54,7 +67,7 @@ struct ActivityView: View {
     }
 
     private var activeAgentTint: Color {
-        agentFilter?.tint(for: colorScheme) ?? TokenlyPalette.green
+        store.agentFilter?.tint(for: colorScheme) ?? TokenlyPalette.green
     }
 
     var body: some View {
@@ -65,18 +78,18 @@ struct ActivityView: View {
                     Text("Session activity")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(TokenlyPalette.textPrimary)
-                    Text("Explore sessions by project, model, day, or coding agent")
+                    Text(store.readStatus ?? "Explore sessions by project, model, day, or coding agent")
                         .font(.system(size: 13))
                         .foregroundStyle(TokenlyPalette.textSecondary)
                 }
             } actions: {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
-                        TokenlyAgentMenuPicker(selection: $agentFilter)
+                        TokenlyAgentMenuPicker(selection: $store.agentFilter)
                         RangeSegmentedPicker(selection: $store.range)
                     }.fixedSize()
                     VStack(alignment: .leading, spacing: 8) {
-                        TokenlyAgentMenuPicker(selection: $agentFilter)
+                        TokenlyAgentMenuPicker(selection: $store.agentFilter)
                         RangeSegmentedPicker(selection: $store.range)
                     }
                 }
@@ -89,7 +102,7 @@ struct ActivityView: View {
                         Text("Activity heatmap")
                             .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(TokenlyPalette.textPrimary)
-                        Text(selectedDay.map { "Sessions last active on " + $0 + " · Select again to clear" }
+                        Text(selectedDay.map { "Sessions last active on " + $0.formatted(date: .abbreviated, time: .omitted) + " · Select again to clear" }
                              ?? "Select a day to filter sessions")
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
@@ -110,22 +123,24 @@ struct ActivityView: View {
                     .foregroundStyle(TokenlyPalette.textMuted)
                 }
 
+                let days = heatmapDays
+                let peak = max(days.compactMap(\.tokens).max() ?? 0, 1)
                 TokenlyCardGrid(minimumColumnWidth: 76, maximumColumns: 7, spacing: 8) {
-                    ForEach(heatmapDays) { day in
-                        let ratio = day.totalM / maxDayM
-                        let isPicked = selectedDay == day.dayShort
-                        let alpha = day.totalM == 0 ? 0.0 : (0.16 + ratio * 0.78)
+                    ForEach(days) { day in
+                        let ratio = Double(day.tokens ?? 0) / Double(peak)
+                        let isPicked = selectedDay == day.id
+                        let alpha = ratio == 0 ? 0.0 : (0.16 + ratio * 0.78)
 
                         Button {
-                            selectedDay = (selectedDay == day.dayShort) ? nil : day.dayShort
+                            selectedDay = (selectedDay == day.id) ? nil : day.id
                         } label: {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
-                                    Text(day.dayShort)
+                                    Text(day.id.formatted(.dateTime.weekday(.abbreviated)))
                                         .font(.system(size: 11.5, weight: .medium))
                                         .foregroundStyle(TokenlyPalette.textPrimary)
                                     Spacer()
-                                    Text(day.dateLabel)
+                                    Text(day.id.formatted(.dateTime.month(.abbreviated).day()))
                                         .font(.system(size: 10, design: .monospaced))
                                         .foregroundStyle(TokenlyPalette.textMuted)
                                 }
@@ -133,12 +148,12 @@ struct ActivityView: View {
                                 RoundedRectangle(cornerRadius: 3).fill(TokenlyPalette.track)
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 3).fill(activeAgentTint.opacity(alpha))
-                                            .tokenlyBarFill(day.totalM > 0 ? 1 : 0)
+                                            .tokenlyBarFill(ratio > 0 ? 1 : 0)
                                     }
                                     .frame(height: 12)
                                     .accessibilityHidden(true)
 
-                                Text(TokenlyFormat.volume(day.totalM))
+                                Text(TokenlyFormat.count(day.tokens))
                                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                                     .monospacedDigit()
                                     .foregroundStyle(TokenlyPalette.textPrimary)
@@ -213,6 +228,8 @@ struct ActivityView: View {
                 activeSessionId = store.sessions.first?.id
             }
         }
+        .preference(key: ExportRowsPreference.self, value: .sessions(filteredSessions.map(\.id)))
+        .onChange(of: store.range) { selectedDay = nil }
         .onChange(of: store.activitySearchSeed) { _, newValue in
             if !newValue.isEmpty {
                 searchText = newValue
@@ -224,13 +241,13 @@ struct ActivityView: View {
         VStack(spacing: 0) {
             if filteredSessions.isEmpty {
                 VStack(spacing: 12) {
-                    Text("No sessions match these filters")
+                    Text(store.readStatus ?? "No sessions match these filters")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(TokenlyPalette.textPrimary)
                     Button("Clear filters") {
                         searchText = ""
                         selectedDay = nil
-                        agentFilter = nil
+                        store.agentFilter = nil
                         store.activitySearchSeed = ""
                     }
                 }
@@ -281,7 +298,7 @@ struct ActivityView: View {
                                 .lineLimit(1)
                                 .frame(width: 126, alignment: .leading)
 
-                            Text(TokenlyFormat.volume(session.tokensM))
+                            Text(TokenlyFormat.count(session.totals.knownTokens))
                                 .font(.system(size: 12.5, weight: .medium, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.textPrimary)
@@ -355,19 +372,19 @@ struct ActivityView: View {
                 Divider().overlay(TokenlyPalette.divider)
 
                 VStack(spacing: 0) {
-                    inspectorRow("Recorded tokens", value: TokenlyFormat.volume(session.tokensM), highlight: false)
+                    inspectorRow("Recorded tokens", value: TokenlyFormat.count(session.totals.knownTokens), highlight: false)
                     Divider().overlay(TokenlyPalette.divider)
                     inspectorRow("Responses", value: session.responses.formatted(), highlight: false)
                     Divider().overlay(TokenlyPalette.divider)
-                    inspectorRow("Avg tokens / response", value: "\(String(format: "%.1f", session.avgTokensPerResponseK))K", highlight: false)
+                    inspectorRow("Avg tokens / response", value: TokenlyFormat.count(session.totals.knownTokens.map { $0 / Int64(max(session.responses, 1)) }), highlight: false)
                     Divider().overlay(TokenlyPalette.divider)
-                    inspectorRow("Cached input share", value: "\(String(format: "%.1f", session.cacheSharePct))%", highlight: true)
+                    inspectorRow("Cached input share", value: TokenlyFormat.percent(session.totals.cachePercent), highlight: true)
                     Divider().overlay(TokenlyPalette.divider)
                     inspectorRow("Est. API value", value: TokenlyFormat.usd(session.estApiValueUsd, isPartial: session.isPartialValue), highlight: false)
                 }
 
                 if session.project == "Unassigned" {
-                    Text("No Git root or workspace folder was captured for this session. Bind an Antigravity workspace rule in Settings to attribute future runs.")
+                    Text("No Git root or workspace folder was captured for this session. Use Projects to correct the session assignment.")
                         .font(.system(size: 12))
                         .foregroundStyle(TokenlyPalette.amber)
                         .padding(12)

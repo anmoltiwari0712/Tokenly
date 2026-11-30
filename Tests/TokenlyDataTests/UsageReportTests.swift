@@ -111,6 +111,33 @@ struct UsageReportTests {
         #expect(filtered.usage.totals.knownTokens == all.agents[.codex]?.totals.knownTokens)
     }
 
+    @Test func workspaceLedgersReconcileWithCatalogPricingAndEmptyHistory() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let repository = try await SQLiteUsageRepository.open(file: directory.appendingPathComponent("usage.sqlite"))
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let day = Calendar.current.startOfDay(for: now)
+        let empty = try await repository.workspaceAnalytics(provider: nil, starting: day, through: now, hourly: false, calendar: .current)
+        #expect(empty.sessions.isEmpty && empty.models.isEmpty && empty.projects.isEmpty)
+        #expect(empty.usage.totals.workspaceCSVFields == ["", "", "", "0", "", "", "0"])
+
+        let row = UsageRecord(providerID: .codex, modelID: "gpt-6.2-sol", projectID: nil, sessionID: "fixture",
+                              requestID: "r1", timestamp: now,
+                              tokens: TokenCounts(freshInput: 1_000_000, cachedInput: 2_000_000, cacheCreation: 1_000_000,
+                                                  output: 1_000_000, reasoning: 500_000),
+                              estimatedCost: nil, actualCost: nil, sourceID: "fixture", reliability: .verified)
+        _ = try await repository.ingest(UsageImportBatch(source: ImportSource(providerID: .codex, sourceID: "fixture"),
+            expectedCheckpoint: nil, nextCheckpoint: ImportCheckpoint(sourceVersion: "1", position: 1), records: [row]))
+        let result = try await repository.workspaceAnalytics(provider: .codex, starting: day, through: now, hourly: false, calendar: .current)
+        let expected = ["5000000", "4000000", "1000000", "1", "50.0", "14.7", "1"]
+        #expect(result.usage.totals.workspaceCSVFields == expected)
+        #expect(result.buckets[day]?.workspaceCSVFields == expected)
+        #expect(result.models.values.first?.totals.workspaceCSVFields == expected)
+        #expect(result.sessions.values.first?.usage.totals.workspaceCSVFields == expected)
+        #expect(result.projects[.unassigned]?.totals.workspaceCSVFields == expected)
+        #expect(result.projectProviders[.unassigned] == [.codex])
+    }
+
     @Test func highlightsOnlyFreshQuotaWindows() {
         let now = Date(timeIntervalSince1970: 100_000)
         let active = QuotaWindow(id: .primary, remainingPercent: 15, durationMinutes: 300,

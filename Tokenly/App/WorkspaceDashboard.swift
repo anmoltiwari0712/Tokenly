@@ -192,7 +192,7 @@ struct WorkspaceDashboard: View {
             if let period = usage.overview, usage.source.providerID != nil {
                 DisclosureGroup("Recorded token totals by period") {
                     ForEach(OverviewRange.allCases) { range in
-                        LabeledContent(range.rawValue, value: period.periods[range].map { numbers.exact(Int64($0.tokens)) } ?? "Unavailable")
+                        LabeledContent(range.rawValue, value: period.periods[range]?.tokens.map { numbers.exact($0) } ?? "Unavailable")
                     }
                 }.padding(16).dashboardSurface()
             }

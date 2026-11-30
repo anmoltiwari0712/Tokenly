@@ -5,7 +5,6 @@ struct ModelsView: View {
     @Bindable var store: TokenlyStore
 
     @State private var searchText = ""
-    @State private var agentFilter: TokenlyAgentId? = nil
     @State private var layoutMode: ModelsLayoutMode = .ledger
     @State private var sortKey: ModelSortKey = .tokens
     @State private var sortAscending = false
@@ -22,7 +21,6 @@ struct ModelsView: View {
     private var filteredModels: [ModelUsageEntry] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let base = store.models.filter { model in
-            if let agentFilter, model.agentId != agentFilter { return false }
             if q.isEmpty { return true }
             return model.model.lowercased().contains(q)
                 || model.agentId.displayName.lowercased().contains(q)
@@ -34,7 +32,7 @@ struct ModelsView: View {
             switch sortKey {
             case .tokens: (left, right) = (a.tokensM, b.tokensM)
             case .responses: (left, right) = (Double(a.responses), Double(b.responses))
-            case .cached: (left, right) = (a.cachedInputPct, b.cachedInputPct)
+            case .cached: (left, right) = (a.totals.cachePercent ?? -1, b.totals.cachePercent ?? -1)
             case .value: (left, right) = (a.estApiValueUsd ?? -1, b.estApiValueUsd ?? -1)
             }
             return sortAscending ? left < right : left > right
@@ -44,7 +42,7 @@ struct ModelsView: View {
     private var rankedModels: [ModelUsageEntry] { filteredModels.sorted { $0.tokensM > $1.tokensM } }
 
     private var maxTokensM: Double {
-        max(rankedModels.map(\.tokensM).max() ?? 1, 1)
+        max(rankedModels.map(\.tokensM).max() ?? 0, 0.000001)
     }
 
     private var restTokensM: Double {
@@ -59,7 +57,7 @@ struct ModelsView: View {
                     Text("Model usage")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(TokenlyPalette.textPrimary)
-                    Text("Compare recorded models, prompt cache reuse, and estimated API value across coding agents")
+                    Text(store.readStatus ?? "Compare recorded models, prompt cache reuse, and estimated API value across coding agents")
                         .font(.system(size: 13))
                         .foregroundStyle(TokenlyPalette.textSecondary)
                 }
@@ -110,16 +108,17 @@ struct ModelsView: View {
                 modelsComparisonTable
             }
         }
+        .preference(key: ExportRowsPreference.self, value: .models(filteredModels.map(\.id)))
     }
 
     private var agentAndRange: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
-                TokenlyAgentMenuPicker(selection: $agentFilter)
+                TokenlyAgentMenuPicker(selection: $store.agentFilter)
                 RangeSegmentedPicker(selection: $store.range)
             }.fixedSize()
             VStack(alignment: .leading, spacing: 8) {
-                TokenlyAgentMenuPicker(selection: $agentFilter)
+                TokenlyAgentMenuPicker(selection: $store.agentFilter)
                 RangeSegmentedPicker(selection: $store.range)
             }
         }
@@ -145,7 +144,7 @@ struct ModelsView: View {
 
             VStack(spacing: 16) {
                 if rankedModels.isEmpty {
-                    Text("No model usage matches these filters.").font(.callout).foregroundStyle(TokenlyPalette.textSecondary)
+                    Text(store.readStatus ?? "No model usage matches these filters.").font(.callout).foregroundStyle(TokenlyPalette.textSecondary)
                 }
                 ForEach(rankedModels.prefix(6)) { model in
                     VStack(spacing: 6) {
@@ -160,12 +159,12 @@ struct ModelsView: View {
                             }
                             Spacer()
                             HStack(spacing: 10) {
-                                let volume = TokenlyFormat.volume(model.tokensM)
+                                let volume = TokenlyFormat.count(model.totals.knownTokens)
                                 Text(volume).tokenlyMetricTransition(volume).fixedSize()
                                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
                                     .monospacedDigit()
                                     .foregroundStyle(TokenlyPalette.textPrimary)
-                                Text("\(model.sharePct.formatted(.number.precision(.fractionLength(0...1))))%")
+                                Text(TokenlyFormat.percent(model.sharePct))
                                     .font(.system(size: 12, design: .monospaced))
                                     .monospacedDigit()
                                     .frame(width: 44, alignment: .trailing)
@@ -194,6 +193,11 @@ struct ModelsView: View {
         .tokenlyCard()
     }
 
+    private var matrixAgents: [TokenlyAgentId] {
+        let agents = Set(filteredModels.map(\.agentId))
+        return TokenlyAgentId.allCases.filter(agents.contains)
+    }
+
     private var allocationMatrixSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -211,8 +215,9 @@ struct ModelsView: View {
             VStack(spacing: 6) {
                 HStack(spacing: 6) {
                     Text("Model").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Antigravity").frame(width: 130, alignment: .trailing)
-                    Text("Codex").frame(width: 130, alignment: .trailing)
+                    ForEach(matrixAgents) { agent in
+                        Text(agent.displayName).frame(width: 100, alignment: .trailing)
+                    }
                     Text("Cached Input").frame(width: 110, alignment: .trailing)
                     Text("Est. API Value").frame(width: 120, alignment: .trailing)
                 }
@@ -221,32 +226,19 @@ struct ModelsView: View {
                 .padding(.bottom, 4)
 
                 ForEach(rankedModels) { model in
-                    let agVal = model.agentId == .antigravity ? model.tokensM : 0
-                    let cdxVal = model.agentId == .codex ? model.tokensM : 0
-                    let agRatio = agVal / maxTokensM
-                    let cdxRatio = cdxVal / maxTokensM
-
                     HStack(spacing: 6) {
                         Text(model.model)
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(TokenlyPalette.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        matrixCell(
-                            value: agVal,
-                            ratio: agRatio,
-                            tint: TokenlyAgentId.antigravity.tint(for: colorScheme)
-                        )
-                        .frame(width: 130)
+                        ForEach(matrixAgents) { agent in
+                            let value = model.agentId == agent ? model.tokensM : 0
+                            matrixCell(value: value, ratio: value / maxTokensM, tint: agent.tint(for: colorScheme))
+                                .frame(width: 100)
+                        }
 
-                        matrixCell(
-                            value: cdxVal,
-                            ratio: cdxRatio,
-                            tint: TokenlyAgentId.codex.tint(for: colorScheme)
-                        )
-                        .frame(width: 130)
-
-                        Text("\(String(format: "%.1f", model.cachedInputPct))%")
+                        Text(TokenlyFormat.percent(model.totals.cachePercent))
                             .font(.system(size: 12, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textPrimary)
@@ -256,7 +248,7 @@ struct ModelsView: View {
                             .background(TokenlyPalette.surfaceMuted)
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
-                        Text(TokenlyFormat.usd(model.estApiValueUsd))
+                        Text(TokenlyFormat.usd(model.estApiValueUsd, isPartial: model.totals.partiallyPriced))
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(TokenlyPalette.textPrimary)
@@ -264,7 +256,7 @@ struct ModelsView: View {
                     }
                 }
             }
-            .tokenlyScrollableColumns(minWidth: 675)
+            .tokenlyScrollableColumns(minWidth: CGFloat(425 + 106 * matrixAgents.count))
         }
         .tokenlyCard()
     }
@@ -316,7 +308,7 @@ struct ModelsView: View {
                     AgentSwatchLabel(agentId: model.agentId, fontSize: 12)
                         .frame(width: 120, alignment: .leading)
 
-                    Text(TokenlyFormat.volume(model.tokensM))
+                    Text(TokenlyFormat.count(model.totals.knownTokens))
                         .font(.system(size: 12.5, weight: .medium, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(TokenlyPalette.textPrimary)
@@ -328,13 +320,13 @@ struct ModelsView: View {
                         .foregroundStyle(TokenlyPalette.textSecondary)
                         .frame(width: 110, alignment: .trailing)
 
-                    Text("\(String(format: "%.1f", model.cachedInputPct))%")
+                    Text(TokenlyFormat.percent(model.totals.cachePercent))
                         .font(.system(size: 12, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(TokenlyPalette.green)
                         .frame(width: 115, alignment: .trailing)
 
-                    Text(TokenlyFormat.usd(model.estApiValueUsd))
+                    Text(TokenlyFormat.usd(model.estApiValueUsd, isPartial: model.totals.partiallyPriced))
                         .font(.system(size: 12, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(TokenlyPalette.textPrimary)
