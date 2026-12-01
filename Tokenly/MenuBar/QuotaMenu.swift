@@ -2,6 +2,7 @@ import SwiftUI
 
 struct QuotaMenu: View {
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.colorScheme) private var colorScheme
 
     let monitor: QuotaMonitor
     var wakeController: AgentWakeController? = nil
@@ -13,17 +14,23 @@ struct QuotaMenu: View {
         VStack(alignment: .leading, spacing: 10) {
             commandHeader
 
-            ScrollView {
-                QuotaPanel(monitor: monitor, selectedAgent: .constant(nil))
-                    .padding(.trailing, 6)
+            VStack(spacing: 7) {
+                ForEach(ProviderID.allCases, id: \.self) { provider in
+                    CompactProviderMeterRow(
+                        provider: provider,
+                        quota: monitor.snapshot.quota(for: provider),
+                        now: monitor.indicatorDate,
+                        tint: TokenlyAgentId(rawValue: provider.rawValue)?.tint(for: colorScheme) ?? Color.accentColor
+                    )
+                }
             }
-            .frame(height: 360)
+
             Divider()
             actions
         }
         .padding(14)
         .controlSize(.small)
-        .frame(width: 350)
+        .frame(width: 332)
     }
 
     @ViewBuilder

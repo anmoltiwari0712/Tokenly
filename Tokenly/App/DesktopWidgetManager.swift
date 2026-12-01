@@ -20,10 +20,10 @@ enum DesktopWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var size: CGSize {
         switch self {
-        case .quotaStrip: CGSize(width: 280, height: 158)
+        case .quotaStrip: CGSize(width: 288, height: 118)
         case .keepAwakePill: CGSize(width: 268, height: 96)
-        case .todaySavings: CGSize(width: 268, height: 112)
-        case .focusCountdown: CGSize(width: 280, height: 112)
+        case .todaySavings: CGSize(width: 268, height: 108)
+        case .focusCountdown: CGSize(width: 280, height: 108)
         }
     }
 }
@@ -147,50 +147,66 @@ private struct DesktopWidgetCardView: View {
         }
         .padding(12)
         .frame(width: kind.size.width, height: kind.size.height, alignment: .topLeading)
-        .background(TokenlyPalette.surface.opacity(0.96), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background {
+            FrostedSurfaceEffect(material: .hudWindow)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(TokenlyPalette.border, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
         )
     }
 
     @ViewBuilder
     private var quotaStripContent: some View {
         let providers = store.providers
-        VStack(spacing: 7) {
+        HStack(spacing: 10) {
             ForEach(providers.prefix(4)) { provider in
-                HStack(spacing: 8) {
-                    Text(provider.name)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(TokenlyPalette.textPrimary)
-                        .frame(width: 78, alignment: .leading)
-                        .lineLimit(1)
+                let remaining = provider.primaryWindow?.remainingPct
+                let tint: Color = {
+                    guard let remaining else { return .secondary.opacity(0.4) }
+                    if remaining <= 10 { return .red }
+                    if remaining <= 25 { return .orange }
+                    return TokenlyPalette.green
+                }()
 
-                    if let primary = provider.primaryWindow {
-                        GeometryReader { geo in
-                            Capsule()
-                                .fill(TokenlyPalette.track)
-                                .overlay(alignment: .leading) {
-                                    Capsule()
-                                        .fill(primary.remainingPct <= 20 ? TokenlyPalette.amber : TokenlyPalette.green)
-                                        .frame(width: geo.size.width * min(1, max(0, primary.remainingPct / 100)))
-                                }
+                VStack(spacing: 5) {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.primary.opacity(0.12), lineWidth: 4)
+                        if let remaining {
+                            Circle()
+                                .trim(from: 0, to: min(1, max(0, remaining / 100)))
+                                .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                            Text("\(Int(remaining.rounded()))%")
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary)
+                        } else {
+                            Text("—")
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.tertiary)
                         }
-                        .frame(height: 6)
-
-                        Text("\(Int(primary.remainingPct.rounded()))%")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(TokenlyPalette.textPrimary)
-                            .frame(width: 34, alignment: .trailing)
-                    } else {
-                        Spacer()
-                        Text("—")
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(TokenlyPalette.textMuted)
                     }
+                    .frame(width: 42, height: 42)
+
+                    Text(shortProviderLabel(provider.name))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity)
             }
+        }
+    }
+
+    private func shortProviderLabel(_ name: String) -> String {
+        switch name {
+        case "Claude Code": "Claude"
+        case "Gemini CLI": "Gemini"
+        case "Antigravity": "Antigravity"
+        default: name
         }
     }
 
