@@ -27,6 +27,7 @@ struct UsageTotals: Equatable, Sendable {
     private(set) var reasoning = TokenTotal()
     private(set) var knownTokens: Int64?
     private(set) var estimatedCosts: [String: CurrencyTotal] = [:]
+    private(set) var cacheSavings: [String: CurrencyTotal] = [:]
     private(set) var actualCosts: [String: CurrencyTotal] = [:]
 
     var pricedRequests: Int { estimatedCosts.values.reduce(0) { $0 + $1.recordedRequests } }
@@ -55,6 +56,9 @@ struct UsageTotals: Equatable, Sendable {
 
         let estimate = record.estimatedCost ?? (includeCatalogEstimate ? PricingCatalog.estimate(record) : nil)
         try Self.add(estimate, to: &estimatedCosts)
+        if includeCatalogEstimate {
+            try Self.add(PricingCatalog.cacheSavings(record), to: &cacheSavings)
+        }
         try Self.add(record.actualCost, to: &actualCosts)
         requestCount += 1
     }

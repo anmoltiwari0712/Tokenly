@@ -97,7 +97,7 @@ final class ClaudeCodeImporterTests: UsageRepositoryTestCase {
                 .write(to: old)
             let contents = [assistant("msg_valid"), assistant("msg_bad", input: -1),
                             assistant("msg_conflict"), assistant("msg_conflict", input: 9),
-                            assistant("msg_sidechain", sidechain: true), assistant("msg_unknown", version: "3.0.0")]
+                            assistant("msg_sidechain", sidechain: true), assistant("msg_legacy", version: "2.0.50")]
                 .joined(separator: "\n") + "\n"
             try Data(contents.utf8).write(to: transcript)
             let nested = transcript.deletingPathExtension().appendingPathComponent("subagents", isDirectory: true)
@@ -111,6 +111,24 @@ final class ClaudeCodeImporterTests: UsageRepositoryTestCase {
             expectEqual(report.unsupportedFiles, 1)
             expectEqual(report.invalidRecords, 4)
             expectEqual(try await store.records(matching: UsageQuery()).map(\.requestID), ["msg_valid"])
+        }
+    }
+
+    #if !canImport(XCTest)
+    @Test
+    #endif
+    func testAcceptsFutureClaudeMajorAndMinorVersions() async throws {
+        try await withClaudeHome { home, transcript, store in
+            let contents = [
+                assistant("msg_v22", version: "2.2.0"),
+                assistant("msg_v30", version: "3.0.0")
+            ].joined(separator: "\n") + "\n"
+            try Data(contents.utf8).write(to: transcript)
+
+            let report = try await ClaudeCodeImporter().run(home: home, repository: store)
+            expectEqual(report.unsupportedFiles, 0)
+            expectEqual(report.inserted, 2)
+            expectEqual(try await store.records(matching: UsageQuery()).map(\.requestID), ["msg_v22", "msg_v30"])
         }
     }
 }

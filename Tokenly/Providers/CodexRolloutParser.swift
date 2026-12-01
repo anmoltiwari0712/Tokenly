@@ -63,7 +63,8 @@ struct CodexRolloutParser {
     mutating func readHeader(_ data: Data) -> Bool {
         guard let line = try? decoder.decode(Line.self, from: data), line.type == "session_meta",
               let details = payload(Session.self, from: data), details.modelProvider == "openai",
-              details.cliVersion == "0.171.0" || details.cliVersion.hasPrefix("0.171.0-") else { return false }
+              let parsedVersion = SemanticVersion.parse(details.cliVersion),
+              parsedVersion.isAtLeast(0, 171, 0) else { return false }
         session = details
         return true
     }
@@ -72,27 +73,76 @@ struct CodexRolloutParser {
         guard let session, let line = try? decoder.decode(Line.self, from: data) else {
             return importUsage ? .invalid : .ignored
         }
+        let usageEvents = Set(PricingCatalog.activeManifest.aliases.codexUsageEvents)
         switch line.type {
         case "turn_context":
             if let turn = payload(Turn.self, from: data) { turns[turn.turnId] = turn }
             return .metadata
         case "event_msg":
             return payload(Message.self, from: data)?.type == "token_count" ? .legacySummary : .ignored
-        case "token_usage_record":
+        case let eventType where usageEvents.contains(eventType):
             guard importUsage else { return .ignored }
-            guard let response = payload(Response.self, from: data), response.threadId == session.id,
-                  Self.isResponseID(response.responseId), let tokens = response.usage.normalize(),
-                  let timestamp = line.timestamp.flatMap(HistoricalJSONLImport.timestamp) else { return .invalid }
-
-            let turn = turns[response.turnId]
-            let workspace = HistoricalJSONLImport.workspace(turn?.cwd) ?? HistoricalJSONLImport.workspace(session.cwd)
-            return .usage(UsageRecord(providerID: .codex, modelID: turn?.model, projectID: workspace,
-                                      sessionID: session.id.uuidString.lowercased(), requestID: response.responseId,
-                                      timestamp: timestamp, tokens: tokens, estimatedCost: nil, actualCost: nil,
-                                      sourceID: sourceID, reliability: .verified))
+            if let response = payload(Response.self, from: data), response.threadId == session.id,
+               Self.isResponseID(response.responseId), let tokens = response.usage.normalize(),
+               let timestamp = line.timestamp.flatMap(HistoricalJSONLImport.timestamp) {
+                let turn = turns[response.turnId]
+                let workspace = HistoricalJSONLImport.workspace(turn?.cwd) ?? HistoricalJSONLImport.workspace(session.cwd)
+                return .usage(UsageRecord(providerID: .codex, modelID: turn?.model, projectID: workspace,
+                                          sessionID: session.id.uuidString.lowercased(), requestID: response.responseId,
+                                          timestamp: timestamp, tokens: tokens, estimatedCost: nil, actualCost: nil,
+                                          sourceID: sourceID, reliability: .verified))
+            }
+            if let adapted = readFlexibleUsage(from: data, session: session, defaultTimestamp: line.timestamp) {
+                return .usage(adapted)
+            }
+            return .invalid
         default:
             return .ignored
         }
+    }
+
+    private func readFlexibleUsage(from data: Data, session: Session, defaultTimestamp: String?) -> UsageRecord? {
+        guard let root = JSONAliasLookup.object(from: data),
+              let payloadDict = root["payload"] as? [String: Any],
+              let responseId = JSONAliasLookup.string(in: payloadDict, keys: ["response_id", "responseId", "id", "request_id"]),
+              Self.isResponseID(responseId),
+              let threadRaw = JSONAliasLookup.string(in: payloadDict, keys: ["thread_id", "threadId", "session_id", "sessionId"]),
+              let threadUUID = UUID(uuidString: threadRaw), threadUUID == session.id,
+              let usageDict = (payloadDict["usage"] as? [String: Any]) ?? (payloadDict["token_usage"] as? [String: Any]),
+              let timestampRaw = JSONAliasLookup.string(in: payloadDict, keys: ["timestamp", "created_at"]) ?? defaultTimestamp,
+              let timestamp = HistoricalJSONLImport.timestamp(timestampRaw) else {
+            return nil
+        }
+
+        let aliases = PricingCatalog.activeManifest.aliases
+        guard let inputTokens = JSONAliasLookup.int64(in: usageDict, keys: aliases.inputKeys),
+              let cachedTokens = JSONAliasLookup.int64(in: usageDict, keys: aliases.cachedInputKeys),
+              let writeTokens = JSONAliasLookup.int64(in: usageDict, keys: aliases.cacheWriteKeys),
+              let outputTokens = JSONAliasLookup.int64(in: usageDict, keys: aliases.outputKeys),
+              let reasoningTokens = JSONAliasLookup.int64(in: usageDict, keys: aliases.reasoningKeys),
+              let totalTokens = JSONAliasLookup.int64(in: usageDict, keys: aliases.totalKeys) else {
+            return nil
+        }
+
+        let normalized = Counts(
+            inputTokens: inputTokens,
+            cachedInputTokens: cachedTokens,
+            cacheWriteInputTokens: writeTokens,
+            outputTokens: outputTokens,
+            reasoningOutputTokens: reasoningTokens,
+            totalTokens: totalTokens
+        ).normalize()
+        guard let tokens = normalized else { return nil }
+
+        let turnId = JSONAliasLookup.string(in: payloadDict, keys: ["turn_id", "turnId"])
+        let turn = turnId.flatMap { turns[$0] }
+        let explicitCwd = JSONAliasLookup.string(in: payloadDict, keys: ["cwd", "working_directory"])
+        let workspace = HistoricalJSONLImport.workspace(turn?.cwd ?? explicitCwd) ?? HistoricalJSONLImport.workspace(session.cwd)
+        let model = turn?.model ?? JSONAliasLookup.string(in: payloadDict, keys: ["model", "model_id", "modelId"])
+        return UsageRecord(providerID: .codex, modelID: model, projectID: workspace,
+                           sessionID: session.id.uuidString.lowercased(), requestID: responseId,
+                           timestamp: timestamp, tokens: tokens, estimatedCost: nil, actualCost: nil,
+                           sourceID: sourceID, reliability: .verified)
     }
 
     private func payload<T: Decodable>(_ type: T.Type, from data: Data) -> T? {

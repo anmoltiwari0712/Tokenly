@@ -58,10 +58,8 @@ struct AntigravityQuotaClient: Sendable {
     }
 
     static func supportsQuota(_ version: String) -> Bool {
-        let components = version.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ".")
-        guard components.count == 3, components[0] == "1",
-              let minor = Int(components[1]), let patch = Int(components[2]) else { return false }
-        return minor > 1 || (minor == 1 && patch >= 11)
+        guard let parsed = SemanticVersion.parse(version) else { return false }
+        return parsed.isAtLeast(1, 1, 11)
     }
 
     private struct Reply: Decodable {

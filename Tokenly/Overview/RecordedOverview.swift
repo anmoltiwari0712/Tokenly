@@ -102,6 +102,7 @@ final class UsageOverviewModel {
     @ObservationIgnored private var monitoringTask: Task<Void, Never>?
     @ObservationIgnored private var projectRevision = 0
     @ObservationIgnored private var monitorRestart: Task<Void, Never>?
+    @ObservationIgnored var onActiveTranscriptActivity: ((Set<ProviderID>) -> Void)?
     private(set) var isClearingHistory = false
     private(set) var isRefreshingProjects = false
     private(set) var projectRefreshIssue: String?
@@ -256,6 +257,9 @@ final class UsageOverviewModel {
         }
         if let date = result.checkedAt, (result.report?.inserted ?? 0) > 0 {
             UserDefaults.standard.set(date, forKey: "historyImportDate." + provider.rawValue)
+            onActiveTranscriptActivity?([provider])
+        } else if (result.report?.incompleteFiles ?? 0) > 0 {
+            onActiveTranscriptActivity?([provider])
         }
         status[provider] = result
     }

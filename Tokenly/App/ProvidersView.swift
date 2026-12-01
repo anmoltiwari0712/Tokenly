@@ -60,6 +60,8 @@ struct ProvidersView: View {
                 }
             }
 
+            focusRadarSection
+
             // 2-Column Provider Cards Grid
             TokenlyCardGrid(minimumColumnWidth: 300) {
                 ForEach(visibleProviders) { provider in
@@ -330,5 +332,156 @@ struct ProvidersView: View {
             .padding(.vertical, 12)
         }
         .tokenlySurface()
+    }
+
+    @ViewBuilder
+    private var focusRadarSection: some View {
+        if let monitor = store.quotaMonitor {
+            let config = monitor.focusConfig
+            let nudges = monitor.activeFocusNudges
+
+            if !config.isEnabled {
+                HStack(spacing: 12) {
+                    Image(systemName: "flame")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(TokenlyPalette.amber)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Builder’s Focus Mode is off")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(TokenlyPalette.textPrimary)
+                        Text("Get alerted before 5-hour sprints or weekly allowances expire unused.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(TokenlyPalette.textMuted)
+                    }
+                    Spacer()
+                    Button("Enable Focus Mode") {
+                        monitor.updateFocusConfig { $0.isEnabled = true }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(TokenlyPalette.textPrimary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .tokenlyControlSurface()
+                }
+                .tokenlyCard(padding: 14)
+            } else if nudges.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(TokenlyPalette.green)
+                    Text("Builder’s Focus Mode active · Watching 5-hour and weekly quotas for expiring capacity")
+                        .font(.system(size: 12))
+                        .foregroundStyle(TokenlyPalette.textSecondary)
+                    Spacer()
+                    Button("Pause") {
+                        monitor.updateFocusConfig { $0.isEnabled = false }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(TokenlyPalette.textMuted)
+                }
+                .tokenlyCard(padding: 12)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(TokenlyPalette.amber)
+                        Text("Builder’s Focus Radar")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(TokenlyPalette.textPrimary)
+                        Text("\(nudges.count) \(nudges.count == 1 ? "window" : "windows")")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(TokenlyPalette.amber)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(TokenlyPalette.amber.opacity(0.14), in: Capsule())
+                        if config.isWithinQuietHours(at: .now) {
+                            Text("Quiet hours")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textMuted)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(TokenlyPalette.segmentedBg, in: Capsule())
+                        }
+                        Spacer()
+                        Button("Turn off") {
+                            monitor.updateFocusConfig { $0.isEnabled = false }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(TokenlyPalette.textMuted)
+                    }
+
+                    VStack(spacing: 8) {
+                        ForEach(Array(nudges.prefix(3))) { nudge in
+                            let tint = TokenlyAgentId(rawValue: nudge.provider.rawValue)?.tint(for: colorScheme) ?? TokenlyPalette.amber
+                            HStack(alignment: .top, spacing: 10) {
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(tint)
+                                    .frame(width: 9, height: 9)
+                                    .padding(.top, 4)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(nudge.provider.quotaName)
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                            .foregroundStyle(TokenlyPalette.textPrimary)
+                                        Text(nudge.kind.rawValue)
+                                            .font(.system(size: 10.5, weight: .medium))
+                                            .foregroundStyle(TokenlyPalette.textSecondary)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1.5)
+                                            .background(TokenlyPalette.segmentedBg, in: Capsule())
+                                    }
+                                    Text(nudge.headline)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(TokenlyPalette.textPrimary)
+                                    Text(nudge.detail)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(TokenlyPalette.textMuted)
+                                }
+
+                                Spacer(minLength: 12)
+
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text("\(Int(nudge.remainingPercent.rounded()))% left")
+                                        .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(TokenlyPalette.amber)
+                                    Text("Resets in \(formatResetCountdown(nudge.remainingSeconds))")
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(TokenlyPalette.textMuted)
+                                }
+                            }
+                            .padding(10)
+                            .background(TokenlyPalette.surfaceMuted, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                    }
+                }
+                .tokenlyCard(padding: 16)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(TokenlyPalette.amber.opacity(0.35), lineWidth: 1)
+                        .allowsHitTesting(false)
+                )
+            }
+        }
+    }
+
+    private func formatResetCountdown(_ seconds: TimeInterval) -> String {
+        let clamped = max(0, Int(seconds.rounded()))
+        let days = clamped / 86_400
+        let hours = (clamped % 86_400) / 3_600
+        let minutes = (clamped % 3_600) / 60
+        if days > 0 {
+            return "\(days)d \(hours)h"
+        }
+        if hours > 0 {
+            return "\(hours)h \(minutes)m"
+        }
+        return "\(max(1, minutes))m"
     }
 }

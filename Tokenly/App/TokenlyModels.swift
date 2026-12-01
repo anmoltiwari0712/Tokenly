@@ -235,6 +235,7 @@ struct ModelUsageEntry: Identifiable {
 
 extension UsageTotals {
     var usdEstimate: Double? { estimatedCosts["USD"].map { NSDecimalNumber(decimal: $0.amount).doubleValue } }
+    var usdCacheSavings: Double? { cacheSavings["USD"].map { NSDecimalNumber(decimal: $0.amount).doubleValue } }
     var partiallyPriced: Bool { (estimatedCosts["USD"]?.recordedRequests ?? 0) < requestCount }
     var cachePercent: Double? { TokenlyFormat.percentage(cachedInput.value, of: knownInputTokens) }
     var recordedCharges: String {

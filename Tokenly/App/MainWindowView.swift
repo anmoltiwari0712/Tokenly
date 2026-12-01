@@ -7,8 +7,8 @@ struct MainWindowView: View {
     let quotaMonitor: QuotaMonitor
     let usage: UsageOverviewModel
     let projects: ProjectAnalyticsModel
-    let billing: LiveBillingMonitor
     let access: ProviderAccess
+    let wakeController: AgentWakeController
     @State private var store = TokenlyStore()
 
     var body: some View {
@@ -20,8 +20,8 @@ struct MainWindowView: View {
                     quotaMonitor: quotaMonitor,
                     usage: usage,
                     projects: projects,
-                    billing: billing,
-                    access: access
+                    access: access,
+                    wakeController: wakeController
                 )
                 if let selection {
                     store.activePage = TokenlyPage(selection)

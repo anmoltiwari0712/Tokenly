@@ -39,8 +39,6 @@
     <string>NSApplication</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    <key>TokenlyGoogleOAuthClientID</key>
-    <string>$(TOKENLY_GOOGLE_OAUTH_CLIENT_ID)</string>
     <key>TokenlyAppGroup</key>
     <string>$(TOKENLY_APP_GROUP)</string>
 </dict>

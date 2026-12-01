@@ -1,51 +1,56 @@
 import Foundation
 
 enum PricingCatalog {
-    static let version = "2026-11-26.1"
+    private final class State: @unchecked Sendable {
+        private let lock = NSLock()
+        private var manifest: SchemaManifest = .bundled
+        private var customRates: [String: ModelRateRule] = [:]
 
-    private struct Rate {
-        let fresh: Decimal
-        let cached: Decimal
-        let output: Decimal
-        let assumedWrite: Decimal?
+        func currentManifest() -> SchemaManifest {
+            lock.withLock { manifest }
+        }
 
-        init(_ fresh: String, _ cached: String, _ output: String, write: String? = nil) {
-            let locale = Locale(identifier: "en_US_POSIX")
-            self.fresh = Decimal(string: fresh, locale: locale)!
-            self.cached = Decimal(string: cached, locale: locale)!
-            self.output = Decimal(string: output, locale: locale)!
-            assumedWrite = write.flatMap { Decimal(string: $0, locale: locale) }
+        func currentCustomRates() -> [String: ModelRateRule] {
+            lock.withLock { customRates }
+        }
+
+        func setManifest(_ newManifest: SchemaManifest) {
+            lock.withLock { manifest = newManifest }
+        }
+
+        func setCustomRates(_ newRates: [String: ModelRateRule]) {
+            lock.withLock { customRates = newRates }
         }
     }
 
-    // USD per million text tokens at the published standard baseline.
-    private static let rates: [String: Rate] = [
-        "gpt-6.2-sol": Rate("2", "0.10", "10", write: "2.50"),
-        "gpt-6.2-astra": Rate("8", "0.40", "40", write: "10"),
-        "gpt-6.1-sol": Rate("2", "0.10", "10", write: "2.50"),
-        "claude-opus-4-6": Rate("5", "0.50", "25", write: "6.25"),
-        "claude-sonnet-4-6": Rate("3", "0.30", "15", write: "3.75"),
-        "claude-haiku-4-5-20251001": Rate("1", "0.10", "5", write: "1.25"),
-        "gemini-3-flash-preview": Rate("0.50", "0.05", "3"),
-        "gemini-2.5-flash": Rate("0.30", "0.03", "2.50")
-    ]
+    private static let state = State()
+
+    static var version: String { state.currentManifest().version }
+    static var activeManifest: SchemaManifest { state.currentManifest() }
+    static var customRates: [String: ModelRateRule] { state.currentCustomRates() }
+
+    static func applyManifest(_ manifest: SchemaManifest) {
+        state.setManifest(manifest)
+    }
+
+    static func applyCustomRates(_ rates: [String: ModelRateRule]) {
+        state.setCustomRates(rates)
+    }
+
+    static func loadSavedConfiguration() async {
+        if let manifest = try? await ManifestStore.shared.loadCached() {
+            state.setManifest(manifest)
+        }
+        if let custom = try? await CustomPricingStore.shared.load() {
+            state.setCustomRates(custom)
+        }
+    }
 
     static func estimate(_ record: UsageRecord) -> UsageCost? {
         guard let model = record.modelID?.lowercased(),
               let fresh = record.tokens.freshInput, let cached = record.tokens.cachedInput,
               let output = record.tokens.output else { return nil }
-        let rate: Rate?
-        switch (record.providerID, model) {
-        case (.antigravity, "gemini-3.8-flash-medium"), (.antigravity, "gemini-3.8-flash-high"),
-             (.antigravity, "gemini-3.8-flash"), (.geminiCLI, "gemini-3.8-flash"):
-            // The catalog compares historical usage at the November 2026 published baseline.
-            rate = Rate("0.75", "0.075", "3.75")
-        case (.antigravity, "claude-opus-4-6-thinking"):
-            rate = rates["claude-opus-4-6"]
-        default:
-            rate = rates[model]
-        }
-        guard let rate else { return nil }
+        guard let rate = rate(for: model, provider: record.providerID) else { return nil }
         let write = record.tokens.cacheCreation
         // Claude Code reports cache writes separately. A missing bucket makes its estimate unavailable.
         if record.providerID == .claudeCode && write == nil { return nil }
@@ -55,5 +60,46 @@ enum PricingCatalog {
             + Decimal(write ?? 0) * (rate.assumedWrite ?? 0) + Decimal(output) * rate.output
         ) / 1_000_000
         return UsageCost(amount: dollars, currencyCode: "USD")
+    }
+
+    static func cacheSavings(_ record: UsageRecord) -> UsageCost? {
+        guard let model = record.modelID?.lowercased(),
+              let cached = record.tokens.cachedInput, cached > 0 else { return nil }
+        guard let rate = rate(for: model, provider: record.providerID) else { return nil }
+        let write = record.tokens.cacheCreation
+        if record.providerID == .claudeCode && write == nil { return nil }
+        if let write, write > 0, rate.assumedWrite == nil { return nil }
+        let delta = rate.fresh - rate.cached
+        guard delta > 0 else { return nil }
+        let saved = (Decimal(cached) * delta) / 1_000_000
+        return UsageCost(amount: saved, currencyCode: "USD")
+    }
+
+    static func rate(for lowercaseModel: String, provider: ProviderID) -> ModelRateRule? {
+        let manifest = state.currentManifest()
+        let custom = state.currentCustomRates()
+
+        // 1. User custom exact override takes highest priority.
+        if let exactCustom = custom[lowercaseModel] {
+            return exactCustom
+        }
+        // 2. Longest matching custom prefix override (handles date-suffixed custom models).
+        if let prefixCustom = custom
+            .filter({ lowercaseModel.hasPrefix($0.key) })
+            .max(by: { $0.key.count < $1.key.count })?.value {
+            return prefixCustom
+        }
+        // 3. Provider-qualified manifest entry.
+        if let scoped = manifest.providerModels["\(provider.rawValue)|\(lowercaseModel)"] {
+            return scoped
+        }
+        // 4. Exact manifest entry.
+        if let exact = manifest.models[lowercaseModel] {
+            return exact
+        }
+        // 5. Longest matching manifest prefix fallback so new snapshots price smoothly.
+        return manifest.prefixRules
+            .filter { lowercaseModel.hasPrefix($0.prefix.lowercased()) }
+            .max { $0.prefix.count < $1.prefix.count }?.rate
     }
 }

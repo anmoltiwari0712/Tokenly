@@ -16,6 +16,30 @@ final class QuotaMonitor {
     @ObservationIgnored private var claudeWatcher: Task<Void, Never>?
 
     private(set) var warningPercent = (UserDefaults.standard.object(forKey: "quotaWarningPercent") as? Int) ?? 20
+    private(set) var focusConfig: BuilderFocusConfig = QuotaMonitor.loadFocusConfig()
+    private(set) var activeFocusNudges: [FocusNudge] = []
+
+    var topFocusNudge: FocusNudge? { activeFocusNudges.first }
+
+    private var notifiedFocusNudgeIDs: [String] = UserDefaults.standard.stringArray(forKey: "notifiedFocusNudgeIDs") ?? []
+
+    private static func loadFocusConfig() -> BuilderFocusConfig {
+        guard let data = UserDefaults.standard.data(forKey: "builderFocusConfig"),
+              let decoded = try? JSONDecoder().decode(BuilderFocusConfig.self, from: data) else {
+            return .default
+        }
+        return decoded
+    }
+
+    func updateFocusConfig(_ mutate: (inout BuilderFocusConfig) -> Void) {
+        var updated = focusConfig
+        mutate(&updated)
+        focusConfig = updated
+        if let encoded = try? JSONEncoder().encode(updated) {
+            UserDefaults.standard.set(encoded, forKey: "builderFocusConfig")
+        }
+        Task { await evaluateFocusNudges(at: .now) }
+    }
 
     func setWarningPercent(_ value: Int) {
         guard (1...99).contains(value), warningPercent != value else { return }
@@ -90,6 +114,27 @@ final class QuotaMonitor {
         snapshot = latest
         await WidgetSnapshotPublisher.shared.publish(latest)
         if notificationsEnabled { await notify(alerts, provider: provider) }
+        await evaluateFocusNudges(at: .now)
+    }
+
+    func evaluateFocusNudges(at date: Date) async {
+        let nudges = BuilderFocusEngine.evaluate(snapshot: snapshot, at: date, config: focusConfig)
+        activeFocusNudges = nudges
+        guard notificationsEnabled,
+              focusConfig.isEnabled,
+              !focusConfig.isWithinQuietHours(at: date) else { return }
+
+        var newlyTriggered: [FocusNudge] = []
+        for nudge in nudges where !notifiedFocusNudgeIDs.contains(nudge.id) {
+            newlyTriggered.append(nudge)
+            notifiedFocusNudgeIDs.append(nudge.id)
+        }
+        guard !newlyTriggered.isEmpty else { return }
+        if notifiedFocusNudgeIDs.count > 64 {
+            notifiedFocusNudgeIDs = Array(notifiedFocusNudgeIDs.suffix(64))
+        }
+        UserDefaults.standard.set(notifiedFocusNudgeIDs, forKey: "notifiedFocusNudgeIDs")
+        await notifyFocus(newlyTriggered)
     }
 
     private func refreshClaude() async {
@@ -152,6 +197,17 @@ final class QuotaMonitor {
             content.body = "\(window.title) · \(window.percentLabel) remaining"
             content.sound = .default
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+            try? await UNUserNotificationCenter.current().add(request)
+        }
+    }
+
+    private func notifyFocus(_ nudges: [FocusNudge]) async {
+        for nudge in nudges {
+            let content = UNMutableNotificationContent()
+            content.title = nudge.headline
+            content.body = nudge.detail
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: "focus-\(nudge.id)", content: content, trigger: nil)
             try? await UNUserNotificationCenter.current().add(request)
         }
     }

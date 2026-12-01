@@ -34,7 +34,7 @@ struct ProviderQuotaTests {
         #expect(quota.windows[2].resetsAt == nil)
         #expect(AntigravityQuotaClient.supportsQuota("1.1.11\n"))
         #expect(!AntigravityQuotaClient.supportsQuota("1.1.10"))
-        #expect(!AntigravityQuotaClient.supportsQuota("2.0.0"))
+        #expect(AntigravityQuotaClient.supportsQuota("2.0.0"))
     }
 
     @Test

@@ -19,7 +19,7 @@ actor CodexImporter: HistoricalUsageAdapter {
             }
         }
         return try await HistoricalJSONLImport.run(files: files, initialReport: report, provider: providerID,
-                                                  format: "codex-rollout-v1", repository: repository, progress: progress) { file, source, resume, report in
+                                                  format: "codex-rollout-v2", repository: repository, progress: progress) { file, source, resume, report in
             try Self.parse(file, source, resume, &report)
         }
     }

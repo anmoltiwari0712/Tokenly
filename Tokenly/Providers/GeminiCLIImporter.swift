@@ -35,7 +35,7 @@ actor GeminiCLIImporter: HistoricalUsageAdapter {
             }
         }
         return try await HistoricalJSONLImport.run(files: files, initialReport: report, provider: providerID,
-                                                  format: "gemini-cli-session-v1", repository: repository, progress: progress) { file, source, resume, report in
+                                                  format: "gemini-cli-session-v2", repository: repository, progress: progress) { file, source, resume, report in
             try Self.parse(file, source: source, from: resume, report: &report)
         }
     }
@@ -118,36 +118,68 @@ actor GeminiCLIImporter: HistoricalUsageAdapter {
         var firstByID: [UUID: UsageRecord] = [:]
         var conflicts: Set<String> = []
 
+        let aliases = PricingCatalog.activeManifest.aliases
+        let messageTypes = Set(aliases.geminiMessageTypes)
+
         let end = try file.readLines(from: max(headerEnd, resume)) { data, _ in
             guard let data, let event = try? decoder.decode(Event.self, from: data) else {
                 report.invalidRecords += 1
                 return true
             }
             // History rewinds or tool patches affect the conversation, not previously recorded usage.
-            guard event.type == "gemini" else { return true }
-            guard let message = try? decoder.decode(Message.self, from: data) else {
-                report.invalidRecords += 1
-                return true
-            }
-            // The writer can append metering later under the same UUID.
-            guard let recorded = message.tokens else { return true }
-            guard let tokens = recorded.normalized,
-                  let timestamp = HistoricalJSONLImport.timestamp(message.timestamp) else {
+            guard event.type.map({ messageTypes.contains($0) }) == true else { return true }
+
+            let resolvedMessage: Message
+            if let decoded = try? decoder.decode(Message.self, from: data) {
+                resolvedMessage = decoded
+            } else if let dict = JSONAliasLookup.object(from: data),
+                      let idRaw = JSONAliasLookup.string(in: dict, keys: ["id", "message_id", "messageId"]),
+                      let msgId = UUID(uuidString: idRaw),
+                      let timestampRaw = JSONAliasLookup.string(in: dict, keys: ["timestamp", "created_at"]) {
+                let model = JSONAliasLookup.string(in: dict, keys: ["model", "model_id"])
+                let tokensObj = dict["tokens"] as? [String: Any]
+                let parsedCounts: Counts?
+                if let tokensObj,
+                   let inp = JSONAliasLookup.int64(in: tokensObj, keys: aliases.inputKeys),
+                   let out = JSONAliasLookup.int64(in: tokensObj, keys: aliases.outputKeys),
+                   let cch = JSONAliasLookup.int64(in: tokensObj, keys: aliases.cachedInputKeys),
+                   let tot = JSONAliasLookup.int64(in: tokensObj, keys: aliases.totalKeys) {
+                    parsedCounts = Counts(
+                        input: inp,
+                        output: out,
+                        cached: cch,
+                        thoughts: JSONAliasLookup.int64(in: tokensObj, keys: aliases.reasoningKeys),
+                        tool: JSONAliasLookup.int64(in: tokensObj, keys: ["tool", "tool_tokens"]),
+                        total: tot
+                    )
+                } else {
+                    parsedCounts = nil
+                }
+                resolvedMessage = Message(id: msgId, timestamp: timestampRaw, model: model, tokens: parsedCounts)
+            } else {
                 report.invalidRecords += 1
                 return true
             }
 
-            let model = message.model.flatMap { value in
+            // The writer can append metering later under the same UUID.
+            guard let recorded = resolvedMessage.tokens else { return true }
+            guard let tokens = recorded.normalized,
+                  let timestamp = HistoricalJSONLImport.timestamp(resolvedMessage.timestamp) else {
+                report.invalidRecords += 1
+                return true
+            }
+
+            let model = resolvedMessage.model.flatMap { value in
                 value.range(of: #"\A[A-Za-z0-9][A-Za-z0-9._/-]{0,127}\z"#, options: .regularExpression) == nil ? nil : value
             }
             let record = UsageRecord(providerID: .geminiCLI, modelID: model, projectID: project, sessionID: sessionID,
-                                     requestID: message.id.uuidString.lowercased(), timestamp: timestamp,
+                                     requestID: resolvedMessage.id.uuidString.lowercased(), timestamp: timestamp,
                                      tokens: tokens, estimatedCost: nil, actualCost: nil, sourceID: source.sourceID,
                                      reliability: tokens.reasoning == nil ? .incomplete : .verified)
-            if let first = firstByID[message.id] {
+            if let first = firstByID[resolvedMessage.id] {
                 if first.tokens != tokens || first.timestamp != timestamp { conflicts.insert(record.requestID) }
             } else {
-                firstByID[message.id] = record
+                firstByID[resolvedMessage.id] = record
             }
             records.append(record)
             return true

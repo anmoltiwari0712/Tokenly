@@ -53,7 +53,7 @@ final class CodexImporterTests: UsageRepositoryTestCase {
             expectEqual(missing.missingPreviousFiles, 1)
             expectEqual(missing.filesFound, 0)
 
-            try Data((header(version: "99.0") + "\n").utf8).write(to: path)
+            try Data((header(version: "0.170.0") + "\n").utf8).write(to: path)
             expectEqual(try await importer.run(home: home, repository: store).unsupportedFiles, 1)
             expectEqual(try await store.totals(matching: UsageQuery()).knownTokens, 110)
 
@@ -63,6 +63,22 @@ final class CodexImporterTests: UsageRepositoryTestCase {
             expectEqual(recovered.duplicates, 1)
             expectEqual(recovered.inserted, 1)
             expectEqual(recovered.filesWithSkippedRecords, 0)
+            expectEqual(try await store.totals(matching: UsageQuery()).knownTokens, 220)
+        }
+    }
+
+    #if !canImport(XCTest)
+    @Test
+    #endif
+    func testFutureCliVersionsAndAliasedTokenKeysImportCleanly() async throws {
+        try await withCodexHome { home, path, store in
+            let aliasedUsage = #"{"type":"response_usage","timestamp":"2026-12-01T10:00:00Z","payload":{"id":"resp_future_1","thread_id":"\#(thread)","turn_id":"turn-one","usage":{"prompt_tokens":100,"cache_read_tokens":40,"cache_creation_input_tokens":20,"completion_tokens":10,"reasoning_tokens":5,"total":110}}}"#
+            let rollout = [header(version: "0.180.0"), context(), usage("resp_future_0"), aliasedUsage].joined(separator: "\n") + "\n"
+            try Data(rollout.utf8).write(to: path)
+
+            let report = try await CodexImporter().run(home: home, repository: store)
+            expectEqual(report.unsupportedFiles, 0)
+            expectEqual(report.inserted, 2)
             expectEqual(try await store.totals(matching: UsageQuery()).knownTokens, 220)
         }
     }

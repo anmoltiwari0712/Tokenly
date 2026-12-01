@@ -16,7 +16,7 @@ actor AntigravityImporter: HistoricalUsageAdapter {
             return try Self.transcripts(in: root, report: &report)
         }
         var imported = try await HistoricalJSONLImport.run(files: files, initialReport: report, provider: providerID,
-                                                  format: "antigravity-transcript-v1", repository: repository, progress: progress) { file, source, resume, report in
+                                                  format: "antigravity-transcript-v2", repository: repository, progress: progress) { file, source, resume, report in
             try Self.parse(file, source: source, from: resume, report: &report)
         }
         let sessions = try AntigravityProjectHistory.read(home: home, folders: Self.folders)
@@ -99,32 +99,68 @@ actor AntigravityImporter: HistoricalUsageAdapter {
         var conflicts: Set<String> = []
         var missingUsage = 0
 
+        let aliases = PricingCatalog.activeManifest.aliases
+        let eventTypes = Set(aliases.antigravityEventTypes)
+
         let end = try file.readLines(from: resume) { data, _ in
             guard let data, let event = try? decoder.decode(Event.self, from: data) else {
                 report.invalidRecords += 1
                 return true
             }
-            guard event.type == "PLANNER_RESPONSE", event.source == "MODEL", event.status == "DONE" else { return true }
-            guard let response = try? decoder.decode(Response.self, from: data) else {
-                report.invalidRecords += 1
-                return true
-            }
-            if response.lacksUsage {
-                missingUsage += 1
-                return true
-            }
-            guard let tokens = response.tokens,
-                  let timeKey = canonicalTime(response.createdAt),
-                  let timestamp = HistoricalJSONLImport.timestamp(response.createdAt) else {
-                report.invalidRecords += 1
+            guard eventTypes.contains(event.type), event.source == "MODEL", event.status == "DONE" else { return true }
+            if let response = try? decoder.decode(Response.self, from: data) {
+                if response.lacksUsage {
+                    missingUsage += 1
+                    return true
+                }
+                guard let tokens = response.tokens,
+                      let timeKey = canonicalTime(response.createdAt),
+                      let timestamp = HistoricalJSONLImport.timestamp(response.createdAt) else {
+                    report.invalidRecords += 1
+                    return true
+                }
+                let request = "\(session):\(response.stepIndex):\(timeKey)"
+                if let previous = usageByRequest[request], previous != tokens { conflicts.insert(request) }
+                usageByRequest[request] = tokens
+                records.append(UsageRecord(providerID: .antigravity, modelID: response.model.flatMap(validModel),
+                                           projectID: nil, sessionID: session, requestID: request, timestamp: timestamp,
+                                           tokens: tokens, estimatedCost: nil, actualCost: nil, sourceID: source.sourceID,
+                                           reliability: .incomplete))
                 return true
             }
 
-            // Rewind can reuse a step index. Keep its creation time in the conversation-scoped identity.
-            let request = "\(session):\(response.stepIndex):\(timeKey)"
+            guard let dict = JSONAliasLookup.object(from: data),
+                  let stepRaw = JSONAliasLookup.int64(in: dict, keys: ["step_index", "stepIndex"]),
+                  stepRaw >= 0,
+                  let createdAt = JSONAliasLookup.string(in: dict, keys: ["created_at", "createdAt", "timestamp"]),
+                  let timeKey = canonicalTime(createdAt),
+                  let timestamp = HistoricalJSONLImport.timestamp(createdAt) else {
+                report.invalidRecords += 1
+                return true
+            }
+            let inputTokens = JSONAliasLookup.int64(in: dict, keys: aliases.inputKeys)
+            let cachedTokens = JSONAliasLookup.int64(in: dict, keys: aliases.cachedInputKeys)
+            let outputTokens = JSONAliasLookup.int64(in: dict, keys: aliases.outputKeys)
+            if inputTokens == nil && cachedTokens == nil && outputTokens == nil {
+                missingUsage += 1
+                return true
+            }
+            let fallbackResponse = Response(
+                stepIndex: UInt64(stepRaw),
+                createdAt: createdAt,
+                inputTokens: inputTokens,
+                cacheReadTokens: cachedTokens,
+                outputTokens: outputTokens,
+                model: JSONAliasLookup.string(in: dict, keys: ["model", "model_id", "modelId"])
+            )
+            guard let tokens = fallbackResponse.tokens else {
+                report.invalidRecords += 1
+                return true
+            }
+            let request = "\(session):\(fallbackResponse.stepIndex):\(timeKey)"
             if let previous = usageByRequest[request], previous != tokens { conflicts.insert(request) }
             usageByRequest[request] = tokens
-            records.append(UsageRecord(providerID: .antigravity, modelID: response.model.flatMap(validModel),
+            records.append(UsageRecord(providerID: .antigravity, modelID: fallbackResponse.model.flatMap(validModel),
                                        projectID: nil, sessionID: session, requestID: request, timestamp: timestamp,
                                        tokens: tokens, estimatedCost: nil, actualCost: nil, sourceID: source.sourceID,
                                        reliability: .incomplete))

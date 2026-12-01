@@ -18,7 +18,7 @@ actor ClaudeCodeImporter: HistoricalUsageAdapter {
             url.pathExtension == "jsonl" && UUID(uuidString: url.deletingPathExtension().lastPathComponent) != nil
         }
         return try await HistoricalJSONLImport.run(files: files, initialReport: report, provider: providerID,
-                                                  format: "claude-transcript-v1", repository: repository, progress: progress) { file, source, resume, report in
+                                                  format: "claude-transcript-v2", repository: repository, progress: progress) { file, source, resume, report in
             try Self.parse(file, source, resume, &report)
         }
     }
@@ -119,26 +119,65 @@ private struct ClaudeTranscriptParser {
 
     func read(_ data: Data) -> Event {
         guard let line = try? decoder.decode(Line.self, from: data) else { return .invalid }
-        guard line.type == "assistant" else { return .ignored }
-        guard let row = try? decoder.decode(Assistant.self, from: data) else { return .invalid }
-        guard row.isSidechain != true else { return .ignored }
-        guard Self.hasFinalUsage(row.version) else { return .unsupported }
-        guard row.sessionId == session, row.message.role == "assistant", row.message.model.hasPrefix("claude-"),
-              Self.isMessageID(row.message.id), let tokens = row.message.usage?.normalized,
-              let timestamp = HistoricalJSONLImport.timestamp(row.timestamp) else { return .invalid }
+        let assistantTypes = Set(PricingCatalog.activeManifest.aliases.claudeAssistantTypes)
+        guard assistantTypes.contains(line.type) else { return .ignored }
+
+        if let row = try? decoder.decode(Assistant.self, from: data) {
+            guard row.isSidechain != true else { return .ignored }
+            guard Self.hasFinalUsage(row.version) else { return .unsupported }
+            guard row.sessionId == session, row.message.role == "assistant", row.message.model.hasPrefix("claude-"),
+                  Self.isMessageID(row.message.id), let tokens = row.message.usage?.normalized,
+                  let timestamp = HistoricalJSONLImport.timestamp(row.timestamp) else { return .invalid }
+            let reliability: UsageReliability = tokens.cachedInput == nil || tokens.cacheCreation == nil ? .incomplete : .verified
+            return .record(UsageRecord(providerID: .claudeCode, modelID: row.message.model,
+                                       projectID: HistoricalJSONLImport.workspace(row.cwd),
+                                       sessionID: session.uuidString.lowercased(), requestID: row.message.id,
+                                       timestamp: timestamp, tokens: tokens, estimatedCost: nil, actualCost: nil,
+                                       sourceID: sourceID, reliability: reliability))
+        }
+
+        return readFlexibleAssistant(from: data)
+    }
+
+    private func readFlexibleAssistant(from data: Data) -> Event {
+        guard let root = JSONAliasLookup.object(from: data) else { return .invalid }
+        if (root["isSidechain"] as? Bool) == true || (root["is_sidechain"] as? Bool) == true { return .ignored }
+        let version = JSONAliasLookup.string(in: root, keys: ["version", "cli_version", "cliVersion"])
+        guard Self.hasFinalUsage(version) else { return .unsupported }
+
+        guard let sessionRaw = JSONAliasLookup.string(in: root, keys: ["sessionId", "session_id"]),
+              let parsedSession = UUID(uuidString: sessionRaw), parsedSession == session,
+              let timestampRaw = JSONAliasLookup.string(in: root, keys: ["timestamp", "created_at"]),
+              let timestamp = HistoricalJSONLImport.timestamp(timestampRaw),
+              let msgDict = root["message"] as? [String: Any],
+              JSONAliasLookup.string(in: msgDict, keys: ["role"]) == "assistant",
+              let model = JSONAliasLookup.string(in: msgDict, keys: ["model"]), model.hasPrefix("claude-"),
+              let msgID = JSONAliasLookup.string(in: msgDict, keys: ["id", "message_id"]), Self.isMessageID(msgID),
+              let usageDict = msgDict["usage"] as? [String: Any] else {
+            return .invalid
+        }
+
+        let aliases = PricingCatalog.activeManifest.aliases
+        guard let fresh = JSONAliasLookup.int64(in: usageDict, keys: aliases.inputKeys),
+              let output = JSONAliasLookup.int64(in: usageDict, keys: aliases.outputKeys) else {
+            return .invalid
+        }
+        let cached = JSONAliasLookup.int64(in: usageDict, keys: aliases.cachedInputKeys)
+        let write = JSONAliasLookup.int64(in: usageDict, keys: aliases.cacheWriteKeys)
+        let usage = Usage(inputTokens: fresh, outputTokens: output, cacheReadInputTokens: cached, cacheCreationInputTokens: write)
+        guard let tokens = usage.normalized else { return .invalid }
+        let cwd = JSONAliasLookup.string(in: root, keys: ["cwd", "working_directory"])
         let reliability: UsageReliability = tokens.cachedInput == nil || tokens.cacheCreation == nil ? .incomplete : .verified
-        return .record(UsageRecord(providerID: .claudeCode, modelID: row.message.model,
-                                   projectID: HistoricalJSONLImport.workspace(row.cwd),
-                                   sessionID: session.uuidString.lowercased(), requestID: row.message.id,
+        return .record(UsageRecord(providerID: .claudeCode, modelID: model,
+                                   projectID: HistoricalJSONLImport.workspace(cwd),
+                                   sessionID: session.uuidString.lowercased(), requestID: msgID,
                                    timestamp: timestamp, tokens: tokens, estimatedCost: nil, actualCost: nil,
                                    sourceID: sourceID, reliability: reliability))
     }
 
     private static func hasFinalUsage(_ version: String?) -> Bool {
-        guard let version else { return false }
-        let components = version.split(separator: ".", omittingEmptySubsequences: false)
-        return components.count == 3 && components[0] == "2" && components[1] == "1"
-            && (Int(components[2]) ?? 0) >= 97
+        guard let version, let parsed = SemanticVersion.parse(version) else { return false }
+        return parsed.isAtLeast(2, 1, 97)
     }
 
     private static func isMessageID(_ value: String) -> Bool {

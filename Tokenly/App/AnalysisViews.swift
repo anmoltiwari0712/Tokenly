@@ -4,14 +4,41 @@ import Charts
 // MARK: - Finances View
 
 struct FinancesView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var store: TokenlyStore
     @State private var ledger: BillingLedger?
     @State private var scenario: Double?
-    @State private var showingBilling = false
+    @State private var showCustomPlanForm = false
+    @State private var customPlanName = ""
+    @State private var customPlanAmount = ""
+    @State private var customPlanProvider: TokenlyAgentId? = nil
+    @State private var planSaveError: String?
+
+    private struct PlanPreset: Identifiable {
+        let id: String
+        let name: String
+        let amount: Decimal
+        let agent: TokenlyAgentId
+
+        static let defaults: [PlanPreset] = [
+            PlanPreset(id: "chatgpt-plus", name: "ChatGPT Plus", amount: 20, agent: .codex),
+            PlanPreset(id: "chatgpt-pro", name: "ChatGPT Pro", amount: 200, agent: .codex),
+            PlanPreset(id: "claude-pro", name: "Claude Pro", amount: 20, agent: .claudeCode),
+            PlanPreset(id: "claude-max-100", name: "Claude Max", amount: 100, agent: .claudeCode),
+            PlanPreset(id: "claude-max-200", name: "Claude Max 20×", amount: 200, agent: .claudeCode),
+            PlanPreset(id: "google-ai-pro", name: "Google AI Pro", amount: 20, agent: .antigravity)
+        ]
+    }
+
+    private var savedPlans: [TrackedSubscription] {
+        (ledger?.subscriptions ?? []).filter {
+            store.agentFilter == nil || $0.provider == store.agentFilter?.providerID
+        }
+    }
 
     private var monthlyPlanCost: Double? {
         if let scenario { return scenario }
-        let plans = ledger?.subscriptions.filter { store.agentFilter == nil || $0.provider == store.agentFilter?.providerID } ?? []
+        let plans = savedPlans
         guard !plans.isEmpty, plans.allSatisfy({ $0.currencyCode == "USD" }) else { return nil }
         return NSDecimalNumber(decimal: plans.reduce(Decimal.zero) { $0 + $1.monthlyAmount }).doubleValue
     }
@@ -21,6 +48,17 @@ struct FinancesView: View {
         let calendar = store.query.calendar
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start), to: store.query.today).day ?? 0
         return store.totals.usdEstimate.map { $0 * 30 / Double(max(1, days + 1)) }
+    }
+
+    private var roiMultipleLabel: String {
+        guard let projected = projected30dApiValue, let cost = monthlyPlanCost, cost > 0 else {
+            return "—"
+        }
+        return String(format: "%.1f×", projected / cost)
+    }
+
+    private var accentColor: Color {
+        store.agentFilter?.tint(for: colorScheme) ?? TokenlyPalette.green
     }
 
     private struct CumulativeCostPoint: Identifiable {
@@ -40,31 +78,27 @@ struct FinancesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Finances & API-equivalent value")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(TokenlyPalette.textPrimary)
-                Text(store.readStatus ?? "Compare seat subscription spend against equivalent pay-per-token API pricing across priced responses")
-                    .font(.system(size: 13))
-                    .foregroundStyle(TokenlyPalette.textSecondary)
-            }
-
-            Button("Billing connections", systemImage: "creditcard") { showingBilling = true }
-                .disabled(store.billing == nil)
-                .sheet(isPresented: $showingBilling, onDismiss: {
-                    Task { ledger = try? await BillingLedgerStore.shared.load() }
-                }) {
-                    if let usage = store.usage, let quotas = store.quotaMonitor,
-                       let projects = store.projectModel, let billing = store.billing {
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Button("Done") { showingBilling = false }
-                                .keyboardShortcut(.cancelAction)
-                                .padding([.top, .trailing])
-                            BillingDashboard(usage: usage, quotas: quotas, projects: projects, billing: billing)
-                        }
-                        .frame(minWidth: 600, idealWidth: 740, minHeight: 450, idealHeight: 580)
+            TokenlyHeader {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Finances & subscription ROI")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(TokenlyPalette.textPrimary)
+                    Text(store.readStatus ?? "Compare your monthly subscription plans against API-equivalent token value and prompt cache savings")
+                        .font(.system(size: 13))
+                        .foregroundStyle(TokenlyPalette.textSecondary)
+                }
+            } actions: {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        TokenlyAgentMenuPicker(selection: $store.agentFilter)
+                        RangeSegmentedPicker(selection: $store.range)
+                    }.fixedSize()
+                    VStack(alignment: .leading, spacing: 8) {
+                        TokenlyAgentMenuPicker(selection: $store.agentFilter)
+                        RangeSegmentedPicker(selection: $store.range)
                     }
                 }
+            }
 
             // 4-Column Financial KPI Strip
             TokenlyCardGrid(minimumColumnWidth: 190, maximumColumns: 4, spacing: 1) {
@@ -75,16 +109,16 @@ struct FinancesView: View {
                     sub: "\(store.totals.estimatedCosts["USD"]?.recordedRequests ?? 0) of \(store.totals.requestCount) responses priced"
                 )
                 financeKpi(
-                    label: "30-Day API Run-Rate",
-                    value: TokenlyFormat.usd(projected30dApiValue, isPartial: store.totals.partiallyPriced),
-                    accent: TokenlyPalette.textPrimary,
-                    sub: "Projected from the selected period"
+                    label: "Prompt cache savings · \(store.range.label)",
+                    value: TokenlyFormat.usd(store.totals.usdCacheSavings, isPartial: store.totals.partiallyPriced),
+                    accent: TokenlyPalette.green,
+                    sub: "Saved vs. paying full uncached input rates"
                 )
                 financeKpi(
-                    label: "Projected value above budget",
-                    value: TokenlyFormat.usd(projected30dApiValue.flatMap { value in monthlyPlanCost.map { value - $0 } }, isPartial: store.totals.partiallyPriced),
-                    accent: TokenlyPalette.green,
-                    sub: "API-equivalent projection less monthly benchmark"
+                    label: "30-day plan ROI multiple",
+                    value: roiMultipleLabel,
+                    accent: TokenlyPalette.indigo,
+                    sub: monthlyPlanCost.map { "vs. \(TokenlyFormat.usd($0))/mo plan benchmark" } ?? "Add a subscription plan below"
                 )
                 financeKpi(
                     label: "Recorded input cached",
@@ -96,14 +130,14 @@ struct FinancesView: View {
             .background(TokenlyPalette.divider)
             .tokenlySurface()
 
-            // Cumulative Spend Chart + Seat Budget Benchmark
-            TokenlyCardGrid(minimumColumnWidth: 310, spacing: 24, firstColumnShare: 0.6) {
+            // Cumulative Value Chart + My Subscriptions & Benchmark
+            TokenlyCardGrid(minimumColumnWidth: 310, spacing: 24, firstColumnShare: 0.58) {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Cumulative API-equivalent value")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(TokenlyPalette.textPrimary)
-                        Text("\(store.range.label) · Priced responses in USD")
+                        Text("\(store.range.label) · Priced responses in USD (catalog estimate, not an invoice)")
                             .font(.system(size: 12))
                             .foregroundStyle(TokenlyPalette.textSecondary)
                     }
@@ -118,7 +152,7 @@ struct FinancesView: View {
                                 y: .value("Cumulative USD", pt.cumulativeUsd)
                             )
                             .interpolationMethod(.catmullRom)
-                            .foregroundStyle(TokenlyPalette.green.opacity(0.16))
+                            .foregroundStyle(accentColor.opacity(0.16))
                             .accessibilityHidden(true)
 
                             LineMark(
@@ -127,21 +161,21 @@ struct FinancesView: View {
                             )
                             .interpolationMethod(.catmullRom)
                             .lineStyle(StrokeStyle(lineWidth: 2))
-                            .foregroundStyle(TokenlyPalette.green)
+                            .foregroundStyle(accentColor)
 
                             if points.count == 1 {
                                 PointMark(x: .value("Date", pt.day), y: .value("Cumulative USD", pt.cumulativeUsd))
-                                    .foregroundStyle(TokenlyPalette.green)
+                                    .foregroundStyle(accentColor)
                                     .accessibilityHidden(true)
                             }
                         }
 
                         if let monthlyPlanCost {
-                            RuleMark(y: .value("Seat Cost", monthlyPlanCost))
+                            RuleMark(y: .value("Monthly Plan Cost", monthlyPlanCost))
                                 .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
                                 .foregroundStyle(TokenlyPalette.red)
                                 .annotation(position: .top, alignment: .leading) {
-                                    Text("Budget " + TokenlyFormat.usd(monthlyPlanCost))
+                                    Text("Plan spend " + TokenlyFormat.usd(monthlyPlanCost))
                                         .font(.system(size: 11, design: .monospaced))
                                         .foregroundStyle(TokenlyPalette.red)
                                 }
@@ -165,62 +199,174 @@ struct FinancesView: View {
                 .tokenlyCard(fillRow: true)
                 .frame(maxWidth: .infinity)
 
-                // Seat Budget Benchmark
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Seat Budget Benchmark")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(TokenlyPalette.textPrimary)
+                // My Subscriptions & Benchmark
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("My subscriptions & benchmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(TokenlyPalette.textPrimary)
+                        Spacer()
+                        Button {
+                            showCustomPlanForm.toggle()
+                        } label: {
+                            Label(showCustomPlanForm ? "Close" : "Custom plan", systemImage: showCustomPlanForm ? "xmark" : "plus")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.greenText)
+                        }
+                        .buttonStyle(.plain)
+                    }
 
                     Divider().overlay(TokenlyPalette.divider)
 
+                    if showCustomPlanForm {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                TextField("Plan name (e.g. Claude Max)", text: $customPlanName)
+                                    .textFieldStyle(.roundedBorder)
+                                TextField("$/mo", text: $customPlanAmount)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 72)
+                            }
+                            HStack {
+                                TokenlyAgentMenuPicker(selection: $customPlanProvider)
+                                Spacer()
+                                Button("Add plan") { addCustomPlan() }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(TokenlyPalette.green)
+                                    .disabled(customPlanName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            }
+                        }
+                        .padding(10)
+                        .background(TokenlyPalette.surfaceMuted)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Quick-add plans")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textMuted)
+                            FlowPresetsBar(presets: PlanPreset.defaults, onSelect: addPresetPlan)
+                        }
+                    }
+
+                    if !savedPlans.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(savedPlans) { plan in
+                                HStack {
+                                    if let provider = plan.provider {
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .fill(TokenlyAgentId(provider).tint(for: colorScheme))
+                                            .frame(width: 8, height: 8)
+                                    }
+                                    Text(plan.name)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(TokenlyPalette.textPrimary)
+                                    Spacer()
+                                    Text(BillingAmount.format(plan.monthlyAmount, currency: plan.currencyCode) + "/mo")
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .foregroundStyle(TokenlyPalette.textSecondary)
+                                    Button {
+                                        removePlan(plan.id)
+                                    } label: {
+                                        Image(systemName: "xmark.circle")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(TokenlyPalette.textMuted)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Remove \(plan.name)")
+                                }
+                                .padding(.vertical, 6)
+                                Divider().overlay(TokenlyPalette.divider)
+                            }
+                        }
+                    }
+
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(scenario == nil ? "Monthly plan benchmark" : "Monthly scenario benchmark")
+                            Text(scenario == nil ? "Monthly plan benchmark" : "What-if scenario benchmark")
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(TokenlyPalette.textPrimary)
                             Spacer()
+                            if scenario != nil {
+                                Button("Reset") { scenario = nil }
+                                    .buttonStyle(.plain)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(TokenlyPalette.blue)
+                            }
                             Text(TokenlyFormat.usd(monthlyPlanCost))
                                 .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                                 .monospacedDigit()
                                 .foregroundStyle(TokenlyPalette.textPrimary)
                         }
-                        Slider(value: Binding(get: { monthlyPlanCost ?? 0 }, set: { scenario = $0 }), in: 0...max(250, monthlyPlanCost ?? 0), step: 1)
+                        Slider(value: Binding(get: { monthlyPlanCost ?? 0 }, set: { scenario = $0 }), in: 0...max(250, monthlyPlanCost ?? 0), step: 5)
                             .accessibilityLabel("Hypothetical monthly budget in USD")
                             .tint(TokenlyPalette.green)
                     }
 
                     VStack(spacing: 0) {
-                        ForEach(store.models.filter { $0.estApiValueUsd != nil }) { model in
+                        ForEach(store.models.filter { $0.estApiValueUsd != nil }.prefix(5)) { model in
                             HStack {
                                 Text(model.model)
-                                    .font(.system(size: 12.5))
+                                    .font(.system(size: 12))
                                     .foregroundStyle(TokenlyPalette.textSecondary)
                                     .lineLimit(1)
                                 Spacer()
                                 Text(TokenlyFormat.usd(model.estApiValueUsd, isPartial: model.totals.partiallyPriced))
-                                    .font(.system(size: 12.5, design: .monospaced))
+                                    .font(.system(size: 12, design: .monospaced))
                                     .monospacedDigit()
                                     .foregroundStyle(TokenlyPalette.textPrimary)
                             }
-                            .padding(.vertical, 8)
+                            .padding(.vertical, 6)
                             Divider().overlay(TokenlyPalette.divider)
                         }
-                    }
-
-                    HStack {
-                        Text("Recorded direct charges")
-                            .font(.system(size: 12))
-                            .foregroundStyle(TokenlyPalette.textSecondary)
-                        Spacer()
-                        Text(store.totals.recordedCharges)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(TokenlyPalette.textMuted)
                     }
                 }
                 .tokenlyCard(fillRow: true)
             }
         }
         .task { ledger = try? await BillingLedgerStore.shared.load() }
+        .alert("Couldn’t save subscription plan", isPresented: Binding(
+            get: { planSaveError != nil }, set: { if !$0 { planSaveError = nil } }
+        )) { Button("OK") {} } message: { Text(planSaveError ?? "") }
+    }
+
+    private func addPresetPlan(_ preset: PlanPreset) {
+        let plan = TrackedSubscription(provider: preset.agent.providerID, name: preset.name,
+                                       amount: preset.amount, currencyCode: "USD", cadence: .monthly, renewal: nil)
+        Task {
+            do {
+                ledger = try await BillingLedgerStore.shared.save(plan)
+                scenario = nil
+            } catch {
+                planSaveError = "Verify the plan name and positive USD amount."
+            }
+        }
+    }
+
+    private func addCustomPlan() {
+        guard let amount = Decimal(string: customPlanAmount.trimmingCharacters(in: .whitespacesAndNewlines), locale: Locale(identifier: "en_US_POSIX"))
+            ?? (try? Decimal(customPlanAmount, format: .number, lenient: false)),
+              amount >= 0 else {
+            planSaveError = "Enter a valid monthly USD amount."
+            return
+        }
+        let plan = TrackedSubscription(provider: customPlanProvider?.providerID,
+                                       name: customPlanName.trimmingCharacters(in: .whitespacesAndNewlines),
+                                       amount: amount, currencyCode: "USD", cadence: .monthly, renewal: nil)
+        Task {
+            do {
+                ledger = try await BillingLedgerStore.shared.save(plan)
+                scenario = nil
+                customPlanName = ""
+                customPlanAmount = ""
+                showCustomPlanForm = false
+            } catch {
+                planSaveError = "Enter a plan name (1–100 characters) and valid USD amount."
+            }
+        }
+    }
+
+    private func removePlan(_ id: UUID) {
+        Task { ledger = try? await BillingLedgerStore.shared.removeSubscription(id) }
     }
 
     private func financeKpi(label: String, value: String, accent: Color, sub: String) -> some View {
@@ -240,6 +386,40 @@ struct FinancesView: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(TokenlyPalette.surface)
+    }
+
+    private struct FlowPresetsBar: View {
+        let presets: [PlanPreset]
+        let onSelect: (PlanPreset) -> Void
+
+        var body: some View {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 125), spacing: 6)], spacing: 6) {
+                ForEach(presets) { preset in
+                    Button {
+                        onSelect(preset)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 9.5, weight: .bold))
+                            Text("\(preset.name) $\(NSDecimalNumber(decimal: preset.amount).intValue)")
+                                .font(.system(size: 11, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(TokenlyPalette.surfaceMuted)
+                        .foregroundStyle(TokenlyPalette.textPrimary)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }
 
@@ -558,8 +738,18 @@ struct SettingsView: View {
     @State private var sourceDetails: TokenlyAgentId?
     @State private var folderError = false
     @State private var copied = false
+    @State private var customRates: [String: ModelRateRule] = PricingCatalog.customRates
+    @State private var newModelID = ""
+    @State private var newFreshRate = ""
+    @State private var newCachedRate = ""
+    @State private var newOutputRate = ""
+    @State private var rateSaveError: String?
 
     private var claudeCmd: String { store.claudeSetup ?? "Setup unavailable" }
+
+    private var unpricedModels: [ModelUsageEntry] {
+        store.models.filter { $0.estApiValueUsd == nil }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -693,8 +883,300 @@ struct SettingsView: View {
                 }
             }
             .tokenlySurface()
+
+            // Schema & Custom Model Pricing
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Pricing & schema manifest")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(TokenlyPalette.textPrimary)
+                        Text("Catalog \(PricingCatalog.version) · Prefix matching & custom per-million USD rates keep estimates accurate as new models ship")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(TokenlyPalette.textSecondary)
+                    }
+                    Spacer()
+                }
+
+                if !unpricedModels.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Unpriced models seen in current period (click to prefill):")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(TokenlyPalette.amber)
+                        HStack(spacing: 6) {
+                            ForEach(unpricedModels.prefix(4)) { entry in
+                                Button(entry.model) {
+                                    newModelID = entry.model
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 11, design: .monospaced))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(TokenlyPalette.amber.opacity(0.12))
+                                .foregroundStyle(TokenlyPalette.amber)
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            }
+                        }
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    TextField("Model ID or prefix (e.g. claude-sonnet-5)", text: $newModelID)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Fresh $/M", text: $newFreshRate)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 84)
+                    TextField("Cached $/M", text: $newCachedRate)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 84)
+                    TextField("Output $/M", text: $newOutputRate)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 84)
+                    Button("Save rate") { saveCustomRate() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(TokenlyPalette.green)
+                        .disabled(newModelID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                if !customRates.isEmpty {
+                    Divider().overlay(TokenlyPalette.divider)
+                    ForEach(customRates.keys.sorted(), id: \.self) { modelKey in
+                        if let rate = customRates[modelKey] {
+                            HStack {
+                                Text(modelKey)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(TokenlyPalette.textPrimary)
+                                Spacer()
+                                Text("$\(rate.fresh)/M fresh · $\(rate.cached)/M cache · $\(rate.output)/M out")
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundStyle(TokenlyPalette.textSecondary)
+                                Button {
+                                    removeCustomRate(modelKey)
+                                } label: {
+                                    Image(systemName: "xmark.circle")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(TokenlyPalette.textMuted)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    }
+                }
+            }
+            .tokenlyCard()
+
+            // Card 3: Agent Keep-Awake (Tier 1)
+            if let wake = store.wakeController {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Agent Keep-Awake")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(TokenlyPalette.textPrimary)
+                            Text("Prevents macOS display and idle sleep while coding agents run or on a timed sprint. Lid-closed clamshell requires an external display or power adapter.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(TokenlyPalette.textMuted)
+                        }
+                        Spacer()
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(wake.isAssertionHeld ? TokenlyPalette.green : TokenlyPalette.textMuted)
+                                .frame(width: 7, height: 7)
+                            Text(wake.isAssertionHeld ? "Awake held" : "Standing by")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(wake.isAssertionHeld ? TokenlyPalette.greenText : TokenlyPalette.textSecondary)
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(
+                            (wake.isAssertionHeld ? TokenlyPalette.green : TokenlyPalette.textMuted).opacity(0.12),
+                            in: Capsule()
+                        )
+                    }
+
+                    HStack(spacing: 8) {
+                        let remainingSecs = wake.evaluation.remainingManualSeconds ?? 0
+                        let hasDeadline = wake.mode == .timed && wake.manualUntil != nil
+                        wakeOptionPill("Off", active: wake.mode == .off) { wake.turnOff() }
+                        wakeOptionPill("Auto when agents run", active: wake.mode == .smartAuto) { wake.enableSmartAuto() }
+                        wakeOptionPill("30m", active: hasDeadline && remainingSecs <= 1_800) { wake.enableManual(durationMinutes: 30) }
+                        wakeOptionPill("1h", active: hasDeadline && remainingSecs > 1_800 && remainingSecs <= 3_600) { wake.enableManual(durationMinutes: 60) }
+                        wakeOptionPill("2h", active: hasDeadline && remainingSecs > 3_600) { wake.enableManual(durationMinutes: 120) }
+                        wakeOptionPill("Until off", active: wake.mode == .timed && wake.manualUntil == nil) { wake.enableManual(durationMinutes: nil) }
+                    }
+
+                    HStack(spacing: 12) {
+                        Text(wake.evaluation.reason)
+                            .font(.system(size: 12))
+                            .foregroundStyle(TokenlyPalette.textSecondary)
+                        Spacer()
+                        if wake.powerStatus.hasBattery {
+                            let powerText = wake.powerStatus.isOnACPower
+                                ? "AC power"
+                                : "Battery \(wake.powerStatus.batteryPercent.map { "\($0)%" } ?? "")"
+                            Text(powerText)
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(TokenlyPalette.textMuted)
+                        }
+                        if !wake.activeProcesses.isEmpty {
+                            Text("Running: \(wake.activeProcesses.map(\.quotaName).sorted().joined(separator: ", "))")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.greenText)
+                        }
+                    }
+
+                    Divider().overlay(TokenlyPalette.divider)
+
+                    HStack(spacing: 18) {
+                        Toggle(
+                            "AC power only",
+                            isOn: Binding(
+                                get: { wake.acPowerOnly },
+                                set: { wake.acPowerOnly = $0 }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 12.5))
+
+                        Stepper(
+                            value: Binding(
+                                get: { wake.minimumBatteryPercent },
+                                set: { wake.minimumBatteryPercent = $0 }
+                            ),
+                            in: 10...50,
+                            step: 5
+                        ) {
+                            Text("Battery safety floor: \(wake.minimumBatteryPercent)%")
+                                .font(.system(size: 12.5))
+                                .monospacedDigit()
+                        }
+
+                        Spacer()
+
+                        Toggle(
+                            "Notify on agent run completion",
+                            isOn: Binding(
+                                get: { wake.notifyOnRunComplete },
+                                set: { wake.notifyOnRunComplete = $0 }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 12.5))
+                    }
+                    .foregroundStyle(TokenlyPalette.textSecondary)
+                }
+                .tokenlyCard()
+            }
+
+            // Card 4: Focus / Builder's Mode
+            if let monitor = store.quotaMonitor {
+                let focus = monitor.focusConfig
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Focus / Builder’s Mode")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(TokenlyPalette.textPrimary)
+                            Text("Reminds you when 5-hour sprints or weekly limits are close to resetting while plenty of allowance remains unused.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(TokenlyPalette.textMuted)
+                        }
+                        Spacer()
+                        Toggle(
+                            "Active",
+                            isOn: Binding(
+                                get: { focus.isEnabled },
+                                set: { enabled in monitor.updateFocusConfig { $0.isEnabled = enabled } }
+                            )
+                        )
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    }
+
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("5-hour sprint alert lead")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textSecondary)
+                            HStack(spacing: 6) {
+                                ForEach([60, 90, 120], id: \.self) { mins in
+                                    wakeOptionPill("\(mins)m", active: focus.sprintThresholdMinutes == mins) {
+                                        monitor.updateFocusConfig { $0.sprintThresholdMinutes = mins }
+                                    }
+                                }
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Weekly reset alert lead")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textSecondary)
+                            HStack(spacing: 6) {
+                                ForEach([24, 48, 72], id: \.self) { hrs in
+                                    wakeOptionPill("\(hrs)h", active: focus.weeklyThresholdHours == hrs) {
+                                        monitor.updateFocusConfig { $0.weeklyThresholdHours = hrs }
+                                    }
+                                }
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Quiet hours")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textSecondary)
+                            HStack(spacing: 6) {
+                                wakeOptionPill("Always on", active: focus.quietHoursStartHour == nil) {
+                                    monitor.updateFocusConfig {
+                                        $0.quietHoursStartHour = nil
+                                        $0.quietHoursEndHour = nil
+                                    }
+                                }
+                                wakeOptionPill("Night 23–07", active: focus.quietHoursStartHour == 23 && focus.quietHoursEndHour == 7) {
+                                    monitor.updateFocusConfig {
+                                        $0.quietHoursStartHour = 23
+                                        $0.quietHoursEndHour = 7
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Divider().overlay(TokenlyPalette.divider)
+
+                    HStack(spacing: 12) {
+                        Toggle(
+                            "Deliver macOS notifications for low quotas & Focus nudges",
+                            isOn: Binding(
+                                get: { monitor.notificationsEnabled },
+                                set: { monitor.setNotificationsEnabled($0) }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+                        .disabled(monitor.isRequestingNotifications)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(TokenlyPalette.textSecondary)
+
+                        Spacer()
+
+                        if monitor.notificationAuthorization == .denied {
+                            Text("Blocked in System Settings")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(TokenlyPalette.red)
+                        }
+                    }
+                }
+                .tokenlyCard()
+            }
         }
         .frame(maxWidth: 920)
+        .task {
+            customRates = (try? await CustomPricingStore.shared.load()) ?? PricingCatalog.customRates
+        }
+        .alert("Couldn’t save custom model rate", isPresented: Binding(
+            get: { rateSaveError != nil }, set: { if !$0 { rateSaveError = nil } }
+        )) { Button("OK") {} } message: { Text(rateSaveError ?? "") }
         .popover(item: $sourceDetails) { agent in
             let provider = agent.providerID
             let status = store.usage?.importStatus(for: provider)
@@ -733,5 +1215,57 @@ struct SettingsView: View {
         case .antigravity: "Antigravity brain conversation transcripts"
         case .geminiCLI: "Gemini CLI main-session JSONL in tmp project chats"
         }
+    }
+
+    private func saveCustomRate() {
+        let model = newModelID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let fresh = Decimal(string: newFreshRate.trimmingCharacters(in: .whitespacesAndNewlines), locale: Locale(identifier: "en_US_POSIX")),
+              let cached = Decimal(string: newCachedRate.trimmingCharacters(in: .whitespacesAndNewlines), locale: Locale(identifier: "en_US_POSIX")),
+              let output = Decimal(string: newOutputRate.trimmingCharacters(in: .whitespacesAndNewlines), locale: Locale(identifier: "en_US_POSIX")),
+              !model.isEmpty else {
+            rateSaveError = "Enter a model ID and valid non-negative USD rates per million tokens."
+            return
+        }
+        let rule = ModelRateRule(fresh: fresh, cached: cached, output: output)
+        guard rule.isValid else {
+            rateSaveError = "Rates must be non-negative decimal numbers."
+            return
+        }
+        Task {
+            if let updated = try? await CustomPricingStore.shared.save(model: model, rate: rule) {
+                customRates = updated
+                newModelID = ""
+                newFreshRate = ""
+                newCachedRate = ""
+                newOutputRate = ""
+                store.reloadPricing()
+            }
+        }
+    }
+
+    private func removeCustomRate(_ key: String) {
+        Task {
+            if let updated = try? await CustomPricingStore.shared.remove(model: key) {
+                customRates = updated
+                store.reloadPricing()
+            }
+        }
+    }
+
+    private func wakeOptionPill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+            .foregroundStyle(active ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                active ? TokenlyPalette.segmentedActive : TokenlyPalette.segmentedBg,
+                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(active ? TokenlyPalette.green.opacity(0.45) : TokenlyPalette.controlBorder, lineWidth: 1)
+            )
     }
 }

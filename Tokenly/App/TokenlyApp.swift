@@ -30,7 +30,7 @@ struct TokenlyApp: App {
         Window("Tokenly", id: Self.mainWindowID) {
             MainWindowView(selection: $selection, quotaMonitor: appDelegate.quotaMonitor,
                                usage: appDelegate.usageOverview, projects: appDelegate.projects,
-                               billing: appDelegate.billing, access: appDelegate.providerAccess)
+                               access: appDelegate.providerAccess, wakeController: appDelegate.wakeController)
                 .preferredColorScheme(appearance.scheme)
                 .frame(minWidth: 640, minHeight: 480)
                 .onAppear {
@@ -92,15 +92,25 @@ private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate, UNUserN
     let quotaMonitor = QuotaMonitor()
     let usageOverview = UsageOverviewModel()
     let projects = ProjectAnalyticsModel()
-    let billing = LiveBillingMonitor()
     let providerAccess = ProviderAccess()
+    let wakeController = AgentWakeController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
-        quotaMonitor.refresh()
-        projects.refresh()
-        usageOverview.startMonitoring(projects: projects, access: providerAccess)
-        billing.startMonitoring()
+        usageOverview.onActiveTranscriptActivity = { [weak wakeController] providers in
+            wakeController?.recordTranscriptActivity(for: providers)
+        }
+        Task {
+            await PricingCatalog.loadSavedConfiguration()
+            quotaMonitor.refresh()
+            projects.refresh()
+            usageOverview.startMonitoring(projects: projects, access: providerAccess)
+            wakeController.startMonitoring()
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        wakeController.releaseAssertion()
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

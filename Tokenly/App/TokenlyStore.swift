@@ -33,12 +33,19 @@ final class TokenlyStore {
     }()
     private(set) var now = Date.now
     private var day = Calendar.current.startOfDay(for: .now)
+    private var pricingRevision = 0
+
+    func reloadPricing() {
+        pricingRevision += 1
+    }
+
     struct Query: Equatable {
         let range: TokenlyRange
         let agent: TokenlyAgentId?
         let calendar: Calendar
         let today: Date
         let revision: Int
+        let pricingRevision: Int
 
         var start: Date? {
             range == .all ? nil : calendar.date(byAdding: .day, value: 1 - range.overviewRange.dayCount, to: today)
@@ -48,7 +55,7 @@ final class TokenlyStore {
     var query: Query {
         let calendar = Calendar.current
         return Query(range: range, agent: agentFilter, calendar: calendar,
-                     today: day, revision: projectModel?.financeRevision ?? 0)
+                     today: day, revision: projectModel?.financeRevision ?? 0, pricingRevision: pricingRevision)
     }
 
     private(set) var workspace: WorkspaceAnalytics?
@@ -109,8 +116,8 @@ final class TokenlyStore {
     private(set) weak var quotaMonitor: QuotaMonitor?
     private(set) weak var usage: UsageOverviewModel?
     private(set) weak var projectModel: ProjectAnalyticsModel?
-    private(set) weak var billing: LiveBillingMonitor?
     private(set) weak var access: ProviderAccess?
+    private(set) weak var wakeController: AgentWakeController?
 
     @ObservationIgnored private var tickerTask: Task<Void, Never>?
 
@@ -139,14 +146,14 @@ final class TokenlyStore {
         quotaMonitor: QuotaMonitor,
         usage: UsageOverviewModel,
         projects: ProjectAnalyticsModel,
-        billing: LiveBillingMonitor,
-        access: ProviderAccess
+        access: ProviderAccess,
+        wakeController: AgentWakeController? = nil
     ) {
         self.quotaMonitor = quotaMonitor
         self.usage = usage
         self.projectModel = projects
-        self.billing = billing
         self.access = access
+        self.wakeController = wakeController
     }
 
     var projects: [ProjectDirectoryEntry] {
