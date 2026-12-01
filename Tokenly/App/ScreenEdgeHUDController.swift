@@ -29,12 +29,6 @@ struct FrostedSurfaceEffect: NSViewRepresentable {
 @MainActor
 @Observable
 final class ScreenEdgeHUDController {
-    var showMenuBarExtra: Bool {
-        didSet {
-            UserDefaults.standard.set(showMenuBarExtra, forKey: "hudShowMenuBar")
-        }
-    }
-
     var leftEdgeEnabled: Bool {
         didSet {
             UserDefaults.standard.set(leftEdgeEnabled, forKey: "hudLeftEdgeEnabled")
@@ -84,7 +78,6 @@ final class ScreenEdgeHUDController {
 
     init() {
         let defaults = UserDefaults.standard
-        self.showMenuBarExtra = defaults.object(forKey: "hudShowMenuBar") as? Bool ?? true
         self.leftEdgeEnabled = defaults.object(forKey: "hudLeftEdgeEnabled") as? Bool ?? false
         self.rightEdgeEnabled = defaults.object(forKey: "hudRightEdgeEnabled") as? Bool ?? true
         self.edgeAutoHide = defaults.object(forKey: "hudEdgeAutoHide") as? Bool ?? true
@@ -95,6 +88,10 @@ final class ScreenEdgeHUDController {
         wakeController: AgentWakeController,
         onOpenPage: @escaping (SidebarPage) -> Void
     ) {
+        if self.quotaMonitor === quotaMonitor && self.wakeController === wakeController {
+            self.onOpenPage = onOpenPage
+            return
+        }
         self.quotaMonitor = quotaMonitor
         self.wakeController = wakeController
         self.onOpenPage = onOpenPage

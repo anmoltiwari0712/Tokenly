@@ -25,6 +25,7 @@ struct TokenlyApp: App {
     @AppStorage("hasSeenProviderSetup") private var hasSeenProviderSetup = false
     @AppStorage("quotaIndicator") private var indicator: QuotaIndicator = .icon
     @AppStorage("quotaIndicatorProvider") private var indicatorProvider: ProviderID = .codex
+    @AppStorage("hudShowMenuBar") private var showMenuBarHUD = true
 
     var body: some Scene {
         Window("Tokenly", id: Self.mainWindowID) {
@@ -74,10 +75,7 @@ struct TokenlyApp: App {
             }
         }
 
-        MenuBarExtra(isInserted: Binding(
-            get: { appDelegate.edgeHUDController.showMenuBarExtra },
-            set: { appDelegate.edgeHUDController.showMenuBarExtra = $0 }
-        )) {
+        MenuBarExtra(isInserted: $showMenuBarHUD) {
             QuotaMenu(
                 monitor: appDelegate.quotaMonitor,
                 wakeController: appDelegate.wakeController,

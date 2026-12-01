@@ -42,6 +42,7 @@ final class DesktopWidgetManager {
     }
 
     func configure(store: TokenlyStore) {
+        if self.store === store { return }
         self.store = store
         syncAll()
     }

@@ -779,6 +779,7 @@ struct WidgetsView: View {
 
 struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("hudShowMenuBar") private var showMenuBarHUD = true
     @Bindable var store: TokenlyStore
     @State private var sourceDetails: TokenlyAgentId?
     @State private var folderError = false
@@ -1264,14 +1265,8 @@ struct SettingsView: View {
                     }
 
                     HStack(spacing: 20) {
-                        Toggle(
-                            "Menu Bar Command HUD",
-                            isOn: Binding(
-                                get: { edgeHUD.showMenuBarExtra },
-                                set: { edgeHUD.showMenuBarExtra = $0 }
-                            )
-                        )
-                        .toggleStyle(.checkbox)
+                        Toggle("Menu Bar Command HUD", isOn: $showMenuBarHUD)
+                            .toggleStyle(.checkbox)
 
                         Toggle(
                             "Left screen edge",
