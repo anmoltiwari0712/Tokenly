@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Transparent, crisp vector brand logos tuned for small and medium macOS UI surfaces.
+/// Crisp vector brand emblems tuned for small and medium macOS surfaces (14-24pt).
 struct ProviderBrandLogo: View {
     let provider: ProviderID
     var color: Color = .primary
@@ -22,7 +22,7 @@ struct ProviderBrandLogo: View {
             case .claudeCode:
                 drawClaudeStarburst(in: rect, context: &context)
             case .codex:
-                drawCodexRosette(in: rect, context: &context)
+                drawCodexKnot(in: rect, context: &context)
             case .antigravity:
                 drawAntigravityArch(in: rect, context: &context)
             }
@@ -31,12 +31,12 @@ struct ProviderBrandLogo: View {
         .accessibilityHidden(true)
     }
 
-    // Google Gemini crisp 4-point concave sparkle star
+    // Google Gemini 4-point concave star
     private func drawGeminiStar(in rect: CGRect, context: inout GraphicsContext) {
         let cx = rect.midX
         let cy = rect.midY
-        let r = rect.width * 0.47
-        let pinch = r * 0.14
+        let r = rect.width * 0.46
+        let pinch = r * 0.17
 
         var path = Path()
         path.move(to: CGPoint(x: cx, y: cy - r))
@@ -49,147 +49,119 @@ struct ProviderBrandLogo: View {
         context.fill(path, with: .color(color))
     }
 
-    // Anthropic Claude sharp-valley radiating starburst (filled polygon so center stays clean)
+    // Anthropic Claude 8-ray starburst with crisp open gaps between rays
     private func drawClaudeStarburst(in rect: CGRect, context: inout GraphicsContext) {
         let cx = rect.midX
         let cy = rect.midY
         let s = rect.width
-        let rayCount = 10
-        let outerLengths: [CGFloat] = [0.47, 0.41, 0.48, 0.42, 0.47, 0.43, 0.48, 0.41, 0.47, 0.43]
-        let innerR = s * 0.145
-        let halfTipDeg = 5.5
+        let startR = s * 0.135
+        let endR = s * 0.46
+        let strokeW = max(1.4, s * 0.105)
 
-        var path = Path()
-        for i in 0..<rayCount {
-            let baseDeg = Double(i) * (360.0 / Double(rayCount)) - 90.0
-            let outerR = s * outerLengths[i % outerLengths.count]
-            let stepHalf = 180.0 / Double(rayCount)
+        // Core hub + 8 spaced rays that start slightly outside dead-center so gaps stay crisp
+        let hub = Path(ellipseIn: CGRect(x: cx - s * 0.11, y: cy - s * 0.11, width: s * 0.22, height: s * 0.22))
+        context.fill(hub, with: .color(color))
 
-            let prevValleyRad = (baseDeg - stepHalf) * .pi / 180.0
-            let tipLeftRad = (baseDeg - halfTipDeg) * .pi / 180.0
-            let tipRightRad = (baseDeg + halfTipDeg) * .pi / 180.0
-            let nextValleyRad = (baseDeg + stepHalf) * .pi / 180.0
-
-            let valleyPt = CGPoint(
-                x: cx + CGFloat(Foundation.cos(prevValleyRad)) * innerR,
-                y: cy + CGFloat(Foundation.sin(prevValleyRad)) * innerR
+        var rays = Path()
+        let offsets: [Double] = [0, 45, 90, 135, 180, 225, 270, 315]
+        for (idx, deg) in offsets.enumerated() {
+            let rad = (deg - 78.0) * .pi / 180.0
+            let length = idx.isMultiple(of: 2) ? endR : (endR * 0.88)
+            let p1 = CGPoint(
+                x: cx + CGFloat(Foundation.cos(rad)) * startR,
+                y: cy + CGFloat(Foundation.sin(rad)) * startR
             )
-            let tipLeftPt = CGPoint(
-                x: cx + CGFloat(Foundation.cos(tipLeftRad)) * outerR,
-                y: cy + CGFloat(Foundation.sin(tipLeftRad)) * outerR
+            let p2 = CGPoint(
+                x: cx + CGFloat(Foundation.cos(rad)) * length,
+                y: cy + CGFloat(Foundation.sin(rad)) * length
             )
-            let tipRightPt = CGPoint(
-                x: cx + CGFloat(Foundation.cos(tipRightRad)) * outerR,
-                y: cy + CGFloat(Foundation.sin(tipRightRad)) * outerR
-            )
-            let nextValleyPt = CGPoint(
-                x: cx + CGFloat(Foundation.cos(nextValleyRad)) * innerR,
-                y: cy + CGFloat(Foundation.sin(nextValleyRad)) * innerR
-            )
-
-            if i == 0 {
-                path.move(to: valleyPt)
-            }
-            path.addLine(to: tipLeftPt)
-            path.addLine(to: tipRightPt)
-            path.addLine(to: nextValleyPt)
+            rays.move(to: p1)
+            rays.addLine(to: p2)
         }
-        path.closeSubpath()
-
-        context.fill(path, with: .color(color))
+        context.stroke(rays, with: .color(color), style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
     }
 
-    // OpenAI / Codex hexagonal knot using clean destinationOut negative spaces
-    private func drawCodexRosette(in rect: CGRect, context: inout GraphicsContext) {
+    // OpenAI / Codex 6-segment interlocking aperture around an open center hexagon
+    private func drawCodexKnot(in rect: CGRect, context: inout GraphicsContext) {
         let cx = rect.midX
         let cy = rect.midY
         let s = rect.width
+        let innerR = s * 0.165
+        let outerR = s * 0.435
+        let strokeW = max(1.3, s * 0.105)
 
-        context.drawLayer { layer in
-            // 1. Six outer lobes forming the hexagonal flower
-            let lobeDist = s * 0.21
-            let lobeRadius = s * 0.21
-            for i in 0..<6 {
-                let angle = (Double(i) * 60.0 - 90.0) * .pi / 180.0
-                let lx = cx + CGFloat(Foundation.cos(angle)) * lobeDist - lobeRadius
-                let ly = cy + CGFloat(Foundation.sin(angle)) * lobeDist - lobeRadius
-                let circle = Path(ellipseIn: CGRect(x: lx, y: ly, width: lobeRadius * 2, height: lobeRadius * 2))
-                layer.fill(circle, with: .color(color))
-            }
+        var path = Path()
+        for i in 0..<6 {
+            let a0 = (Double(i) * 60.0 - 90.0) * .pi / 180.0
+            let aMid = (Double(i) * 60.0 - 50.0) * .pi / 180.0
+            let aNext = (Double(i + 1) * 60.0 - 65.0) * .pi / 180.0
 
-            // 2. Carve out crisp inner hexagon + 6 tangential spiral grooves
-            layer.blendMode = .destinationOut
+            let innerStart = CGPoint(
+                x: cx + CGFloat(Foundation.cos(a0)) * innerR,
+                y: cy + CGFloat(Foundation.sin(a0)) * innerR
+            )
+            let petalPeak = CGPoint(
+                x: cx + CGFloat(Foundation.cos(aMid)) * outerR,
+                y: cy + CGFloat(Foundation.sin(aMid)) * outerR
+            )
+            let petalEnd = CGPoint(
+                x: cx + CGFloat(Foundation.cos(aNext)) * (outerR * 0.78),
+                y: cy + CGFloat(Foundation.sin(aNext)) * (outerR * 0.78)
+            )
+            let control = CGPoint(
+                x: cx + CGFloat(Foundation.cos(aMid - 0.12)) * (outerR * 1.12),
+                y: cy + CGFloat(Foundation.sin(aMid - 0.12)) * (outerR * 1.12)
+            )
 
-            var hex = Path()
-            let hexR = s * 0.145
-            for i in 0..<6 {
-                let angle = (Double(i) * 60.0 - 90.0) * .pi / 180.0
-                let pt = CGPoint(
-                    x: cx + CGFloat(Foundation.cos(angle)) * hexR,
-                    y: cy + CGFloat(Foundation.sin(angle)) * hexR
-                )
-                if i == 0 { hex.move(to: pt) } else { hex.addLine(to: pt) }
-            }
-            hex.closeSubpath()
-            layer.fill(hex, with: .color(.black))
-
-            var cuts = Path()
-            let cutStroke = max(1.15, s * 0.082)
-            for i in 0..<6 {
-                let vertexAngle = (Double(i) * 60.0 - 90.0) * .pi / 180.0
-                let tangentAngle = vertexAngle + (.pi / 3.0)
-                let start = CGPoint(
-                    x: cx + CGFloat(Foundation.cos(vertexAngle)) * hexR,
-                    y: cy + CGFloat(Foundation.sin(vertexAngle)) * hexR
-                )
-                let end = CGPoint(
-                    x: start.x + CGFloat(Foundation.cos(tangentAngle)) * (s * 0.34),
-                    y: start.y + CGFloat(Foundation.sin(tangentAngle)) * (s * 0.34)
-                )
-                cuts.move(to: start)
-                cuts.addLine(to: end)
-            }
-            layer.stroke(cuts, with: .color(.black), style: StrokeStyle(lineWidth: cutStroke, lineCap: .round))
+            path.move(to: innerStart)
+            path.addQuadCurve(to: petalPeak, control: control)
+            path.addLine(to: petalEnd)
         }
+
+        context.stroke(
+            path,
+            with: .color(color),
+            style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round)
+        )
     }
 
-    // Antigravity smooth rounded chevron arch
+    // Antigravity smooth arched chevron
     private func drawAntigravityArch(in rect: CGRect, context: inout GraphicsContext) {
         let s = rect.width
         let x0 = rect.minX
         let y0 = rect.minY
 
         var outer = Path()
-        outer.move(to: CGPoint(x: x0 + s * 0.16, y: y0 + s * 0.84))
+        outer.move(to: CGPoint(x: x0 + s * 0.17, y: y0 + s * 0.84))
         outer.addCurve(
-            to: CGPoint(x: x0 + s * 0.50, y: y0 + s * 0.14),
-            control1: CGPoint(x: x0 + s * 0.24, y: y0 + s * 0.52),
-            control2: CGPoint(x: x0 + s * 0.38, y: y0 + s * 0.14)
+            to: CGPoint(x: x0 + s * 0.50, y: y0 + s * 0.15),
+            control1: CGPoint(x: x0 + s * 0.25, y: y0 + s * 0.52),
+            control2: CGPoint(x: x0 + s * 0.38, y: y0 + s * 0.15)
         )
         outer.addCurve(
-            to: CGPoint(x: x0 + s * 0.84, y: y0 + s * 0.84),
-            control1: CGPoint(x: x0 + s * 0.62, y: y0 + s * 0.14),
-            control2: CGPoint(x: x0 + s * 0.76, y: y0 + s * 0.52)
+            to: CGPoint(x: x0 + s * 0.83, y: y0 + s * 0.84),
+            control1: CGPoint(x: x0 + s * 0.62, y: y0 + s * 0.15),
+            control2: CGPoint(x: x0 + s * 0.75, y: y0 + s * 0.52)
         )
         outer.addCurve(
-            to: CGPoint(x: x0 + s * 0.67, y: y0 + s * 0.82),
-            control1: CGPoint(x: x0 + s * 0.79, y: y0 + s * 0.88),
-            control2: CGPoint(x: x0 + s * 0.71, y: y0 + s * 0.88)
+            to: CGPoint(x: x0 + s * 0.66, y: y0 + s * 0.82),
+            control1: CGPoint(x: x0 + s * 0.78, y: y0 + s * 0.88),
+            control2: CGPoint(x: x0 + s * 0.70, y: y0 + s * 0.88)
         )
         outer.addCurve(
-            to: CGPoint(x: x0 + s * 0.50, y: y0 + s * 0.54),
-            control1: CGPoint(x: x0 + s * 0.60, y: y0 + s * 0.66),
-            control2: CGPoint(x: x0 + s * 0.56, y: y0 + s * 0.54)
+            to: CGPoint(x: x0 + s * 0.50, y: y0 + s * 0.53),
+            control1: CGPoint(x: x0 + s * 0.59, y: y0 + s * 0.65),
+            control2: CGPoint(x: x0 + s * 0.55, y: y0 + s * 0.53)
         )
         outer.addCurve(
-            to: CGPoint(x: x0 + s * 0.33, y: y0 + s * 0.82),
-            control1: CGPoint(x: x0 + s * 0.44, y: y0 + s * 0.54),
-            control2: CGPoint(x: x0 + s * 0.40, y: y0 + s * 0.66)
+            to: CGPoint(x: x0 + s * 0.34, y: y0 + s * 0.82),
+            control1: CGPoint(x: x0 + s * 0.45, y: y0 + s * 0.53),
+            control2: CGPoint(x: x0 + s * 0.41, y: y0 + s * 0.65)
         )
         outer.addCurve(
-            to: CGPoint(x: x0 + s * 0.16, y: y0 + s * 0.84),
-            control1: CGPoint(x: x0 + s * 0.29, y: y0 + s * 0.88),
-            control2: CGPoint(x: x0 + s * 0.21, y: y0 + s * 0.88)
+            to: CGPoint(x: x0 + s * 0.17, y: y0 + s * 0.84),
+            control1: CGPoint(x: x0 + s * 0.30, y: y0 + s * 0.88),
+            control2: CGPoint(x: x0 + s * 0.22, y: y0 + s * 0.88)
         )
         outer.closeSubpath()
 

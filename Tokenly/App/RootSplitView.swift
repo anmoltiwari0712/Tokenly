@@ -266,7 +266,6 @@ private struct RootTopBarView: View {
         .padding(.horizontal, 16)
         .frame(height: 44)
         .background { TokenlyPalette.canvas.ignoresSafeArea(edges: .top) }
-        .overlay(alignment: .bottom) { Divider().overlay(TokenlyPalette.divider) }
     }
 
     private func toolbar(compact: Bool) -> some View {
@@ -281,7 +280,7 @@ private struct RootTopBarView: View {
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(TokenlyPalette.textSecondary)
                         .frame(width: 28, height: 28)
-                        .background(TokenlyPalette.surfaceMuted.opacity(0.6), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(sidebarAction)
@@ -289,25 +288,15 @@ private struct RootTopBarView: View {
                 .keyboardShortcut("s", modifiers: [.control, .command])
             }
 
-            HStack(spacing: 6) {
-                if !compact {
-                    Text(store.activePage.sectionGroup)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(TokenlyPalette.textMuted)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(TokenlyPalette.textMuted.opacity(0.6))
-                }
-                Text(store.activePage == .projects && store.projectModel?.selection != nil
-                     ? "Project details" : store.activePage.breadcrumbTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(TokenlyPalette.textPrimary)
-                    .lineLimit(1)
-            }.fixedSize(horizontal: !compact, vertical: false)
+            if !compact {
+                Text(store.activePage.sectionGroup)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(TokenlyPalette.textMuted)
+            }
 
             Spacer(minLength: 0)
 
-            // Keep-Awake Status Capsule
+            // Keep-Awake Status (quiet native indicator)
             if let wake = store.wakeController {
                 let awakeOn = wake.mode != .off
                 Button {
@@ -319,7 +308,7 @@ private struct RootTopBarView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(wake.isAssertionHeld ? Color(hex: 0x19C37D) : (awakeOn ? TokenlyPalette.textSecondary : TokenlyPalette.textMuted.opacity(0.5)))
+                            .fill(wake.isAssertionHeld ? Color(hex: 0x19C37D) : (awakeOn ? TokenlyPalette.textSecondary : TokenlyPalette.textMuted.opacity(0.45)))
                             .frame(width: 6, height: 6)
                         if !compact {
                             Text(wake.isAssertionHeld ? "Awake" : (awakeOn ? "Auto" : "Keep-Awake"))
@@ -331,15 +320,11 @@ private struct RootTopBarView: View {
                                 .foregroundStyle(wake.isAssertionHeld ? Color(hex: 0x19C37D) : TokenlyPalette.textSecondary)
                         }
                     }
-                    .padding(.horizontal, compact ? 9 : 11)
-                    .frame(height: 28)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
                     .background(
-                        wake.isAssertionHeld ? Color(hex: 0x19C37D).opacity(0.12) : TokenlyPalette.surface,
+                        wake.isAssertionHeld ? Color(hex: 0x19C37D).opacity(0.10) : Color.primary.opacity(0.04),
                         in: Capsule()
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(wake.isAssertionHeld ? Color(hex: 0x19C37D).opacity(0.32) : TokenlyPalette.border, lineWidth: 0.75)
                     )
                 }
                 .buttonStyle(.plain)
@@ -348,7 +333,7 @@ private struct RootTopBarView: View {
                 .help(wake.evaluation.reason)
             }
 
-            // Builder's Focus Alert Capsule (only when expiring capacity nudges exist)
+            // Builder's Focus Alert (only when expiring capacity nudges exist)
             if let monitor = store.quotaMonitor, !monitor.activeFocusNudges.isEmpty {
                 Button {
                     store.activePage = .providers
@@ -356,14 +341,10 @@ private struct RootTopBarView: View {
                     Label("\(monitor.activeFocusNudges.count)", systemImage: "flame.fill")
                         .labelStyle(compact ? AnyToolbarLabelStyle.icon : AnyToolbarLabelStyle.full)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(TokenlyPalette.amber)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(TokenlyPalette.amber.opacity(0.12), in: Capsule())
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(TokenlyPalette.amber.opacity(0.35), lineWidth: 0.75)
-                        )
+                        .foregroundStyle(Color(hex: 0xE88565))
+                        .padding(.horizontal, 9)
+                        .frame(height: 26)
+                        .background(Color(hex: 0xD97757).opacity(0.14), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
@@ -371,20 +352,16 @@ private struct RootTopBarView: View {
                 .help(monitor.topFocusNudge?.headline ?? "Expiring quota alerts")
             }
 
-            // Refresh Quotas Ghost Button
+            // Quiet native icon buttons (no heavy rectangular boxes)
             if let monitor = store.quotaMonitor {
                 Button {
                     monitor.refresh()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(monitor.isRefreshing ? TokenlyPalette.greenText : TokenlyPalette.textSecondary)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(monitor.isRefreshing ? Color(hex: 0x19C37D) : TokenlyPalette.textSecondary)
                         .frame(width: 28, height: 28)
-                        .background(TokenlyPalette.surface, in: Circle())
-                        .overlay(
-                            Circle()
-                                .strokeBorder(TokenlyPalette.border, lineWidth: 0.75)
-                        )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(monitor.isRefreshing)
@@ -392,25 +369,20 @@ private struct RootTopBarView: View {
                 .help("Refresh live quotas")
             }
 
-            // Theme Switch Ghost Circle
             Button {
                 store.toggleTheme()
             } label: {
                 Image(systemName: store.isDarkMode ? "sun.max" : "moon")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(TokenlyPalette.textSecondary)
                     .frame(width: 28, height: 28)
-                    .background(TokenlyPalette.surface, in: Circle())
-                    .overlay(
-                        Circle()
-                            .strokeBorder(TokenlyPalette.border, lineWidth: 0.75)
-                    )
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(store.isDarkMode ? "Switch to light mode" : "Switch to dark mode")
             .help(store.isDarkMode ? "Switch to light mode" : "Switch to dark mode")
 
-            // Quiet macOS Export Action
+            // Quiet tinted Export button (no bright solid-white block)
             Button {
                 store.exportCurrentViewCsv()
             } label: {
@@ -418,11 +390,11 @@ private struct RootTopBarView: View {
                     .labelStyle(compact ? AnyToolbarLabelStyle.icon : AnyToolbarLabelStyle.full)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(TokenlyPalette.textPrimary)
-                    .padding(.horizontal, compact ? 9 : 12)
-                    .frame(height: 28)
-                    .background(TokenlyPalette.surface, in: Capsule())
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .overlay(
-                        Capsule()
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .strokeBorder(TokenlyPalette.border, lineWidth: 0.75)
                     )
             }

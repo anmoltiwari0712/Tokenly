@@ -9,7 +9,7 @@ enum EdgeSide: String, Codable, Sendable {
 }
 
 struct FrostedSurfaceEffect: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .popover
+    var material: NSVisualEffectView.Material = .hudWindow
     var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
 
     func makeNSView(context: Context) -> NSVisualEffectView {
@@ -109,7 +109,7 @@ final class ScreenEdgeHUDController {
             drawerHoverTask?.cancel()
             drawerHoverTask = Task { @MainActor [weak self] in
                 do {
-                    try await Task.sleep(for: .milliseconds(90))
+                    try await Task.sleep(for: .milliseconds(70))
                 } catch {
                     return
                 }
@@ -143,6 +143,8 @@ final class ScreenEdgeHUDController {
 
     func previewEdgeDock() {
         reveal(side: preferredEdge)
+        isDrawerExpanded = true
+        syncDrawer(animateIn: true)
         scheduleHideIfCursorOutside(immediate: false)
     }
 
@@ -207,7 +209,7 @@ final class ScreenEdgeHUDController {
         let screen = screenForCurrentCursor()
         let frame = screen.frame
         let visible = screen.visibleFrame
-        let triggerBand = (visible.midY - 210)...(visible.midY + 210)
+        let triggerBand = (visible.midY - 200)...(visible.midY + 200)
 
         let hitsLeft = leftEdgeEnabled
             && mouse.x <= frame.minX + 6
@@ -312,7 +314,7 @@ final class ScreenEdgeHUDController {
         hideTask = Task { @MainActor [weak self] in
             if !immediate {
                 do {
-                    try await Task.sleep(for: .milliseconds(420))
+                    try await Task.sleep(for: .milliseconds(450))
                 } catch {
                     return
                 }
@@ -354,8 +356,8 @@ final class ScreenEdgeHUDController {
 
     private func ensureTabPanel() {
         if tabPanel != nil { return }
-        let pillWidth: CGFloat = 56
-        let pillHeight: CGFloat = 252
+        let pillWidth: CGFloat = 50
+        let pillHeight: CGFloat = 210
 
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: pillWidth, height: pillHeight),
@@ -370,7 +372,7 @@ final class ScreenEdgeHUDController {
         panel.isOpaque = false
         panel.hasShadow = true
         panel.contentView = NSHostingView(
-            rootView: ScreenEdgeMeterCapsule(
+            rootView: ScreenEdgeMeterPill(
                 controller: self,
                 quotaMonitor: quotaMonitor!,
                 wakeController: wakeController
@@ -383,8 +385,8 @@ final class ScreenEdgeHUDController {
         guard let tabPanel else { return }
         let frame = screen.visibleFrame
         let full = screen.frame
-        let width: CGFloat = 56
-        let height: CGFloat = 252
+        let width: CGFloat = 50
+        let height: CGFloat = 210
         let edgeInset: CGFloat = 10
         let x = activeEdge.isLeft ? (full.minX + edgeInset) : (full.maxX - width - edgeInset)
         let y = frame.midY - (height / 2)
@@ -397,8 +399,8 @@ final class ScreenEdgeHUDController {
             return
         }
 
-        let drawerWidth: CGFloat = 316
-        let drawerHeight: CGFloat = 382
+        let drawerWidth: CGFloat = 336
+        let drawerHeight: CGFloat = 384
 
         if drawerPanel == nil {
             let panel = NSPanel(
@@ -453,9 +455,9 @@ final class ScreenEdgeHUDController {
     }
 }
 
-// MARK: - Detached Frosted Glass Capsule Pill
+// MARK: - Obsidian Glass Screen-Edge Pill (Zero Bottom Chevron)
 
-private struct ScreenEdgeMeterCapsule: View {
+private struct ScreenEdgeMeterPill: View {
     @Environment(\.colorScheme) private var colorScheme
     let controller: ScreenEdgeHUDController
     let quotaMonitor: QuotaMonitor
@@ -463,14 +465,9 @@ private struct ScreenEdgeMeterCapsule: View {
 
     var body: some View {
         let now = quotaMonitor.indicatorDate
-        let specBorder = LinearGradient(
-            colors: [Color.white.opacity(0.28), Color.white.opacity(0.06)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
 
-        VStack(spacing: 9) {
-            // 4 Hover-to-Expand Provider Meter Circles (No chevron arrow below)
+        VStack(spacing: 10) {
+            // 4 Clean Hover-to-Expand Provider Meter Circles
             VStack(spacing: 8) {
                 ForEach(ProviderID.allCases, id: \.self) { provider in
                     let quota = quotaMonitor.snapshot.quota(for: provider)
@@ -483,7 +480,7 @@ private struct ScreenEdgeMeterCapsule: View {
                     Button {
                         controller.toggleDrawer()
                     } label: {
-                        EdgeProviderRing(
+                        EdgeProviderCircle(
                             provider: provider,
                             remainingPercent: remaining,
                             brandColor: brandColor,
@@ -495,15 +492,14 @@ private struct ScreenEdgeMeterCapsule: View {
                     .onHover { inside in
                         controller.hoverProvider(provider, hovering: inside)
                     }
-                    .help(tooltip(for: provider, remaining: remaining, windowTitle: tightest?.title))
                 }
             }
 
             Rectangle()
-                .fill(Color.primary.opacity(0.12))
-                .frame(width: 24, height: 0.75)
+                .fill(Color.white.opacity(0.08))
+                .frame(width: 18, height: 1)
 
-            // 1-click Keep-Awake utility button
+            // Minimal Keep-Awake Node (Zero chevron arrow below)
             Button {
                 if let wake = wakeController {
                     if wake.mode == .off { wake.enableSmartAuto() } else { wake.turnOff() }
@@ -513,19 +509,19 @@ private struct ScreenEdgeMeterCapsule: View {
                 let autoOn = wakeController?.mode != .off
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: held ? "bolt.fill" : (autoOn ? "bolt" : "moon.zzz"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(held ? Color(hex: 0x19C37D) : (autoOn ? Color.primary : Color.secondary))
-                        .frame(width: 32, height: 32)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(held ? Color(hex: 0x19C37D) : Color.white.opacity(autoOn ? 0.78 : 0.45))
+                        .frame(width: 30, height: 30)
                         .background(
-                            (held ? Color(hex: 0x19C37D).opacity(0.16) : Color.primary.opacity(0.06)),
+                            held ? Color(hex: 0x19C37D).opacity(0.14) : Color.white.opacity(0.05),
                             in: Circle()
                         )
 
                     if quotaMonitor.topFocusNudge != nil {
                         Circle()
-                            .fill(Color.orange)
+                            .fill(Color(hex: 0xE88565))
                             .frame(width: 6, height: 6)
-                            .offset(x: -2, y: 2)
+                            .offset(x: -1, y: 1)
                     }
                 }
             }
@@ -533,25 +529,23 @@ private struct ScreenEdgeMeterCapsule: View {
             .help(wakeController?.evaluation.reason ?? "Toggle Agent Keep-Awake")
         }
         .padding(.vertical, 12)
-        .frame(width: 56, height: 252)
+        .frame(width: 50, height: 210)
         .background {
-            FrostedSurfaceEffect(material: .popover)
-                .clipShape(Capsule())
+            ZStack {
+                FrostedSurfaceEffect(material: .hudWindow)
+                Color(hex: 0x0F1012).opacity(0.84)
+            }
+            .clipShape(Capsule())
         }
         .overlay(
             Capsule()
-                .strokeBorder(specBorder, lineWidth: 0.8)
+                .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.75)
         )
-    }
-
-    private func tooltip(for provider: ProviderID, remaining: Double?, windowTitle: String?) -> String {
-        guard let remaining else { return "\(provider.quotaName): Awaiting live quota" }
-        let suffix = windowTitle.map { " (\($0))" } ?? ""
-        return "\(provider.quotaName): \(Int(remaining.rounded()))% remaining\(suffix)"
+        .environment(\.colorScheme, .dark)
     }
 }
 
-private struct EdgeProviderRing: View {
+private struct EdgeProviderCircle: View {
     let provider: ProviderID
     let remainingPercent: Double?
     let brandColor: Color
@@ -559,52 +553,44 @@ private struct EdgeProviderRing: View {
     let isHovered: Bool
 
     var body: some View {
-        VStack(spacing: 2) {
-            ZStack {
+        ZStack {
+            if isHovered {
                 Circle()
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 2.75)
-
-                if let remainingPercent {
-                    Circle()
-                        .trim(from: 0, to: min(1, max(0, remainingPercent / 100)))
-                        .stroke(brandColor, style: StrokeStyle(lineWidth: 2.75, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                }
-
-                ProviderBrandLogo(
-                    provider: provider,
-                    color: remainingPercent == nil ? brandColor.opacity(0.65) : brandColor,
-                    size: 14.5
-                )
-            }
-            .frame(width: 30, height: 30)
-            .scaleEffect(isHovered ? 1.08 : 1.0)
-            .animation(.easeOut(duration: 0.14), value: isHovered)
-            .overlay(alignment: .bottomTrailing) {
-                if isRunning {
-                    Circle()
-                        .fill(Color(hex: 0x19C37D))
-                        .frame(width: 6.5, height: 6.5)
-                        .overlay(Circle().stroke(Color.black.opacity(0.5), lineWidth: 1))
-                }
+                    .fill(brandColor.opacity(0.18))
+                    .frame(width: 34, height: 34)
             }
 
-            Text(remainingPercent.map { "\(Int($0.rounded()))%" } ?? "—")
-                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(percentTint(remainingPercent))
+            Circle()
+                .stroke(Color.white.opacity(0.10), lineWidth: 2.25)
+
+            if let remainingPercent {
+                Circle()
+                    .trim(from: 0, to: min(1, max(0, remainingPercent / 100)))
+                    .stroke(brandColor, style: StrokeStyle(lineWidth: 2.25, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+
+            ProviderBrandLogo(
+                provider: provider,
+                color: remainingPercent == nil ? Color.white.opacity(0.35) : brandColor,
+                size: 14.5
+            )
         }
-    }
-
-    private func percentTint(_ value: Double?) -> Color {
-        guard let value else { return Color.secondary.opacity(0.6) }
-        if value <= 10 { return .red }
-        if value <= 25 { return .orange }
-        return .secondary
+        .frame(width: 31, height: 31)
+        .scaleEffect(isHovered ? 1.07 : 1.0)
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .overlay(alignment: .bottomTrailing) {
+            if isRunning {
+                Circle()
+                    .fill(Color(hex: 0x19C37D))
+                    .frame(width: 6, height: 6)
+                    .overlay(Circle().stroke(Color(hex: 0x0F1012), lineWidth: 1.25))
+            }
+        }
     }
 }
 
-// MARK: - Expandable Pending-Limits Flyout
+// MARK: - Clove-Inspired Obsidian Glass Pending-Limits Flyout
 
 private struct ScreenEdgeFlyoutView: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -614,168 +600,155 @@ private struct ScreenEdgeFlyoutView: View {
     let onOpenPage: (SidebarPage) -> Void
 
     var body: some View {
-        let specBorder = LinearGradient(
-            colors: [Color.white.opacity(0.24), Color.white.opacity(0.05)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-
         VStack(alignment: .leading, spacing: 10) {
-            // Header
+            // Minimal Header (exact Clove notch cleanliness)
             HStack(spacing: 8) {
-                Text("Pending Limits")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.primary)
+                Text("Now")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.92))
+
+                if let wake = wakeController, !wake.activeProcesses.isEmpty {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(Color(hex: 0x19C37D))
+                            .frame(width: 5.5, height: 5.5)
+                        Text(wake.activeProcesses.map(\.quotaName).sorted().joined(separator: ", "))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.55))
+                            .lineLimit(1)
+                    }
+                }
 
                 Spacer()
+
+                if let wake = wakeController {
+                    Button {
+                        if wake.mode == .off { wake.enableSmartAuto() } else { wake.turnOff() }
+                    } label: {
+                        Image(systemName: wake.isAssertionHeld ? "bolt.fill" : "bolt")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(wake.isAssertionHeld ? Color(hex: 0x19C37D) : Color.white.opacity(0.5))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(wake.isAssertionHeld ? 0.12 : 0.05), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(wake.evaluation.reason)
+                }
 
                 Button {
                     quotaMonitor.refresh()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(quotaMonitor.isRefreshing ? Color.accentColor : Color.secondary)
-                        .frame(width: 22, height: 22)
-                        .background(Color.primary.opacity(0.05), in: Circle())
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(quotaMonitor.isRefreshing ? Color(hex: 0x19C37D) : Color.white.opacity(0.5))
+                        .frame(width: 24, height: 24)
+                        .background(Color.white.opacity(0.05), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(quotaMonitor.isRefreshing)
-                .help("Refresh quotas")
+                .help("Refresh live quotas")
 
                 Button {
                     controller.isPinned.toggle()
                 } label: {
                     Image(systemName: controller.isPinned ? "pin.fill" : "pin")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(controller.isPinned ? Color.accentColor : Color.secondary)
-                        .frame(width: 22, height: 22)
-                        .background(Color.primary.opacity(0.05), in: Circle())
+                        .foregroundStyle(controller.isPinned ? Color.white : Color.white.opacity(0.5))
+                        .frame(width: 24, height: 24)
+                        .background(Color.white.opacity(controller.isPinned ? 0.14 : 0.05), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .help(controller.isPinned ? "Unpin HUD" : "Pin HUD open")
-
-                Button {
-                    controller.closeDrawer()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
-                        .background(Color.primary.opacity(0.05), in: Circle())
-                }
-                .buttonStyle(.plain)
             }
 
-            // Compact Keep-Awake & Active Agents strip
-            if let wake = wakeController {
-                HStack(spacing: 8) {
-                    Button {
-                        if wake.mode == .off { wake.enableSmartAuto() } else { wake.turnOff() }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: wake.isAssertionHeld ? "bolt.fill" : "bolt")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(wake.isAssertionHeld ? Color(hex: 0x19C37D) : Color.secondary)
-                            Text(wake.isAssertionHeld ? "Keep-Awake Active" : (wake.mode == .off ? "Keep-Awake Off" : "Auto Standby"))
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.primary)
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(
-                            (wake.isAssertionHeld ? Color(hex: 0x19C37D).opacity(0.16) : Color.primary.opacity(0.06)),
-                            in: Capsule()
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    if !wake.activeProcesses.isEmpty {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(Color(hex: 0x19C37D))
-                                .frame(width: 6, height: 6)
-                            Text(wake.activeProcesses.map(\.quotaName).sorted().joined(separator: ", "))
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-            }
-
-            // Optional Builder's Focus Nudge
+            // Optional Builder's Focus Notice
             if let nudge = quotaMonitor.topFocusNudge {
                 Button {
                     onOpenPage(.providers)
                 } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "flame.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.orange)
-                        Text("\(nudge.provider.quotaName) · \(Int(nudge.remainingPercent.rounded()))% expiring soon")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.primary)
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(Color(hex: 0xE88565))
+                            .frame(width: 6, height: 6)
+                        Text(nudge.headline)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.9))
                             .lineLimit(1)
                         Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+                        Text("\(Int(nudge.remainingPercent.rounded()))% left")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Color(hex: 0xE88565))
                     }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 8)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: 0xD97757).opacity(0.20), Color.white.opacity(0.03)],
+                            startPoint: .bottomLeading,
+                            endPoint: .topTrailing
+                        ),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color(hex: 0xE88565).opacity(0.24), lineWidth: 0.75)
+                    )
                 }
                 .buttonStyle(.plain)
             }
 
-            // Compact 4-provider pending limit meters
+            // 4 Clove-Style Provider Limit Cards
             VStack(spacing: 7) {
                 ForEach(ProviderID.allCases, id: \.self) { provider in
-                    let brandTint = TokenlyAgentId(rawValue: provider.rawValue)?.tint(for: colorScheme) ?? Color.accentColor
+                    let brandTint = TokenlyAgentId(rawValue: provider.rawValue)?.tint(for: .dark) ?? Color.white
+                    let isRunning = wakeController?.activeProcesses.contains(provider) == true
                     CompactProviderMeterRow(
                         provider: provider,
                         quota: quotaMonitor.snapshot.quota(for: provider),
                         now: quotaMonitor.indicatorDate,
                         tint: brandTint,
-                        isHighlighted: controller.hoveredProvider == provider
+                        isHighlighted: controller.hoveredProvider == provider || isRunning
                     )
                 }
             }
 
             Spacer(minLength: 0)
 
-            Divider().overlay(Color.primary.opacity(0.08))
-
-            // Footer navigation
-            HStack {
+            // Quiet Obsidian Footer
+            HStack(spacing: 14) {
                 Button("Dashboard") { onOpenPage(.overview) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                Spacer()
+                    .foregroundStyle(Color.white.opacity(0.88))
+
                 Button("Widgets") { onOpenPage(.widgets) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.white.opacity(0.5))
+
                 Spacer()
+
                 Button("Settings") { onOpenPage(.settings) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.white.opacity(0.5))
             }
+            .padding(.top, 2)
         }
         .padding(14)
-        .frame(width: 316, height: 382)
+        .frame(width: 336, height: 384)
         .background {
-            FrostedSurfaceEffect(material: .popover)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            ZStack {
+                FrostedSurfaceEffect(material: .hudWindow)
+                Color(hex: 0x0E0F11).opacity(0.92)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(specBorder, lineWidth: 0.8)
+                .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.75)
         )
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -791,99 +764,103 @@ struct CompactProviderMeterRow: View {
         let tightest = quota?.tightestWindow
         let tightestRemaining = quota?.remaining(for: tightest, at: now)
 
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 9) {
                 ProviderBrandLogo(
                     provider: provider,
-                    color: tightestRemaining == nil ? tint.opacity(0.65) : tint,
-                    size: 14
+                    color: tightestRemaining == nil ? Color.secondary.opacity(0.55) : tint,
+                    size: 14.5
                 )
-                .frame(width: 20, height: 20)
-                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .frame(width: 26, height: 26)
+                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
-                Text(provider.quotaName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.primary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(provider.quotaName)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+
+                    if let reset = tightest?.resetsAt, reset > now, tightestRemaining != nil {
+                        Text("Resets in \(countdownLabel(from: now, to: reset))")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    } else if windows.isEmpty {
+                        Text("Awaiting live observation")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Color.secondary.opacity(0.65))
+                    }
+                }
 
                 Spacer()
 
-                if let reset = tightest?.resetsAt, reset > now, tightestRemaining != nil {
-                    Text(countdownLabel(from: now, to: reset))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-
                 Text(tightestRemaining.map { "\($0.formatted(.number.precision(.fractionLength(0...1))))%" } ?? "—")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
                     .monospacedDigit()
-                    .foregroundStyle(percentColor(tightestRemaining))
+                    .foregroundStyle(tightestRemaining == nil ? Color.secondary.opacity(0.65) : .primary)
             }
 
-            if windows.isEmpty {
-                Text("No live observation yet")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-            } else {
-                HStack(spacing: 8) {
+            if !windows.isEmpty {
+                HStack(spacing: 10) {
                     ForEach(windows) { window in
                         let rem = quota?.remaining(for: window, at: now)
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 4) {
-                                Text(shortWindowTitle(window))
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                Spacer()
-                                Text(rem.map { "\(Int($0.rounded()))%" } ?? "—")
-                                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                            }
+                        HStack(spacing: 6) {
+                            Text(shortWindowTitle(window))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
+
                             GeometryReader { geo in
                                 Capsule()
-                                    .fill(Color.primary.opacity(0.1))
+                                    .fill(Color.primary.opacity(0.10))
                                     .overlay(alignment: .leading) {
                                         Capsule()
                                             .fill(rem == nil ? .clear : tint)
                                             .frame(width: geo.size.width * min(1, max(0, (rem ?? 0) / 100)))
                                     }
                             }
-                            .frame(height: 4)
+                            .frame(height: 3.5)
+
+                            Text(rem.map { "\(Int($0.rounded()))%" } ?? "—")
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
                         }
                     }
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            isHighlighted ? tint.opacity(0.12) : Color.primary.opacity(0.055),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-        )
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(0.045))
+                .overlay {
+                    if isHighlighted {
+                        LinearGradient(
+                            colors: [tint.opacity(0.18), Color.clear],
+                            startPoint: .bottomLeading,
+                            endPoint: .topTrailing
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+        }
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isHighlighted ? tint.opacity(0.4) : .clear, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(isHighlighted ? tint.opacity(0.32) : Color.primary.opacity(0.07), lineWidth: 0.75)
         )
     }
 
     private func shortWindowTitle(_ window: QuotaWindow) -> String {
         if let mins = window.durationMinutes {
             if mins == 300 { return "5h" }
-            if mins == 10_080 { return "Weekly" }
+            if mins == 10_080 { return "7d" }
             if mins.isMultiple(of: 60) { return "\(mins / 60)h" }
         }
         if let scope = window.scope, !scope.isEmpty {
             return scope
         }
         return window.title
-    }
-
-    private func percentColor(_ value: Double?) -> Color {
-        guard let value else { return .secondary }
-        if value <= 10 { return .red }
-        if value <= 25 { return .orange }
-        return .primary
     }
 
     private func countdownLabel(from start: Date, to end: Date) -> String {
