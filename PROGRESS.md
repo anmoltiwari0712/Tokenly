@@ -2,12 +2,13 @@
 
 ## Current handoff
 
-Milestone 16 connected the approved SwiftUI dashboard to recorded data. Milestone 17 is next. See the [paid release milestones](TASKS.md#paid-release-milestones) for acceptance criteria. Preserve the current appearance, layout, and native interactions.
+Milestone 17 added import coverage and recovery diagnostics. Milestone 18 is next. See the [paid release milestones](TASKS.md#paid-release-milestones) for acceptance criteria. Preserve the current appearance, layout, and native interactions.
 
+- Settings shows each provider’s import coverage and last scan that added usage. A missing previous file can indicate rotation, removal, or a moved folder. Users can select the current history folder. Synthetic recovery and deduplication cases pass in the 57-test suite.
 - The default window uses `RootSplitView`. `MainWindowView` loads `TokenlyStore` from a single filtered SQLite workspace snapshot when the provider, period, local day, or import revision changes. Overview, Activity, Models, the finance estimates, reports, and previews consume that snapshot. The Projects directory still shows all-time activity with its own filters. Provider quotas use the monitor’s current observation and freshness rules.
 - Model and session CSVs export exact counts and USD pricing coverage. Directory CSVs use all-time project aggregates. Toolbar export on a filtered ledger uses its visible rows. Workspace and project drill-down exports use their respective selections.
 - Verified with the standalone app build and 55 passing tests. The regression fixture checks empty history and reconciles one priced response across daily totals, project, model, session, and CSV fields. Local visual checks covered ten pages at compact and wide widths in light and dark, with empty and populated synthetic data. On the running app, verified navigation, quota disclosure, model matrix, appearance switching, and Agent Split for responses and USD estimates. A filtered single-model CSV matched an independent read-only SQLite query for input, output, total tokens, and responses.
-- Still pending are provider format-change detection and replay, signed-in Claude Code verification, live billing reconciliation for three providers, signed widget installation, and direct distribution. Local screenshots, real logs, and billing data stay outside Git.
+- Still pending are four-agent reconciliation, signed-in Claude Code verification, live billing reconciliation for three providers, signed widget installation, and direct distribution. Local screenshots, real logs, and billing data stay outside Git.
 
 ## Development history
 

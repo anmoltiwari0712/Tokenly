@@ -207,6 +207,17 @@ actor SQLiteUsageRepository: UsageRepository, UsageImportRepository {
         try database.transaction { try SQLiteProjects(database: database).assign(session, to: selection) }
     }
 
+    func checkpointSources(for provider: ProviderID) throws -> Set<String> {
+        let statement = try database.prepare("SELECT source_id FROM import_checkpoints WHERE provider_id = ?")
+        try statement.bind([.text(provider.rawValue)])
+        var sources = Set<String>()
+        while try statement.step() {
+            guard let source = statement.text(0) else { throw UsageStoreError.corruptData }
+            sources.insert(source)
+        }
+        return sources
+    }
+
     func checkpoint(for source: ImportSource) throws -> ImportCheckpoint? {
         // Reset the cached cursor before the actor can suspend or SQLite can checkpoint the WAL.
         defer { checkpointQuery.reset() }

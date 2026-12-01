@@ -278,8 +278,8 @@ Retain the existing dashboard design. Use the UI acceptance checklist above for 
 | Milestone | Target | Exit criteria |
 | --- | --- | --- |
 | 16 · Recorded dashboard data | Complete | The live workspace, estimates, insights, and CSVs use recorded data. Unknown quotas show their status. Synthetic empty and populated stores reconcile across the ledger fields, filters, and views. |
-| 17 · Provider update resilience | Next | Identify supported sources, distinguish a moved or unreadable source from inactivity, expose last successful import and coverage, and exercise recovery and deduplicated replay after format changes. |
-| 18 · Four-agent verification | Pending | Reconcile real sessions for Codex, Antigravity, Claude Code, and Gemini CLI. Verify a two-agent project and publish the supported metrics per provider. |
+| 17 · Provider update resilience | Complete | Identify supported sources, distinguish a moved or unreadable source from inactivity, expose last successful import and coverage, and exercise recovery and deduplicated replay after format changes. |
+| 18 · Four-agent verification | Next | Reconcile real sessions for Codex, Antigravity, Claude Code, and Gemini CLI. Verify a two-agent project and publish the supported metrics per provider. |
 | 19 · Verified Finances | Pending | Reconcile Google Cloud, OpenAI API, and Claude Console spending with authorized reports over matching dates and currencies. Verify the distributed Google sign-in flow. |
 | 20 · Signed private beta | Pending | Verify onboarding, permissions, upgrades, widgets, notifications, background monitoring, and data accuracy on clean Macs. |
 | 21 · Paid direct download | Pending | Verify notarized install, purchase, activation, signed update, and history retention end to end. |

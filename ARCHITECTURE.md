@@ -48,6 +48,8 @@ The app delegate owns the quota monitor so it continues while the main window is
 
 Timestamp indexes support half-open date queries with provider, project, and model filters. `REAL` timestamps store Foundation reference-date seconds. Token totals track how many records reported each bucket. `knownTokens` sums the reported fresh input, cached input, cache creation, and output. Reasoning is reported separately as a subset of output. Costs are totalled exactly per currency and kept separate by type. Unavailable fields remain nullable, and numeric overflow returns an error.
 
+The historical JSONL reader versions its checkpoint fingerprints. Changing the reader version replays retained files through the existing request identity checks. A partial-coverage marker survives unchanged scans and appends until the file is fully reprocessed. Comparing discovered source IDs with stored checkpoints identifies previously seen files absent from the current scan. The last import timestamp records a completed scan that inserted usage.
+
 Collectors pass the checkpoint they read and the next position with each batch. Records and the checkpoint commit together. Concurrent imports with stale checkpoints must reread before proceeding. A retry ending at the stored checkpoint succeeds when all submitted requests are duplicates. A matched checkpoint with a changed source version supports source rotation. Empty batches can advance past skipped source rows. When a provider repeats a request across files, the first stored record wins. Collectors must scope request identifiers before ingestion when the source’s identifiers are local to a session or workspace.
 
 ## Project attribution

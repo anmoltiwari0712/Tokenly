@@ -11,6 +11,65 @@ final class CodexImporterTests: UsageRepositoryTestCase {
     #if !canImport(XCTest)
     @Test
     #endif
+    func testNewReaderReplaysPastAnOlderReadersCheckpoint() async throws {
+        try await withCodexHome { home, path, store in
+            let importer = CodexImporter()
+            let prefix = [header(), context(), usage("resp_known")].joined(separator: "\n") + "\n"
+            try Data(prefix.utf8).write(to: path)
+            _ = try await importer.run(home: home, repository: store)
+
+            // The earlier reader reached EOF but skipped a response it did not understand.
+            try Data((prefix + usage("resp_recovered") + "\n").utf8).write(to: path)
+            let source = ImportSource(providerID: .codex, sourceID: HistoricalJSONLFile.sourceID(for: path))
+            let file = try HistoricalJSONLFile(url: path, format: "codex-rollout-v1")
+            let old = ImportCheckpoint(sourceVersion: try file.fingerprint(at: file.size), position: Int64(file.size))
+            let current = try await store.checkpoint(for: source)
+            _ = try await store.ingest(UsageImportBatch(source: source, expectedCheckpoint: current, nextCheckpoint: old, records: []))
+
+            let replay = try await importer.run(home: home, repository: store)
+            expectEqual(replay.inserted, 1)
+            expectEqual(replay.duplicates, 1)
+            expectEqual(try await importer.run(home: home, repository: store).unchangedFiles, 1)
+            expectEqual(try await store.totals(matching: UsageQuery()).knownTokens, 220)
+        }
+    }
+
+    #if !canImport(XCTest)
+    @Test
+    #endif
+    func testSourceHealthSurvivesIdleScanMoveAndFormatRecovery() async throws {
+        try await withCodexHome { home, path, store in
+            let importer = CodexImporter()
+            let original = [header(), context(), usage("resp_a"), usage("resp_b", total: 999)].joined(separator: "\n") + "\n"
+            try Data(original.utf8).write(to: path)
+            let partial = try await importer.run(home: home, repository: store)
+            expectEqual(partial.filesWithSkippedRecords, 1)
+            let idle = try await importer.run(home: home, repository: store)
+            expectEqual(idle.healthLabel, partial.healthLabel)
+
+            let moved = home.appendingPathComponent("moved.jsonl")
+            try FileManager.default.moveItem(at: path, to: moved)
+            let missing = try await importer.run(home: home, repository: store)
+            expectEqual(missing.missingPreviousFiles, 1)
+            expectEqual(missing.filesFound, 0)
+
+            try Data((header(version: "99.0") + "\n").utf8).write(to: path)
+            expectEqual(try await importer.run(home: home, repository: store).unsupportedFiles, 1)
+            expectEqual(try await store.totals(matching: UsageQuery()).knownTokens, 110)
+
+            try Data(([header(), context(), usage("resp_a"), usage("resp_b")].joined(separator: "\n") + "\n").utf8)
+                .write(to: path, options: .atomic)
+            let recovered = try await importer.run(home: home, repository: store)
+            expectEqual(recovered.duplicates, 1)
+            expectEqual(recovered.inserted, 1)
+            expectEqual(recovered.filesWithSkippedRecords, 0)
+            expectEqual(try await store.totals(matching: UsageQuery()).knownTokens, 220)
+        }
+    }
+
+    #if !canImport(XCTest)
+    @Test
+    #endif
     func testUsesResponseIdentityAndDisjointTokenBuckets() async throws {
         try await withCodexHome { home, path, store in
             let contents = [header(), context(), legacy, usage("resp_one"), usage("resp_two"), usage("resp_one"),

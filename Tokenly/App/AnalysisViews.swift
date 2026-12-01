@@ -537,6 +537,8 @@ struct WidgetsView: View {
 struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var store: TokenlyStore
+    @State private var sourceDetails: TokenlyAgentId?
+    @State private var folderError = false
     @State private var copied = false
 
     private var claudeCmd: String { store.claudeSetup ?? "Setup unavailable" }
@@ -655,10 +657,14 @@ struct SettingsView: View {
                                 .foregroundStyle(TokenlyPalette.textPrimary)
                         }
                         Spacer()
-                        Text(provider.lifetimeLabel)
-                            .font(.system(size: 12, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(TokenlyPalette.textSecondary)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(provider.lifetimeLabel)
+                                .font(.system(size: 12, design: .monospaced))
+                            Button(healthLabel(provider.id.providerID)) { sourceDetails = provider.id }
+                                .buttonStyle(.link)
+                                .accessibilityLabel("\(provider.name) import details, \(healthLabel(provider.id.providerID))")
+                        }
+                        .foregroundStyle(TokenlyPalette.textSecondary)
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 14)
@@ -671,5 +677,43 @@ struct SettingsView: View {
             .tokenlySurface()
         }
         .frame(maxWidth: 920)
+        .popover(item: $sourceDetails) { agent in
+            let provider = agent.providerID
+            let status = store.usage?.importStatus(for: provider)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(agent.displayName + " history").font(.headline)
+                Text(healthLabel(provider))
+                Text(sourceDescription(provider)).font(.caption)
+                LabeledContent("Last check", value: status?.checkedAt?.formatted() ?? "Unavailable")
+                LabeledContent("Last import of new usage", value: store.usage?.lastImport(for: provider)?.formatted() ?? "No timestamp recorded")
+                if let report = status?.report {
+                    Text("\(report.filesChecked) of \(report.filesFound) files checked · \(report.inserted) new responses")
+                    Text("\(report.unsupportedFiles) unsupported or unmetered · \(report.filesWithSkippedRecords) with skipped records · \(report.missingPreviousFiles) previous files absent")
+                        .font(.caption)
+                }
+                Button("Choose history folder…") {
+                    guard let access = store.access, let projects = store.projectModel else { return }
+                    do {
+                        if try access.chooseFolder(for: provider) { store.usage?.refreshMonitoring(projects: projects, access: access) }
+                    } catch { folderError = true }
+                }
+            }.padding().frame(width: 340)
+        }
+        .alert("Couldn’t access the selected folder", isPresented: $folderError) { Button("OK") {} }
+
+    }
+    private func healthLabel(_ provider: ProviderID) -> String {
+        if store.access?.paused.contains(provider) == true { return "Paused" }
+        let status = store.usage?.importStatus(for: provider)
+        return status?.message ?? status?.report?.healthLabel ?? "Checking history…"
+    }
+
+    private func sourceDescription(_ provider: ProviderID) -> String {
+        switch provider {
+        case .codex: "Codex rollout JSONL in sessions and archived_sessions"
+        case .claudeCode: "Claude Code main-session JSONL in projects"
+        case .antigravity: "Antigravity brain conversation transcripts"
+        case .geminiCLI: "Gemini CLI main-session JSONL in tmp project chats"
+        }
     }
 }

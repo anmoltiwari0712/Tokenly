@@ -86,6 +86,10 @@ final class UsageOverviewModel {
         status[provider]
     }
 
+    func lastImport(for provider: ProviderID) -> Date? {
+        UserDefaults.standard.object(forKey: "historyImportDate." + provider.rawValue) as? Date
+    }
+
     func selectProvider(_ provider: ProviderID) {
         if let source = Source.allCases.first(where: { $0.providerID == provider }) {
             self.source = source
@@ -190,6 +194,7 @@ final class UsageOverviewModel {
         history.removeAll()
         calendars.removeAll()
         status.removeAll()
+        for provider in ProviderID.allCases { UserDefaults.standard.removeObject(forKey: "historyImportDate." + provider.rawValue) }
         projects.historyWasCleared()
         await WidgetSnapshotPublisher.shared.clearProjects()
     }
@@ -248,6 +253,9 @@ final class UsageOverviewModel {
                              now: now, count: count, force: attributionChanged)
         } catch {
             result.message = "Could not read recorded usage. Tokenly will retry automatically."
+        }
+        if let date = result.checkedAt, (result.report?.inserted ?? 0) > 0 {
+            UserDefaults.standard.set(date, forKey: "historyImportDate." + provider.rawValue)
         }
         status[provider] = result
     }

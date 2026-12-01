@@ -35,6 +35,7 @@ protocol UsageRepository: Sendable {
 }
 
 protocol UsageImportRepository: Sendable {
+    func checkpointSources(for provider: ProviderID) async throws -> Set<String>
     func checkpoint(for source: ImportSource) async throws -> ImportCheckpoint?
     func ingest(_ batch: UsageImportBatch) async throws -> UsageImportResult
     func recordProjectSessions(_ sessions: [ProjectSessionKey: ProviderProjectSession]) async throws -> Bool

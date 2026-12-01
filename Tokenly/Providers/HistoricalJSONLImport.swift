@@ -1,6 +1,8 @@
 import Foundation
 
 struct HistoricalImportReport: Equatable, Sendable {
+    var missingPreviousFiles = 0
+    var filesWithSkippedRecords = 0
     var filesFound = 0
     var filesChecked = 0
     var unchangedFiles = 0
@@ -11,6 +13,17 @@ struct HistoricalImportReport: Equatable, Sendable {
     var inserted = 0
     var duplicates = 0
     var projectMetadataChanged = false
+    var healthLabel: String {
+        if unreadableLocations > 0 { return "Some history could not be read" }
+        if unsupportedFiles > 0 { return "Unsupported or unmetered history" }
+        if filesWithSkippedRecords > 0 || invalidRecords > 0 { return "Partial coverage · skipped records" }
+        if missingPreviousFiles > 0 { return "Previously imported files absent" }
+        if filesFound == 0 { return "No matching history found" }
+        if incompleteFiles > 0 { return "Waiting for complete records" }
+        if inserted > 0 { return "Imported new usage" }
+        return "No new usage"
+    }
+
 }
 
 protocol HistoricalUsageAdapter: Sendable {
@@ -81,6 +94,8 @@ enum HistoricalJSONLImport {
                     parse: @Sendable (HistoricalJSONLFile, ImportSource, UInt64, inout HistoricalImportReport) throws -> ParsedFile?)
         async throws -> HistoricalImportReport {
         var report = initialReport
+        let previous = try await repository.checkpointSources(for: provider)
+        report.missingPreviousFiles = previous.subtracting(files.map(HistoricalJSONLFile.sourceID)).count
         report.filesFound = files.count
         await progress(report)
 
@@ -90,21 +105,27 @@ enum HistoricalJSONLImport {
             let checkpoint = try await repository.checkpoint(for: source)
             let batch: UsageImportBatch?
             do {
-                let file = try HistoricalJSONLFile(url: url, format: format)
+                let file = try HistoricalJSONLFile(url: url, format: "coverage-v1:" + format)
+                var hasSkippedRecords = false
+                let invalidBefore = report.invalidRecords
                 var resume: UInt64 = 0
-                if let checkpoint, let position = UInt64(exactly: checkpoint.position), position <= file.size,
-                   try file.fingerprint(at: position) == checkpoint.sourceVersion {
-                    resume = position
+                if let checkpoint, let position = UInt64(exactly: checkpoint.position), position <= file.size {
+                    let fingerprint = try file.fingerprint(at: position)
+                    hasSkippedRecords = checkpoint.sourceVersion == fingerprint + ":partial"
+                    if hasSkippedRecords || checkpoint.sourceVersion == fingerprint { resume = position }
                 }
                 if checkpoint != nil && resume == file.size && file.size > 0 {
                     report.unchangedFiles += 1
                     batch = nil
                 } else if let parsed = try parse(file, source, resume, &report), parsed.end > resume {
-                    let next = ImportCheckpoint(sourceVersion: try file.fingerprint(at: parsed.end), position: Int64(parsed.end))
+                    hasSkippedRecords = hasSkippedRecords || report.invalidRecords > invalidBefore
+                    let fingerprint = try file.fingerprint(at: parsed.end)
+                    let next = ImportCheckpoint(sourceVersion: fingerprint + (hasSkippedRecords ? ":partial" : ""), position: Int64(parsed.end))
                     batch = UsageImportBatch(source: source, expectedCheckpoint: checkpoint, nextCheckpoint: next, records: parsed.records)
                 } else {
                     batch = nil
                 }
+                if hasSkippedRecords { report.filesWithSkippedRecords += 1 }
             } catch is CocoaError {
                 report.unreadableLocations += 1
                 batch = nil

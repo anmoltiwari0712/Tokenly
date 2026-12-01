@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 @MainActor @Observable
@@ -21,6 +21,24 @@ final class ProviderAccess {
     func state(for provider: ProviderID) -> State {
         if paused.contains(provider) { return .paused }
         return bookmarks[provider.rawValue] != nil ? .custom : .automatic
+    }
+
+    func chooseFolder(for provider: ProviderID) throws -> Bool {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.prompt = "Use Folder"
+        panel.message = switch provider {
+        case .codex: "Choose the Codex folder containing sessions or archived_sessions."
+        case .claudeCode: "Choose the Claude Code folder containing projects."
+        case .antigravity: "Choose the .gemini folder containing your Antigravity directories."
+        case .geminiCLI: "Choose the .gemini storage folder containing tmp."
+        }
+        guard panel.runModal() == .OK, let folder = panel.url else { return false }
+        try setFolder(folder, for: provider)
+        return true
     }
 
     func setFolder(_ folder: URL, for provider: ProviderID) throws {

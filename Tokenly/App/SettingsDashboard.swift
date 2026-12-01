@@ -190,21 +190,8 @@ struct SettingsDashboard: View {
     }
 
     private func chooseFolder(_ provider: ProviderID) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.showsHiddenFiles = true
-        panel.prompt = "Use Folder"
-        panel.message = switch provider {
-        case .codex: "Choose the Codex folder containing sessions or archived_sessions."
-        case .claudeCode: "Choose the Claude Code folder containing projects."
-        case .antigravity: "Choose the .gemini folder containing your Antigravity directories."
-        case .geminiCLI: "Choose the .gemini storage folder containing tmp."
-        }
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
         do {
-            try access.setFolder(folder, for: provider)
+            guard try access.chooseFolder(for: provider) else { return }
             usage.refreshMonitoring(projects: projects, access: access)
         } catch {
             issue = "Tokenly couldn’t save access to that folder. Select a readable local directory."
