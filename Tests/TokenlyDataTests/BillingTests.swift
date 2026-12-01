@@ -17,6 +17,21 @@ struct BillingTests {
         #expect(throws: LiveBillingError.self) { try LiveBillingClient.normalizeAnthropic(page.data + page.data) }
     }
 
+    @Test func liveCostsRejectPartialAndShiftedDailyBuckets() async throws {
+        let now = Date(timeIntervalSince1970: 40 * 86_400)
+        for (start, end) in [(864_000, 865_000), (864_001, 950_401)] {
+            let client = LiveBillingClient { _, _ in
+                Data("""
+                    {"object":"page","has_more":false,"data":[{"object":"bucket","start_time":\(start),
+                     "end_time":\(end),"results":[]}]}
+                    """.utf8)
+            }
+            await #expect(throws: LiveBillingError.self) {
+                try await client.fetch(.openAI, configuration: "synthetic", at: now)
+            }
+        }
+    }
+
     @Test func decodesGoogleBillingRowsInTableOrderAndRejectsRepeatedDays() throws {
         let data = Data(#"{"rows":[{"f":[{"v":"INR"},{"v":"-0.03"},{"v":"2026-11-25"}]}]}"#.utf8)
         let page = try JSONDecoder().decode(LiveBillingClient.GooglePage.self, from: data)
@@ -75,6 +90,8 @@ struct BillingTests {
         #expect(report.buckets.count == 1)
         let day = try #require(report.buckets.first)
         #expect(day.start == Date(timeIntervalSince1970: 86_400))
+        #expect(day.chargesBeforeCredits == ["INR": Decimal(string: "1.300001")!, "USD": Decimal(string: "-0.01")!])
+        #expect(day.credits == ["INR": Decimal(string: "-0.225")!, "USD": 0])
         #expect(day.amounts == ["INR": Decimal(string: "1.075001")!, "USD": Decimal(string: "-0.01")!])
         #expect(exports.last?.report == nil)
         #expect(exports.last?.status.contains("No standard billing export") == true)

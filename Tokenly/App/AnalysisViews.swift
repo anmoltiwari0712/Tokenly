@@ -7,6 +7,7 @@ struct FinancesView: View {
     @Bindable var store: TokenlyStore
     @State private var ledger: BillingLedger?
     @State private var scenario: Double?
+    @State private var showingBilling = false
 
     private var monthlyPlanCost: Double? {
         if let scenario { return scenario }
@@ -47,6 +48,23 @@ struct FinancesView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(TokenlyPalette.textSecondary)
             }
+
+            Button("Billing connections", systemImage: "creditcard") { showingBilling = true }
+                .disabled(store.billing == nil)
+                .sheet(isPresented: $showingBilling, onDismiss: {
+                    Task { ledger = try? await BillingLedgerStore.shared.load() }
+                }) {
+                    if let usage = store.usage, let quotas = store.quotaMonitor,
+                       let projects = store.projectModel, let billing = store.billing {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Button("Done") { showingBilling = false }
+                                .keyboardShortcut(.cancelAction)
+                                .padding([.top, .trailing])
+                            BillingDashboard(usage: usage, quotas: quotas, projects: projects, billing: billing)
+                        }
+                        .frame(minWidth: 600, idealWidth: 740, minHeight: 450, idealHeight: 580)
+                    }
+                }
 
             // 4-Column Financial KPI Strip
             TokenlyCardGrid(minimumColumnWidth: 190, maximumColumns: 4, spacing: 1) {

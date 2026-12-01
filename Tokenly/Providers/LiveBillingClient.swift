@@ -164,7 +164,11 @@ struct LiveBillingClient: Sendable {
         case .anthropic: buckets = try await anthropic(configuration, bearer: bearer, start: start, end: end)
         case .googleCloud: throw LiveBillingError.invalidTable
         }
-        guard buckets.allSatisfy({ $0.start >= start && $0.end <= end }) else { throw LiveBillingError.invalidReport }
+        guard buckets.allSatisfy({ bucket in
+            bucket.start >= start && bucket.end <= end &&
+                bucket.start.timeIntervalSince1970.truncatingRemainder(dividingBy: 86_400) == 0 &&
+                bucket.end.timeIntervalSince(bucket.start) == 86_400
+        }) else { throw LiveBillingError.invalidReport }
         return LiveBillingReport(fetchedAt: now, coverage: DateInterval(start: start, end: end), buckets: buckets)
     }
 

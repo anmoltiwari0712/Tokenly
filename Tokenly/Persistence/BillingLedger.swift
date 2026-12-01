@@ -119,6 +119,8 @@ struct ImportedAPICost: Codable, Sendable {
     let start: Date
     let end: Date
     let amounts: [String: Decimal]
+    var chargesBeforeCredits: [String: Decimal]?
+    var credits: [String: Decimal]?
 }
 
 enum OpenAICostReport {

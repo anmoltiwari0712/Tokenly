@@ -31,7 +31,7 @@ struct BillingDashboard: View {
         case value = "Value"
         case connections = "Connections"
     }
-    @State private var sectionSelection: FinanceSection = .subscriptions
+    @State private var sectionSelection: FinanceSection = .connections
 
     private struct ReportQuery: Equatable {
         let range: OverviewRange
@@ -52,6 +52,13 @@ struct BillingDashboard: View {
         return calendar.date(byAdding: .day, value: 1 - range.dayCount, to: calendar.startOfDay(for: now))
     }
 
+    private var billingDayStart: Date? {
+        guard range != .allTime else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar.date(byAdding: .day, value: 1 - range.dayCount, to: calendar.startOfDay(for: now))
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -59,7 +66,7 @@ struct BillingDashboard: View {
                 Picker("Finance section", selection: $sectionSelection) {
                     ForEach(FinanceSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.labelsHidden().pickerStyle(.segmented)
-                if sectionSelection == .spending || sectionSelection == .value {
+                if sectionSelection == .spending || sectionSelection == .value || sectionSelection == .connections {
                     ViewThatFits(in: .horizontal) {
                         HStack { providerPicker; Spacer(); rangePicker }
                         VStack(alignment: .leading, spacing: 8) { providerPicker; rangePicker }
@@ -132,7 +139,7 @@ struct BillingDashboard: View {
     private var connectedBilling: some View {
         section("Billing connections") {
             HStack {
-                Text("Reported costs use complete billing days.")
+                Text("Organization and account costs use complete UTC billing days.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await billing.refresh() } }
@@ -216,10 +223,11 @@ struct BillingDashboard: View {
                 Text("Last fetched \(report.fetchedAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.caption).foregroundStyle(.secondary)
                 if let coverage = report.coverage {
-                    Text("Coverage \(coverage.start.formatted(date: .abbreviated, time: .omitted)) – \(coverage.end.formatted(date: .abbreviated, time: .omitted)) (end exclusive)")
+                    Text("Coverage \(coverage.start.formatted(.iso8601.year().month().day())) – \(coverage.end.formatted(.iso8601.year().month().day())) (UTC, end exclusive)")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            if let report { dailyBreakdown(report) }
             if let issue = billing.issues[source] {
                 Label(issue, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
             }
@@ -228,8 +236,32 @@ struct BillingDashboard: View {
 
     private func reportValue(_ report: LiveBillingReport?) -> String {
         guard let report else { return "Spending unavailable" }
-        let amounts = report.amounts(starting: start, through: now)
+        let amounts = report.amounts(starting: billingDayStart, through: now)
         return amounts.isEmpty ? "No cost rows for this range" : money(amounts.map { ($0.key, $0.value) })
+    }
+
+    @ViewBuilder
+    private func dailyBreakdown(_ report: LiveBillingReport) -> some View {
+        let days = report.buckets.filter { $0.start >= (billingDayStart ?? .distantPast) && $0.end <= now }
+        if !days.isEmpty {
+            DisclosureGroup("Daily billing amounts (UTC)") {
+                ForEach(days, id: \.start) { day in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(day.start.formatted(.iso8601.year().month().day())).font(.caption.bold())
+                        ForEach(day.amounts.keys.sorted(), id: \.self) { code in
+                            if let amount = day.amounts[code] {
+                                if let charge = day.chargesBeforeCredits?[code], let credit = day.credits?[code] {
+                                    metric("Charges · " + code, charge.formatted(.number.precision(.fractionLength(0...6))))
+                                    metric("Credits · " + code, credit.formatted(.number.precision(.fractionLength(0...6))))
+                                }
+                                metric("Reported total · " + code, amount.formatted(.number.precision(.fractionLength(0...18))))
+                            }
+                        }
+                    }
+                    Divider()
+                }
+            }
+        }
     }
 
     private func googleExportRows(status: String) -> some View {
@@ -248,6 +280,7 @@ struct BillingDashboard: View {
                            provider == nil ? reportValue(export.report) : "See All providers")
                     Text(export.status).font(.caption).foregroundStyle(.secondary)
                     if let report = export.report, provider == nil {
+                        dailyBreakdown(report)
                         let fetched = report.fetchedAt.formatted(date: .abbreviated, time: .shortened)
                         Text("All Google Cloud services · Last fetched \(fetched)")
                             .font(.caption).foregroundStyle(.secondary)

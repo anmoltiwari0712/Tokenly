@@ -225,7 +225,8 @@ extension LiveBillingClient {
               let creditIndex = names.firstIndex(of: "credits") else { throw LiveBillingError.invalidReport }
         let cutoff = floor(now.timeIntervalSince1970 / 86_400) * 86_400
         let expectedAccountID = String(accountName.dropFirst("billingAccounts/".count))
-        var daily: [Date: [String: Decimal]] = [:]
+        var chargesByDay: [Date: [String: Decimal]] = [:]
+        var creditsByDay: [Date: [String: Decimal]] = [:]
         var count = 0
         try await pages(limit: 100) { cursor in
             let page: ExportPage = try await get(table + "/data", query: adding(cursor, as: "pageToken", to: [
@@ -242,24 +243,28 @@ extension LiveBillingClient {
                       let cost = Self.micros(row.f[costIndex].text) else { throw LiveBillingError.invalidReport }
                 let day = Double(timestamp / 86_400_000_000) * 86_400
                 guard day < cutoff else { continue }
-                var net = cost
+                var creditTotal = Decimal.zero
                 let credits = row.f[creditIndex]
                 guard credits.text == nil else { throw LiveBillingError.invalidReport }
                 for credit in credits.credits ?? [] {
                     guard credit.v.f.count == 1, let amount = Self.micros(credit.v.f.first?.v) else {
                         throw LiveBillingError.invalidReport
                     }
-                    net += amount
+                    creditTotal += amount
                 }
-                daily[Date(timeIntervalSince1970: day), default: [:]][currency, default: 0] += net
+                let date = Date(timeIntervalSince1970: day)
+                chargesByDay[date, default: [:]][currency, default: 0] += cost
+                creditsByDay[date, default: [:]][currency, default: 0] += creditTotal
             }
             return page.pageToken
         }
         guard count == rows else { throw LiveBillingError.invalidReport }
-        let buckets = daily.keys.sorted().compactMap { start -> ImportedAPICost? in
-            guard let amounts = daily[start] else { return nil }
+        let buckets = chargesByDay.keys.sorted().compactMap { start -> ImportedAPICost? in
+            guard let charges = chargesByDay[start]?.mapValues({ $0 / 1_000_000 }),
+                  let credits = creditsByDay[start]?.mapValues({ $0 / 1_000_000 }) else { return nil }
             return ImportedAPICost(start: start, end: start.addingTimeInterval(86_400),
-                                   amounts: amounts.mapValues { $0 / 1_000_000 })
+                                   amounts: charges.merging(credits, uniquingKeysWith: +),
+                                   chargesBeforeCredits: charges, credits: credits)
         }
         let coverage = buckets.first.flatMap { first in buckets.last.map { DateInterval(start: first.start, end: $0.end) } }
         return LiveBillingReport(fetchedAt: now, coverage: coverage, buckets: buckets)
