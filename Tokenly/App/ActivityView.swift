@@ -5,6 +5,7 @@ struct ActivityView: View {
     @Bindable var store: TokenlyStore
 
     @State private var searchText = ""
+    @State private var assignmentError: String?
     @State private var selectedDay: Date? = nil
     @State private var sortKey: SessionSortKey = .recent
     @State private var sortAscending = false
@@ -383,18 +384,35 @@ struct ActivityView: View {
                     inspectorRow("Est. API value", value: TokenlyFormat.usd(session.estApiValueUsd, isPartial: session.isPartialValue), highlight: false)
                 }
 
-                if session.project == "Unassigned" {
-                    Text("No Git root or workspace folder was captured for this session. Use Projects to correct the session assignment.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(TokenlyPalette.amber)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(TokenlyPalette.amber.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(TokenlyPalette.amber.opacity(0.28), lineWidth: 1)
-                        )
+                if store.workspace?.sessionProjects[session.id] == [.unassigned] {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("These responses count toward agent usage. Choose a project to include them in its totals.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(TokenlyPalette.textSecondary)
+                        if let model = store.projectModel, let usage = store.usage {
+                            let projects = model.directory?.filter { $0.id != .unassigned } ?? []
+                            if !projects.isEmpty {
+                                TokenlyMenuPicker(title: "Assign session to project", selectedLabel: "Assign to project",
+                                                  leadingIcon: "folder", height: 36, items: projects.map { project in
+                                    .action(project.name) {
+                                        Task {
+                                            if !(await model.apply(.assign(session.id, project.id), usage: usage)) {
+                                                assignmentError = model.issue ?? "Try again after the current update finishes."
+                                            }
+                                        }
+                                    }
+                                })
+                                .disabled(model.isSaving)
+                            } else if model.directory != nil {
+                                Text("Add a project in Projects to assign this session.")
+                                    .font(.caption)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .alert("Couldn’t assign session", isPresented: Binding(
+                        get: { assignmentError != nil }, set: { if !$0 { assignmentError = nil } }
+                    )) { Button("OK") {} } message: { Text(assignmentError ?? "") }
                 }
             } else {
                 Text("Select any session row to inspect token density and cost attribution.")
