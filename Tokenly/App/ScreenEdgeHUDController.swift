@@ -356,8 +356,8 @@ final class ScreenEdgeHUDController {
 
     private func ensureTabPanel() {
         if tabPanel != nil { return }
-        let pillWidth: CGFloat = 50
-        let pillHeight: CGFloat = 210
+        let pillWidth: CGFloat = 54
+        let pillHeight: CGFloat = 244
 
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: pillWidth, height: pillHeight),
@@ -385,8 +385,8 @@ final class ScreenEdgeHUDController {
         guard let tabPanel else { return }
         let frame = screen.visibleFrame
         let full = screen.frame
-        let width: CGFloat = 50
-        let height: CGFloat = 210
+        let width: CGFloat = 54
+        let height: CGFloat = 244
         let edgeInset: CGFloat = 10
         let x = activeEdge.isLeft ? (full.minX + edgeInset) : (full.maxX - width - edgeInset)
         let y = frame.midY - (height / 2)
@@ -465,10 +465,11 @@ private struct ScreenEdgeMeterPill: View {
 
     var body: some View {
         let now = quotaMonitor.indicatorDate
+        let isDark = colorScheme == .dark
 
-        VStack(spacing: 10) {
+        VStack(spacing: 11) {
             // 4 Clean Hover-to-Expand Provider Meter Circles
-            VStack(spacing: 8) {
+            VStack(spacing: 10) {
                 ForEach(ProviderID.allCases, id: \.self) { provider in
                     let quota = quotaMonitor.snapshot.quota(for: provider)
                     let tightest = quota?.tightestWindow
@@ -485,7 +486,8 @@ private struct ScreenEdgeMeterPill: View {
                             remainingPercent: remaining,
                             brandColor: brandColor,
                             isRunning: isRunning,
-                            isHovered: isHovered
+                            isHovered: isHovered,
+                            isDark: isDark
                         )
                     }
                     .buttonStyle(.plain)
@@ -496,10 +498,10 @@ private struct ScreenEdgeMeterPill: View {
             }
 
             Rectangle()
-                .fill(Color.white.opacity(0.08))
-                .frame(width: 18, height: 1)
+                .fill(isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.08))
+                .frame(width: 20, height: 1)
 
-            // Minimal Keep-Awake Node (Zero chevron arrow below)
+            // Minimal Keep-Awake Node
             Button {
                 if let wake = wakeController {
                     if wake.mode == .off { wake.enableSmartAuto() } else { wake.turnOff() }
@@ -510,16 +512,19 @@ private struct ScreenEdgeMeterPill: View {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: held ? "bolt.fill" : (autoOn ? "bolt" : "moon.zzz"))
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(held ? Color(hex: 0x19C37D) : Color.white.opacity(autoOn ? 0.78 : 0.45))
-                        .frame(width: 30, height: 30)
+                        .foregroundStyle(
+                            held ? Color(hex: 0x10A37F)
+                            : (autoOn ? Color.primary.opacity(0.85) : Color.secondary)
+                        )
+                        .frame(width: 32, height: 32)
                         .background(
-                            held ? Color(hex: 0x19C37D).opacity(0.14) : Color.white.opacity(0.05),
+                            held ? Color(hex: 0x19C37D).opacity(0.15) : Color.primary.opacity(0.06),
                             in: Circle()
                         )
 
                     if quotaMonitor.topFocusNudge != nil {
                         Circle()
-                            .fill(Color(hex: 0xE88565))
+                            .fill(Color(hex: 0xD97757))
                             .frame(width: 6, height: 6)
                             .offset(x: -1, y: 1)
                     }
@@ -528,20 +533,19 @@ private struct ScreenEdgeMeterPill: View {
             .buttonStyle(.plain)
             .help(wakeController?.evaluation.reason ?? "Toggle Agent Keep-Awake")
         }
-        .padding(.vertical, 12)
-        .frame(width: 50, height: 210)
+        .padding(.vertical, 16)
+        .frame(width: 54, height: 244)
         .background {
             ZStack {
                 FrostedSurfaceEffect(material: .hudWindow)
-                Color(hex: 0x0F1012).opacity(0.84)
+                (isDark ? Color(hex: 0x0F1012).opacity(0.84) : Color.white.opacity(0.78))
             }
             .clipShape(Capsule())
         }
         .overlay(
             Capsule()
-                .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.75)
+                .strokeBorder(isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08), lineWidth: 0.75)
         )
-        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -551,17 +555,18 @@ private struct EdgeProviderCircle: View {
     let brandColor: Color
     let isRunning: Bool
     let isHovered: Bool
+    let isDark: Bool
 
     var body: some View {
         ZStack {
             if isHovered {
                 Circle()
                     .fill(brandColor.opacity(0.18))
-                    .frame(width: 34, height: 34)
+                    .frame(width: 35, height: 35)
             }
 
             Circle()
-                .stroke(Color.white.opacity(0.10), lineWidth: 2.25)
+                .stroke(isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09), lineWidth: 2.25)
 
             if let remainingPercent {
                 Circle()
@@ -572,11 +577,11 @@ private struct EdgeProviderCircle: View {
 
             ProviderBrandLogo(
                 provider: provider,
-                color: remainingPercent == nil ? Color.white.opacity(0.35) : brandColor,
+                color: remainingPercent == nil ? Color.secondary.opacity(0.55) : brandColor,
                 size: 14.5
             )
         }
-        .frame(width: 31, height: 31)
+        .frame(width: 32, height: 32)
         .scaleEffect(isHovered ? 1.07 : 1.0)
         .animation(.easeOut(duration: 0.14), value: isHovered)
         .overlay(alignment: .bottomTrailing) {
@@ -584,7 +589,7 @@ private struct EdgeProviderCircle: View {
                 Circle()
                     .fill(Color(hex: 0x19C37D))
                     .frame(width: 6, height: 6)
-                    .overlay(Circle().stroke(Color(hex: 0x0F1012), lineWidth: 1.25))
+                    .overlay(Circle().stroke(isDark ? Color(hex: 0x0F1012) : .white, lineWidth: 1.25))
             }
         }
     }
@@ -600,12 +605,14 @@ private struct ScreenEdgeFlyoutView: View {
     let onOpenPage: (SidebarPage) -> Void
 
     var body: some View {
+        let isDark = colorScheme == .dark
+
         VStack(alignment: .leading, spacing: 10) {
-            // Minimal Header (exact Clove notch cleanliness)
+            // Minimal Header
             HStack(spacing: 8) {
                 Text("Now")
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.92))
+                    .foregroundStyle(.primary)
 
                 if let wake = wakeController, !wake.activeProcesses.isEmpty {
                     HStack(spacing: 4) {
@@ -614,7 +621,7 @@ private struct ScreenEdgeFlyoutView: View {
                             .frame(width: 5.5, height: 5.5)
                         Text(wake.activeProcesses.map(\.quotaName).sorted().joined(separator: ", "))
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.55))
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }
@@ -627,9 +634,9 @@ private struct ScreenEdgeFlyoutView: View {
                     } label: {
                         Image(systemName: wake.isAssertionHeld ? "bolt.fill" : "bolt")
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(wake.isAssertionHeld ? Color(hex: 0x19C37D) : Color.white.opacity(0.5))
+                            .foregroundStyle(wake.isAssertionHeld ? Color(hex: 0x10A37F) : .secondary)
                             .frame(width: 24, height: 24)
-                            .background(Color.white.opacity(wake.isAssertionHeld ? 0.12 : 0.05), in: Circle())
+                            .background(Color.primary.opacity(wake.isAssertionHeld ? 0.12 : 0.05), in: Circle())
                     }
                     .buttonStyle(.plain)
                     .help(wake.evaluation.reason)
@@ -640,9 +647,9 @@ private struct ScreenEdgeFlyoutView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(quotaMonitor.isRefreshing ? Color(hex: 0x19C37D) : Color.white.opacity(0.5))
+                        .foregroundStyle(quotaMonitor.isRefreshing ? Color(hex: 0x10A37F) : .secondary)
                         .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(0.05), in: Circle())
+                        .background(Color.primary.opacity(0.05), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(quotaMonitor.isRefreshing)
@@ -653,9 +660,9 @@ private struct ScreenEdgeFlyoutView: View {
                 } label: {
                     Image(systemName: controller.isPinned ? "pin.fill" : "pin")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(controller.isPinned ? Color.white : Color.white.opacity(0.5))
+                        .foregroundStyle(controller.isPinned ? .primary : .secondary)
                         .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(controller.isPinned ? 0.14 : 0.05), in: Circle())
+                        .background(Color.primary.opacity(controller.isPinned ? 0.14 : 0.05), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .help(controller.isPinned ? "Unpin HUD" : "Pin HUD open")
@@ -668,22 +675,22 @@ private struct ScreenEdgeFlyoutView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Circle()
-                            .fill(Color(hex: 0xE88565))
+                            .fill(Color(hex: 0xD97757))
                             .frame(width: 6, height: 6)
                         Text(nudge.headline)
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.9))
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
                         Spacer()
                         Text("\(Int(nudge.remainingPercent.rounded()))% left")
                             .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(Color(hex: 0xE88565))
+                            .foregroundStyle(Color(hex: 0xD97757))
                     }
                     .padding(.horizontal, 11)
                     .padding(.vertical, 8)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: 0xD97757).opacity(0.20), Color.white.opacity(0.03)],
+                            colors: [Color(hex: 0xD97757).opacity(0.18), Color.primary.opacity(0.02)],
                             startPoint: .bottomLeading,
                             endPoint: .topTrailing
                         ),
@@ -691,7 +698,7 @@ private struct ScreenEdgeFlyoutView: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color(hex: 0xE88565).opacity(0.24), lineWidth: 0.75)
+                            .strokeBorder(Color(hex: 0xD97757).opacity(0.28), lineWidth: 0.75)
                     )
                 }
                 .buttonStyle(.plain)
@@ -700,7 +707,7 @@ private struct ScreenEdgeFlyoutView: View {
             // 4 Clove-Style Provider Limit Cards
             VStack(spacing: 7) {
                 ForEach(ProviderID.allCases, id: \.self) { provider in
-                    let brandTint = TokenlyAgentId(rawValue: provider.rawValue)?.tint(for: .dark) ?? Color.white
+                    let brandTint = TokenlyAgentId(rawValue: provider.rawValue)?.tint(for: colorScheme) ?? Color.accentColor
                     let isRunning = wakeController?.activeProcesses.contains(provider) == true
                     CompactProviderMeterRow(
                         provider: provider,
@@ -714,24 +721,24 @@ private struct ScreenEdgeFlyoutView: View {
 
             Spacer(minLength: 0)
 
-            // Quiet Obsidian Footer
+            // Quiet Footer
             HStack(spacing: 14) {
                 Button("Dashboard") { onOpenPage(.overview) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.88))
+                    .foregroundStyle(.primary)
 
                 Button("Widgets") { onOpenPage(.widgets) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.5))
+                    .foregroundStyle(.secondary)
 
                 Spacer()
 
                 Button("Settings") { onOpenPage(.settings) }
                     .buttonStyle(.plain)
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.5))
+                    .foregroundStyle(.secondary)
             }
             .padding(.top, 2)
         }
@@ -740,15 +747,14 @@ private struct ScreenEdgeFlyoutView: View {
         .background {
             ZStack {
                 FrostedSurfaceEffect(material: .hudWindow)
-                Color(hex: 0x0E0F11).opacity(0.92)
+                (isDark ? Color(hex: 0x0E0F11).opacity(0.90) : Color.white.opacity(0.86))
             }
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.75)
+                .strokeBorder(isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08), lineWidth: 0.75)
         )
-        .environment(\.colorScheme, .dark)
     }
 }
 

@@ -265,7 +265,8 @@ private struct RootTopBarView: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
-        .background { TokenlyPalette.canvas.ignoresSafeArea(edges: .top) }
+        .background { TokenlyPalette.surface.opacity(0.78).ignoresSafeArea(edges: .top) }
+        .overlay(alignment: .bottom) { Divider().overlay(TokenlyPalette.divider) }
     }
 
     private func toolbar(compact: Bool) -> some View {
@@ -350,6 +351,23 @@ private struct RootTopBarView: View {
                 .fixedSize()
                 .accessibilityLabel("Builder's Focus Radar")
                 .help(monitor.topFocusNudge?.headline ?? "Expiring quota alerts")
+            }
+
+            // Menu Bar Command HUD Popover Trigger (reachable even in Full Screen)
+            Button {
+                showHudPopover.toggle()
+            } label: {
+                Image(systemName: "menubar.rectangle")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(showHudPopover ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Command HUD")
+            .help("Open Quota & Keep-Awake HUD")
+            .popover(isPresented: $showHudPopover, arrowEdge: .bottom) {
+                MenuBarExtraHUDView(store: store, onDismiss: { showHudPopover = false })
             }
 
             // Quiet native icon buttons (no heavy rectangular boxes)
@@ -471,39 +489,20 @@ struct MenuBarExtraHUDView: View {
 
                 Divider().overlay(TokenlyPalette.divider)
 
-                VStack(spacing: 10) {
-                    ForEach(primaryProviders) { provider in
-                        if let primary = provider.primaryWindow {
+                VStack(spacing: 7) {
+                    if let monitor = store.quotaMonitor {
+                        ForEach(ProviderID.allCases, id: \.self) { provider in
                             Button {
                                 store.activePage = .providers
                                 onDismiss?()
                             } label: {
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        HStack {
-                                            Text(provider.name)
-                                                .font(.system(size: 12, weight: .medium))
-                                                .foregroundStyle(TokenlyPalette.textPrimary)
-                                            Spacer()
-                                            Text(provider.lifetimeLabel)
-                                                .font(.system(size: 11, design: .monospaced))
-                                                .monospacedDigit()
-                                                .foregroundStyle(TokenlyPalette.textMuted)
-                                        }
-                                        HairlineProgressBar(
-                                            progress: primary.remainingPct,
-                                            color: provider.id.tint(for: colorScheme),
-                                            height: 4
-                                        )
-                                    }
-
-                                    Text("\(primary.remainingPct.formatted(.number.precision(.fractionLength(0...1))))%")
-                                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                                        .monospacedDigit()
-                                        .frame(width: 44, alignment: .trailing)
-                                        .foregroundStyle(TokenlyPalette.textPrimary)
-                                }
-                                .contentShape(Rectangle())
+                                CompactProviderMeterRow(
+                                    provider: provider,
+                                    quota: monitor.snapshot.quota(for: provider),
+                                    now: monitor.indicatorDate,
+                                    tint: TokenlyAgentId(rawValue: provider.rawValue)?.tint(for: colorScheme) ?? TokenlyPalette.green,
+                                    isHighlighted: store.wakeController?.activeProcesses.contains(provider) == true
+                                )
                             }
                             .buttonStyle(.plain)
                         }

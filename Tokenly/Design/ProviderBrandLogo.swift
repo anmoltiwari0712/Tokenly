@@ -81,41 +81,28 @@ struct ProviderBrandLogo: View {
         context.stroke(rays, with: .color(color), style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
     }
 
-    // OpenAI / Codex 6-segment interlocking aperture around an open center hexagon
+    // OpenAI / Codex crisp 6-bar tangential hexagonal iris around an open center
     private func drawCodexKnot(in rect: CGRect, context: inout GraphicsContext) {
         let cx = rect.midX
         let cy = rect.midY
         let s = rect.width
-        let innerR = s * 0.165
-        let outerR = s * 0.435
-        let strokeW = max(1.3, s * 0.105)
+        let orbitR = s * 0.215
+        let segHalfLen = s * 0.185
+        let strokeW = max(1.35, s * 0.115)
 
         var path = Path()
         for i in 0..<6 {
-            let a0 = (Double(i) * 60.0 - 90.0) * .pi / 180.0
-            let aMid = (Double(i) * 60.0 - 50.0) * .pi / 180.0
-            let aNext = (Double(i + 1) * 60.0 - 65.0) * .pi / 180.0
+            let normalAngle = (Double(i) * 60.0 - 90.0) * .pi / 180.0
+            let tangentAngle = normalAngle + (.pi / 2.0)
 
-            let innerStart = CGPoint(
-                x: cx + CGFloat(Foundation.cos(a0)) * innerR,
-                y: cy + CGFloat(Foundation.sin(a0)) * innerR
-            )
-            let petalPeak = CGPoint(
-                x: cx + CGFloat(Foundation.cos(aMid)) * outerR,
-                y: cy + CGFloat(Foundation.sin(aMid)) * outerR
-            )
-            let petalEnd = CGPoint(
-                x: cx + CGFloat(Foundation.cos(aNext)) * (outerR * 0.78),
-                y: cy + CGFloat(Foundation.sin(aNext)) * (outerR * 0.78)
-            )
-            let control = CGPoint(
-                x: cx + CGFloat(Foundation.cos(aMid - 0.12)) * (outerR * 1.12),
-                y: cy + CGFloat(Foundation.sin(aMid - 0.12)) * (outerR * 1.12)
-            )
+            let midX = cx + CGFloat(Foundation.cos(normalAngle)) * orbitR
+            let midY = cy + CGFloat(Foundation.sin(normalAngle)) * orbitR
 
-            path.move(to: innerStart)
-            path.addQuadCurve(to: petalPeak, control: control)
-            path.addLine(to: petalEnd)
+            let dx = CGFloat(Foundation.cos(tangentAngle)) * segHalfLen
+            let dy = CGFloat(Foundation.sin(tangentAngle)) * segHalfLen
+
+            path.move(to: CGPoint(x: midX - dx, y: midY - dy))
+            path.addLine(to: CGPoint(x: midX + dx, y: midY + dy))
         }
 
         context.stroke(

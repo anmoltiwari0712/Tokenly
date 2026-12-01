@@ -31,6 +31,10 @@ final class TokenlyStore {
         }
         return true
     }()
+
+    func applySystemAppearance() {
+        NSApp.appearance = NSAppearance(named: isDarkMode ? .darkAqua : .aqua)
+    }
     private(set) var now = Date.now
     private var day = Calendar.current.startOfDay(for: .now)
     private var pricingRevision = 0
@@ -138,6 +142,7 @@ final class TokenlyStore {
     func toggleTheme() {
         isDarkMode.toggle()
         UserDefaults.standard.set(isDarkMode ? "Dark" : "Light", forKey: "workspaceAppearance")
+        applySystemAppearance()
     }
 
     deinit {

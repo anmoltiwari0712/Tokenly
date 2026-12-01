@@ -86,15 +86,15 @@ struct TokenlyApp: App {
         } label: {
             let monitor = appDelegate.quotaMonitor
             let title = indicator.label(for: monitor.snapshot, selectedProvider: indicatorProvider, at: monitor.indicatorDate)
-            Label {
-                if let title {
-                    Text(title).monospacedDigit()
-                }
-            } icon: {
-                Image(systemName: "gauge.with.dots.needle.50percent")
+            if let title {
+                Label(title, systemImage: "chart.bar.fill")
+                    .labelStyle(.titleAndIcon)
+                    .monospacedDigit()
+                    .accessibilityLabel("Tokenly quotas, \(title)")
+            } else {
+                Image(systemName: "chart.bar.fill")
+                    .accessibilityLabel("Tokenly quotas")
             }
-            .labelStyle(.titleAndIcon)
-            .accessibilityLabel(title.map { "Tokenly quotas, \($0)" } ?? "Tokenly quotas")
         }
         .menuBarExtraStyle(.window)
     }
@@ -111,6 +111,8 @@ private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate, UNUserN
     let desktopWidgetManager = DesktopWidgetManager()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let isLight = UserDefaults.standard.string(forKey: "workspaceAppearance") == "Light"
+        NSApp.appearance = NSAppearance(named: isLight ? .aqua : .darkAqua)
         UNUserNotificationCenter.current().delegate = self
         usageOverview.onActiveTranscriptActivity = { [weak wakeController] providers in
             wakeController?.recordTranscriptActivity(for: providers)
