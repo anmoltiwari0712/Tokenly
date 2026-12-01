@@ -1161,9 +1161,32 @@ struct SettingsView: View {
                         Spacer()
 
                         if monitor.notificationAuthorization == .denied {
-                            Text("Blocked in System Settings")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(TokenlyPalette.red)
+                            HStack(spacing: 8) {
+                                Text("Blocked in System Settings")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(TokenlyPalette.red)
+                                Button("Open Notification Settings") {
+                                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textPrimary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .tokenlyControlSurface()
+                            }
+                        } else {
+                            Button("Send test notification") {
+                                monitor.sendTestNotification()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(TokenlyPalette.textPrimary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .tokenlyControlSurface()
                         }
                     }
                 }

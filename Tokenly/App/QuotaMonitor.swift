@@ -211,4 +211,21 @@ final class QuotaMonitor {
             try? await UNUserNotificationCenter.current().add(request)
         }
     }
+
+    func sendTestNotification() {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            if await Self.systemNotificationAuthorization() == .notDetermined {
+                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            }
+            await refreshNotificationAuthorization()
+            guard notificationAuthorization == .authorized else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Tokenly · Builder’s Focus"
+            content.body = "Test notification: Your 5-hour Codex window resets in 45m with 82% remaining."
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: "tokenly-test-\(UUID().uuidString)", content: content, trigger: nil)
+            try? await center.add(request)
+        }
+    }
 }
