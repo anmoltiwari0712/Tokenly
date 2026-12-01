@@ -4,23 +4,113 @@ struct QuotaMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     let monitor: QuotaMonitor
+    var wakeController: AgentWakeController? = nil
     @Binding var indicator: QuotaIndicator
     @Binding var indicatorProvider: ProviderID
     let selectPage: (SidebarPage) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
+            commandHeader
+
             ScrollView {
                 QuotaPanel(monitor: monitor, selectedAgent: .constant(nil))
                     .padding(.trailing, 6)
             }
-            .frame(height: 420)
+            .frame(height: 360)
             Divider()
             actions
         }
         .padding(14)
         .controlSize(.small)
         .frame(width: 350)
+    }
+
+    @ViewBuilder
+    private var commandHeader: some View {
+        if let wake = wakeController {
+            HStack(spacing: 8) {
+                Button {
+                    if wake.mode == .off {
+                        wake.enableSmartAuto()
+                    } else {
+                        wake.turnOff()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: wake.isAssertionHeld ? "bolt.fill" : "cup.and.saucer")
+                            .foregroundStyle(wake.isAssertionHeld ? Color.green : Color.secondary)
+                        Text(wake.isAssertionHeld ? "Keep-Awake: Active" : (wake.mode == .off ? "Keep-Awake: Off" : "Keep-Awake: Auto"))
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        (wake.isAssertionHeld ? Color.green.opacity(0.14) : Color.secondary.opacity(0.1)),
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                if !wake.activeProcesses.isEmpty {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(Color.green)
+                            .frame(width: 6, height: 6)
+                        Text(wake.activeProcesses.map(\.quotaName).sorted().joined(separator: ", "))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                } else {
+                    Menu("Timer") {
+                        Button("Auto when agents run") { wake.enableSmartAuto() }
+                        Divider()
+                        Button("30 minutes") { wake.enableManual(durationMinutes: 30) }
+                        Button("1 hour") { wake.enableManual(durationMinutes: 60) }
+                        Button("2 hours") { wake.enableManual(durationMinutes: 120) }
+                        Button("Until turned off") { wake.enableManual(durationMinutes: nil) }
+                        if wake.mode != .off {
+                            Divider()
+                            Button("Turn Off") { wake.turnOff() }
+                        }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
+            }
+        }
+
+        if let nudge = monitor.topFocusNudge {
+            Button {
+                show(.providers)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.orange)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(nudge.headline)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text("\(nudge.provider.quotaName) · \(Int(nudge.remainingPercent.rounded()))% remaining")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private var actions: some View {

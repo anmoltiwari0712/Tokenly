@@ -307,28 +307,60 @@ private struct RootTopBarView: View {
 
             Spacer(minLength: 0)
 
-            // Menu Bar HUD Popover Trigger
-            Button {
-                showHudPopover.toggle()
-            } label: {
-                Label("Menu Bar HUD", systemImage: "menubar.rectangle")
+            // Keep-Awake Live Utility Pill
+            if let wake = store.wakeController {
+                let awakeOn = wake.mode != .off
+                Button {
+                    if wake.mode == .off {
+                        wake.enableSmartAuto()
+                    } else {
+                        wake.turnOff()
+                    }
+                } label: {
+                    Label(
+                        wake.isAssertionHeld ? "Awake" : (awakeOn ? "Auto" : "Keep-Awake"),
+                        systemImage: wake.isAssertionHeld ? "bolt.fill" : "cup.and.saucer"
+                    )
                     .labelStyle(compact ? AnyToolbarLabelStyle.icon : AnyToolbarLabelStyle.full)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(showHudPopover ? TokenlyPalette.greenText : TokenlyPalette.textPrimary)
+                    .foregroundStyle(wake.isAssertionHeld ? TokenlyPalette.greenText : (awakeOn ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(showHudPopover ? TokenlyPalette.green.opacity(0.12) : TokenlyPalette.surface)
+                    .background(wake.isAssertionHeld ? TokenlyPalette.green.opacity(0.12) : TokenlyPalette.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(showHudPopover ? TokenlyPalette.green.opacity(0.45) : TokenlyPalette.controlBorder, lineWidth: 1)
+                            .strokeBorder(wake.isAssertionHeld ? TokenlyPalette.green.opacity(0.45) : TokenlyPalette.controlBorder, lineWidth: 1)
                     )
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityLabel("Agent Keep-Awake")
+                .help(wake.evaluation.reason)
             }
-            .buttonStyle(.plain)
-            .fixedSize()
-            .accessibilityLabel("Menu Bar HUD")
-            .popover(isPresented: $showHudPopover, arrowEdge: .bottom) {
-                MenuBarExtraHUDView(store: store, onDismiss: { showHudPopover = false })
+
+            // Builder's Focus Alert Pill (only when expiring capacity nudges exist)
+            if let monitor = store.quotaMonitor, !monitor.activeFocusNudges.isEmpty {
+                Button {
+                    store.activePage = .providers
+                } label: {
+                    Label("\(monitor.activeFocusNudges.count) Focus", systemImage: "flame.fill")
+                        .labelStyle(compact ? AnyToolbarLabelStyle.icon : AnyToolbarLabelStyle.full)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(TokenlyPalette.amber)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(TokenlyPalette.amber.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(TokenlyPalette.amber.opacity(0.45), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityLabel("Builder's Focus Radar")
+                .help(monitor.topFocusNudge?.headline ?? "Expiring quota alerts")
             }
 
             // Theme Switch

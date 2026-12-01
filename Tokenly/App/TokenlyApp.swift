@@ -66,6 +66,7 @@ struct TokenlyApp: App {
         MenuBarExtra {
             QuotaMenu(
                 monitor: appDelegate.quotaMonitor,
+                wakeController: appDelegate.wakeController,
                 indicator: $indicator,
                 indicatorProvider: $indicatorProvider,
                 selectPage: { selection = $0 }
