@@ -2,6 +2,8 @@
 
 ## Current handoff
 
+Start with the [detailed engineering and product handover](HANDOVER.md) for the active UI routes, data contracts, evidence by provider, and billing handoff.
+
 Milestone 18 verified three agents and a two-agent project. The remaining acceptance check requires a supported, metered Claude Code main-session transcript. See the [paid release milestones](TASKS.md#paid-release-milestones) for acceptance criteria. Preserve the current appearance, layout, and native interactions.
 
 - Milestone 19 restored access to billing connections from the redesigned Finances page. Daily account amounts use complete UTC buckets in the original currency. Standard Google exports retain pre-credit charges and signed credits separately for comparison. Synthetic export tests cover mixed currencies, credits, and incomplete days. No saved Tokenly billing connections were found during this check. Real daily report comparisons for each provider and Google OAuth from a signed distributed build remain open.

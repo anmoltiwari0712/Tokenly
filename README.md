@@ -2,6 +2,8 @@
 
 **Know what you burn.** Native macOS AI usage analytics for developers. See the [product specification](PRODUCT.md) and [roadmap](TASKS.md).
 
+New to the codebase? The [project handover](HANDOVER.md) explains the active app, provider accounting, verification evidence, and where to resume development.
+
 ## Build and run
 
 Tokenly targets macOS 14 Sonoma and later. For the full app and widgets, use Xcode 16 or newer with the signing setup below. Open `Tokenly.xcodeproj`, choose the `Tokenly` scheme and **My Mac**, then press **⌘R**. With signing configured, the terminal build is also available.
