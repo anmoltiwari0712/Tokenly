@@ -41,10 +41,21 @@ Tokenly checks local Codex, Claude Code, Antigravity, and Gemini CLI usage at la
 - **Codex** reads OpenAI `token_usage_record` rollouts from the `0.171.0` line in `sessions` and `archived_sessions` under `~/.codex` or an absolute `CODEX_HOME` supplied to Tokenly.
 - **Claude Code** reads main-session `projects/<project>/<session>.jsonl` transcripts under `~/.claude` or an absolute `CLAUDE_CONFIG_DIR` supplied to Tokenly. The importer accepts the finalized usage fields from the Claude Code `2.1` line starting at `2.1.97`. [Claude Code transcript locations](https://code.claude.com/docs/en/claude-directory), [Claude Code 2.1.97 changelog](https://code.claude.com/docs/en/changelog#2-1-97)
 
-- **Antigravity** reads the App and IDE conversation transcripts with recorded token fields. Overview includes reported fresh input, cache reads, and output from completed model responses. Transcripts without token fields are flagged in import details. Separate reasoning, cache writes, and workspace attribution are unavailable. [Antigravity transcript locations](https://antigravity.google/docs/hooks)
+- **Antigravity** reads the App and IDE conversation transcripts with recorded token fields. Overview includes reported fresh input, cache reads, and output from completed model responses. Transcripts without token fields are flagged in import details. Separate reasoning and cache writes are unavailable. Tokenly attributes a conversation to a project when the local conversation index identifies one workspace. [Antigravity transcript locations](https://antigravity.google/docs/hooks)
 - **Gemini CLI** reads supported main-session `session-*.jsonl` logs from the `gemini` tool. The importer validates cached input, tool prompt tokens, output, and reasoning against the recorded response total. It assigns a workspace when the project marker matches the session. [Gemini CLI session management](https://geminicli.com/docs/cli/session-management/)
 
 Use **Usage source** to select **Codex**, **Claude Code**, **Antigravity**, **Gemini CLI**, or **Demo**. Recorded totals reflect the supported local responses imported for that provider. Recorded API charges and credits depend on the available billing data. Demo includes labeled sample usage, spending, estimates, and credits. Tokenly stores imported usage metadata locally.
+
+### Supported historical metrics
+
+| Agent | Fresh input | Cached input | Cache writes | Output | Separate reasoning |
+| --- | --- | --- | --- | --- | --- |
+| Codex | Input less cache reads and writes | Reported | Reported | Includes reasoning | Reported |
+| Antigravity | Reported | Reported | Unavailable | Reported | Unavailable |
+| Gemini CLI | Input less cache reads, plus tool prompt tokens | Reported | Unavailable | Candidates plus thinking | When reported |
+| Claude Code | Reported | When reported | When reported | Reported | Unavailable |
+
+Each row describes supported metered responses. Reasoning is already included in normalized output. Missing counts can make totals partial. Historical token records alone cannot establish the amount billed.
 
 ## Project analytics
 

@@ -2,13 +2,15 @@
 
 ## Current handoff
 
-Milestone 17 added import coverage and recovery diagnostics. Milestone 18 is next. See the [paid release milestones](TASKS.md#paid-release-milestones) for acceptance criteria. Preserve the current appearance, layout, and native interactions.
+Milestone 18 verified three agents and a two-agent project. The remaining acceptance check requires a supported, metered Claude Code main-session transcript. See the [paid release milestones](TASKS.md#paid-release-milestones) for acceptance criteria. Preserve the current appearance, layout, and native interactions.
 
+- Independently read retained Codex rollout usage, Antigravity planner responses, and Gemini CLI assistant usage. Compared source request identities and individual fresh, cached, cache-write, output, and reasoning counts (including missing fields) against a read-only SQLite snapshot. An active Codex request appeared on the following automatic import. All metered records in the frozen sample matched. Cross-checked project membership against Codex working directories and the Antigravity conversation index. There were no project overrides or merges in this local check.
+- Codex oversized rows inspected were compaction events. Some completed Antigravity responses lacked full token metering. Their consumption remains unknown. Claude Code has synthetic coverage only on this Mac. The user-facing supported metrics matrix is in README.md.
 - Settings shows each provider’s import coverage and last scan that added usage. A missing previous file can indicate rotation, removal, or a moved folder. Users can select the current history folder. Synthetic recovery and deduplication cases pass in the 57-test suite.
 - The default window uses `RootSplitView`. `MainWindowView` loads `TokenlyStore` from a single filtered SQLite workspace snapshot when the provider, period, local day, or import revision changes. Overview, Activity, Models, the finance estimates, reports, and previews consume that snapshot. The Projects directory still shows all-time activity with its own filters. Provider quotas use the monitor’s current observation and freshness rules.
 - Model and session CSVs export exact counts and USD pricing coverage. Directory CSVs use all-time project aggregates. Toolbar export on a filtered ledger uses its visible rows. Workspace and project drill-down exports use their respective selections.
 - Verified with the standalone app build and 55 passing tests. The regression fixture checks empty history and reconciles one priced response across daily totals, project, model, session, and CSV fields. Local visual checks covered ten pages at compact and wide widths in light and dark, with empty and populated synthetic data. On the running app, verified navigation, quota disclosure, model matrix, appearance switching, and Agent Split for responses and USD estimates. A filtered single-model CSV matched an independent read-only SQLite query for input, output, total tokens, and responses.
-- Still pending are four-agent reconciliation, signed-in Claude Code verification, live billing reconciliation for three providers, signed widget installation, and direct distribution. Local screenshots, real logs, and billing data stay outside Git.
+- Still pending are signed-in Claude Code reconciliation, live billing reconciliation for three providers, signed widget installation, and direct distribution. Local screenshots, real logs, and billing data stay outside Git.
 
 ## Development history
 
