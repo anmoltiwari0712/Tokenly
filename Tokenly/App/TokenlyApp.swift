@@ -30,7 +30,9 @@ struct TokenlyApp: App {
         Window("Tokenly", id: Self.mainWindowID) {
             MainWindowView(selection: $selection, quotaMonitor: appDelegate.quotaMonitor,
                                usage: appDelegate.usageOverview, projects: appDelegate.projects,
-                               access: appDelegate.providerAccess, wakeController: appDelegate.wakeController)
+                               access: appDelegate.providerAccess, wakeController: appDelegate.wakeController,
+                               edgeHUDController: appDelegate.edgeHUDController,
+                               desktopWidgetManager: appDelegate.desktopWidgetManager)
                 .preferredColorScheme(appearance.scheme)
                 .frame(minWidth: 640, minHeight: 480)
                 .onAppear {
@@ -38,6 +40,15 @@ struct TokenlyApp: App {
                         hasSeenProviderSetup = true
                         if selection == .overview { selection = .settings }
                     }
+                    appDelegate.edgeHUDController.configure(
+                        quotaMonitor: appDelegate.quotaMonitor,
+                        wakeController: appDelegate.wakeController,
+                        onOpenPage: { page in
+                            selection = page
+                            openWindow(id: Self.mainWindowID)
+                            NSApp.activate()
+                        }
+                    )
                 }
                 .onOpenURL { url in
                     switch TokenlyWidgetLink(url: url) {
@@ -95,6 +106,8 @@ private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate, UNUserN
     let projects = ProjectAnalyticsModel()
     let providerAccess = ProviderAccess()
     let wakeController = AgentWakeController()
+    let edgeHUDController = ScreenEdgeHUDController()
+    let desktopWidgetManager = DesktopWidgetManager()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self

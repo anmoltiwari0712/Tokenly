@@ -9,6 +9,8 @@ struct MainWindowView: View {
     let projects: ProjectAnalyticsModel
     let access: ProviderAccess
     let wakeController: AgentWakeController
+    let edgeHUDController: ScreenEdgeHUDController
+    let desktopWidgetManager: DesktopWidgetManager
     @State private var store = TokenlyStore()
 
     var body: some View {
@@ -16,6 +18,9 @@ struct MainWindowView: View {
             .preferredColorScheme(store.isDarkMode ? .dark : .light)
             .task(id: store.query) { [query = store.query] in await store.load(query) }
             .onAppear {
+                store.edgeHUDController = edgeHUDController
+                store.desktopWidgetManager = desktopWidgetManager
+                desktopWidgetManager.configure(store: store)
                 store.connect(
                     quotaMonitor: quotaMonitor,
                     usage: usage,

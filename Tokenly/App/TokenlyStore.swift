@@ -34,6 +34,8 @@ final class TokenlyStore {
     private(set) var now = Date.now
     private var day = Calendar.current.startOfDay(for: .now)
     private var pricingRevision = 0
+    var edgeHUDController: ScreenEdgeHUDController? = nil
+    var desktopWidgetManager: DesktopWidgetManager? = nil
 
     func reloadPricing() {
         pricingRevision += 1

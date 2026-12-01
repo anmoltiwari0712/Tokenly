@@ -619,9 +619,54 @@ struct WidgetsView: View {
                 Text("macOS desktop & menu bar widgets")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(TokenlyPalette.textPrimary)
-                Text("SwiftUI WidgetKit gallery preview using recorded usage and observed quota windows")
+                Text("Toggle floating desktop widgets directly or preview WidgetKit gallery cards")
                     .font(.system(size: 13))
                     .foregroundStyle(TokenlyPalette.textSecondary)
+            }
+
+            if let manager = store.desktopWidgetManager {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Floating Desktop Widgets")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(TokenlyPalette.textPrimary)
+
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12)], spacing: 12) {
+                        ForEach(DesktopWidgetKind.allCases) { kind in
+                            let active = manager.isEnabled(kind)
+                            Button {
+                                manager.toggle(kind)
+                            } label: {
+                                HStack(alignment: .top, spacing: 10) {
+                                    Image(systemName: active ? "checkmark.circle.fill" : "plus.circle")
+                                        .font(.system(size: 15))
+                                        .foregroundStyle(active ? TokenlyPalette.green : TokenlyPalette.textMuted)
+                                        .padding(.top, 2)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(kind.rawValue)
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(TokenlyPalette.textPrimary)
+                                        Text(kind.subtitle)
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(TokenlyPalette.textMuted)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(12)
+                                .background(
+                                    active ? TokenlyPalette.green.opacity(0.08) : TokenlyPalette.surfaceMuted,
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(active ? TokenlyPalette.green.opacity(0.4) : TokenlyPalette.border, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .tokenlyCard()
             }
 
             TokenlyCardGrid(minimumColumnWidth: 310, spacing: 24, firstColumnShare: 0.6) {
@@ -1187,6 +1232,28 @@ struct SettingsView: View {
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
                             .tokenlyControlSurface()
+                        }
+                    }
+                }
+                .tokenlyCard()
+            }
+            // Card 5: HUD Placement
+            if let edgeHUD = store.edgeHUDController {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("HUD & Menu Bar Placement")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(TokenlyPalette.textPrimary)
+                        Text("Choose whether Tokenly sits in the macOS Menu Bar, docks to the Left or Right screen edge, or appears in both.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(TokenlyPalette.textMuted)
+                    }
+
+                    HStack(spacing: 8) {
+                        ForEach(HUDPlacement.allCases) { option in
+                            wakeOptionPill(option.rawValue, active: edgeHUD.placement == option) {
+                                edgeHUD.placement = option
+                            }
                         }
                     }
                 }
