@@ -228,9 +228,14 @@ final class ScreenEdgeHUDController {
         hideTask?.cancel()
         hideTask = nil
 
-        if activeEdge != side {
+        let edgeChanged = activeEdge != side
+        if edgeChanged {
             activeEdge = side
             isDrawerExpanded = false
+        }
+
+        if isRevealed && !edgeChanged {
+            return
         }
 
         ensureTabPanel()
@@ -321,19 +326,9 @@ final class ScreenEdgeHUDController {
     }
 
     private func ensureTabPanel() {
+        if tabPanel != nil { return }
         let pillWidth: CGFloat = 54
         let pillHeight: CGFloat = 258
-
-        if let tabPanel {
-            tabPanel.contentView = NSHostingView(
-                rootView: ScreenEdgeMeterPill(
-                    controller: self,
-                    quotaMonitor: quotaMonitor!,
-                    wakeController: wakeController
-                )
-            )
-            return
-        }
 
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: pillWidth, height: pillHeight),
