@@ -264,13 +264,13 @@ private struct RootTopBarView: View {
             toolbar(compact: true)
         }
         .padding(.horizontal, 16)
-        .frame(height: 48)
-        .background { TokenlyPalette.surface.ignoresSafeArea(edges: .top) }
-        .overlay(alignment: .bottom) { Divider().overlay(TokenlyPalette.border) }
+        .frame(height: 44)
+        .background { TokenlyPalette.canvas.ignoresSafeArea(edges: .top) }
+        .overlay(alignment: .bottom) { Divider().overlay(TokenlyPalette.divider) }
     }
 
     private func toolbar(compact: Bool) -> some View {
-        HStack(spacing: compact ? 8 : 12) {
+        HStack(spacing: compact ? 8 : 10) {
             if showsSidebarButton {
                 Button {
                     withAnimation {
@@ -278,10 +278,10 @@ private struct RootTopBarView: View {
                     }
                 } label: {
                     Image(systemName: "sidebar.left")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(TokenlyPalette.textSecondary)
                         .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
+                        .background(TokenlyPalette.surfaceMuted.opacity(0.6), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help(sidebarAction)
@@ -289,25 +289,25 @@ private struct RootTopBarView: View {
                 .keyboardShortcut("s", modifiers: [.control, .command])
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 if !compact {
                     Text(store.activePage.sectionGroup)
-                        .font(.system(size: 13))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(TokenlyPalette.textMuted)
-                    Text("/")
-                        .font(.system(size: 13))
-                        .foregroundStyle(TokenlyPalette.controlBorder)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(TokenlyPalette.textMuted.opacity(0.6))
                 }
                 Text(store.activePage == .projects && store.projectModel?.selection != nil
                      ? "Project details" : store.activePage.breadcrumbTitle)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(TokenlyPalette.textPrimary)
                     .lineLimit(1)
             }.fixedSize(horizontal: !compact, vertical: false)
 
             Spacer(minLength: 0)
 
-            // Keep-Awake Live Utility Pill
+            // Keep-Awake Status Capsule
             if let wake = store.wakeController {
                 let awakeOn = wake.mode != .off
                 Button {
@@ -317,20 +317,29 @@ private struct RootTopBarView: View {
                         wake.turnOff()
                     }
                 } label: {
-                    Label(
-                        wake.isAssertionHeld ? "Awake" : (awakeOn ? "Auto" : "Keep-Awake"),
-                        systemImage: wake.isAssertionHeld ? "bolt.fill" : "cup.and.saucer"
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(wake.isAssertionHeld ? Color(hex: 0x19C37D) : (awakeOn ? TokenlyPalette.textSecondary : TokenlyPalette.textMuted.opacity(0.5)))
+                            .frame(width: 6, height: 6)
+                        if !compact {
+                            Text(wake.isAssertionHeld ? "Awake" : (awakeOn ? "Auto" : "Keep-Awake"))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(wake.isAssertionHeld ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary)
+                        } else {
+                            Image(systemName: wake.isAssertionHeld ? "bolt.fill" : "bolt")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(wake.isAssertionHeld ? Color(hex: 0x19C37D) : TokenlyPalette.textSecondary)
+                        }
+                    }
+                    .padding(.horizontal, compact ? 9 : 11)
+                    .frame(height: 28)
+                    .background(
+                        wake.isAssertionHeld ? Color(hex: 0x19C37D).opacity(0.12) : TokenlyPalette.surface,
+                        in: Capsule()
                     )
-                    .labelStyle(compact ? AnyToolbarLabelStyle.icon : AnyToolbarLabelStyle.full)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(wake.isAssertionHeld ? TokenlyPalette.greenText : (awakeOn ? TokenlyPalette.textPrimary : TokenlyPalette.textSecondary))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(wake.isAssertionHeld ? TokenlyPalette.green.opacity(0.12) : TokenlyPalette.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(wake.isAssertionHeld ? TokenlyPalette.green.opacity(0.45) : TokenlyPalette.controlBorder, lineWidth: 1)
+                        Capsule()
+                            .strokeBorder(wake.isAssertionHeld ? Color(hex: 0x19C37D).opacity(0.32) : TokenlyPalette.border, lineWidth: 0.75)
                     )
                 }
                 .buttonStyle(.plain)
@@ -339,22 +348,21 @@ private struct RootTopBarView: View {
                 .help(wake.evaluation.reason)
             }
 
-            // Builder's Focus Alert Pill (only when expiring capacity nudges exist)
+            // Builder's Focus Alert Capsule (only when expiring capacity nudges exist)
             if let monitor = store.quotaMonitor, !monitor.activeFocusNudges.isEmpty {
                 Button {
                     store.activePage = .providers
                 } label: {
-                    Label("\(monitor.activeFocusNudges.count) Focus", systemImage: "flame.fill")
+                    Label("\(monitor.activeFocusNudges.count)", systemImage: "flame.fill")
                         .labelStyle(compact ? AnyToolbarLabelStyle.icon : AnyToolbarLabelStyle.full)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(TokenlyPalette.amber)
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(TokenlyPalette.amber.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .frame(height: 28)
+                        .background(TokenlyPalette.amber.opacity(0.12), in: Capsule())
                         .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(TokenlyPalette.amber.opacity(0.45), lineWidth: 1)
+                            Capsule()
+                                .strokeBorder(TokenlyPalette.amber.opacity(0.35), lineWidth: 0.75)
                         )
                 }
                 .buttonStyle(.plain)
@@ -363,37 +371,60 @@ private struct RootTopBarView: View {
                 .help(monitor.topFocusNudge?.headline ?? "Expiring quota alerts")
             }
 
-            // Theme Switch
+            // Refresh Quotas Ghost Button
+            if let monitor = store.quotaMonitor {
+                Button {
+                    monitor.refresh()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(monitor.isRefreshing ? TokenlyPalette.greenText : TokenlyPalette.textSecondary)
+                        .frame(width: 28, height: 28)
+                        .background(TokenlyPalette.surface, in: Circle())
+                        .overlay(
+                            Circle()
+                                .strokeBorder(TokenlyPalette.border, lineWidth: 0.75)
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(monitor.isRefreshing)
+                .accessibilityLabel("Refresh live quotas")
+                .help("Refresh live quotas")
+            }
+
+            // Theme Switch Ghost Circle
             Button {
                 store.toggleTheme()
             } label: {
                 Image(systemName: store.isDarkMode ? "sun.max" : "moon")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(TokenlyPalette.textSecondary)
-                    .frame(width: 30, height: 28)
-                    .background(TokenlyPalette.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .frame(width: 28, height: 28)
+                    .background(TokenlyPalette.surface, in: Circle())
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(TokenlyPalette.controlBorder, lineWidth: 1)
+                        Circle()
+                            .strokeBorder(TokenlyPalette.border, lineWidth: 0.75)
                     )
             }
             .buttonStyle(.plain)
             .accessibilityLabel(store.isDarkMode ? "Switch to light mode" : "Switch to dark mode")
             .help(store.isDarkMode ? "Switch to light mode" : "Switch to dark mode")
 
-            // Export CSV
+            // Quiet macOS Export Action
             Button {
                 store.exportCurrentViewCsv()
             } label: {
-                Label("Export CSV", systemImage: "square.and.arrow.down")
+                Label("Export", systemImage: "square.and.arrow.up")
                     .labelStyle(compact ? AnyToolbarLabelStyle.icon : AnyToolbarLabelStyle.full)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(store.isDarkMode ? Color(hex: 0x111418) : .white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(TokenlyPalette.textPrimary)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .foregroundStyle(TokenlyPalette.textPrimary)
+                    .padding(.horizontal, compact ? 9 : 12)
+                    .frame(height: 28)
+                    .background(TokenlyPalette.surface, in: Capsule())
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(TokenlyPalette.border, lineWidth: 0.75)
+                    )
             }
             .buttonStyle(.plain)
             .fixedSize()
