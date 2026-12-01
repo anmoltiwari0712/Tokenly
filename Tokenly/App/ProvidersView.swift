@@ -147,9 +147,15 @@ struct ProvidersView: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(swatch)
-                                .frame(width: 12, height: 12)
+                            if let pid = ProviderID(rawValue: provider.id.rawValue) {
+                                ProviderBrandLogo(provider: pid, color: swatch, size: 14)
+                                    .frame(width: 22, height: 22)
+                                    .background(swatch.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            } else {
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(swatch)
+                                    .frame(width: 12, height: 12)
+                            }
                             Text(provider.name)
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(TokenlyPalette.textPrimary)

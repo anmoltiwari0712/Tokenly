@@ -115,6 +115,7 @@ final class DesktopWidgetManager {
 }
 
 private struct DesktopWidgetCardView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let kind: DesktopWidgetKind
     @Bindable var store: TokenlyStore
     let onClose: () -> Void
@@ -163,36 +164,36 @@ private struct DesktopWidgetCardView: View {
         HStack(spacing: 10) {
             ForEach(providers.prefix(4)) { provider in
                 let remaining = provider.primaryWindow?.remainingPct
-                let tint: Color = {
-                    guard let remaining else { return .secondary.opacity(0.4) }
-                    if remaining <= 10 { return .red }
-                    if remaining <= 25 { return .orange }
-                    return TokenlyPalette.green
-                }()
+                let brandColor = provider.id.tint(for: colorScheme)
+                let pid = ProviderID(rawValue: provider.id.rawValue)
 
-                VStack(spacing: 5) {
+                VStack(spacing: 4) {
                     ZStack {
                         Circle()
-                            .stroke(Color.primary.opacity(0.12), lineWidth: 4)
+                            .stroke(Color.primary.opacity(0.12), lineWidth: 3.5)
                         if let remaining {
                             Circle()
                                 .trim(from: 0, to: min(1, max(0, remaining / 100)))
-                                .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                                .stroke(brandColor, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
-                            Text("\(Int(remaining.rounded()))%")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                        } else {
-                            Text("—")
-                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.tertiary)
+                        }
+                        if let pid {
+                            ProviderBrandLogo(
+                                provider: pid,
+                                color: remaining == nil ? brandColor.opacity(0.55) : brandColor,
+                                size: 13
+                            )
                         }
                     }
-                    .frame(width: 42, height: 42)
+                    .frame(width: 34, height: 34)
+
+                    Text(remaining.map { "\(Int($0.rounded()))%" } ?? "—")
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
 
                     Text(shortProviderLabel(provider.name))
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 9.5, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }

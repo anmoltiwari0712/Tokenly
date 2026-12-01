@@ -1237,25 +1237,77 @@ struct SettingsView: View {
                 }
                 .tokenlyCard()
             }
-            // Card 5: HUD Placement
+            // Card 5: HUD Placement & Hover Reveal
             if let edgeHUD = store.edgeHUDController {
-                VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("HUD & Menu Bar Placement")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(TokenlyPalette.textPrimary)
-                        Text("Choose whether Tokenly sits in the macOS Menu Bar, docks to the Left or Right screen edge, or appears in both.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(TokenlyPalette.textMuted)
-                    }
-
-                    HStack(spacing: 8) {
-                        ForEach(HUDPlacement.allCases) { option in
-                            wakeOptionPill(option.rawValue, active: edgeHUD.placement == option) {
-                                edgeHUD.placement = option
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("HUD & Screen-Edge Dock")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(TokenlyPalette.textPrimary)
+                            Text("Enable the macOS Menu Bar HUD, Left/Right screen-edge hover docks, or keep the dock hidden until your cursor reaches the screen edge.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(TokenlyPalette.textMuted)
+                        }
+                        Spacer()
+                        if edgeHUD.leftEdgeEnabled || edgeHUD.rightEdgeEnabled {
+                            Button("Preview Edge Dock") {
+                                edgeHUD.previewEdgeDock()
                             }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(TokenlyPalette.textPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .tokenlyControlSurface()
                         }
                     }
+
+                    HStack(spacing: 20) {
+                        Toggle(
+                            "Menu Bar Command HUD",
+                            isOn: Binding(
+                                get: { edgeHUD.showMenuBarExtra },
+                                set: { edgeHUD.showMenuBarExtra = $0 }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+
+                        Toggle(
+                            "Left screen edge",
+                            isOn: Binding(
+                                get: { edgeHUD.leftEdgeEnabled },
+                                set: { edgeHUD.leftEdgeEnabled = $0 }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+
+                        Toggle(
+                            "Right screen edge",
+                            isOn: Binding(
+                                get: { edgeHUD.rightEdgeEnabled },
+                                set: { edgeHUD.rightEdgeEnabled = $0 }
+                            )
+                        )
+                        .toggleStyle(.checkbox)
+
+                        Spacer()
+                    }
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(TokenlyPalette.textSecondary)
+
+                    Divider().overlay(TokenlyPalette.divider)
+
+                    Toggle(
+                        "Auto-hide Screen-Edge HUD until cursor hovers the enabled edge",
+                        isOn: Binding(
+                            get: { edgeHUD.edgeAutoHide },
+                            set: { edgeHUD.edgeAutoHide = $0 }
+                        )
+                    )
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(TokenlyPalette.textSecondary)
                 }
                 .tokenlyCard()
             }

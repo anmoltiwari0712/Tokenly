@@ -30,19 +30,19 @@ enum TokenlyAgentId: String, CaseIterable, Identifiable, Codable, Hashable {
 
     var lightHex: UInt32 {
         switch self {
-        case .codex: return 0x16A34A
-        case .antigravity: return 0x6366F1
-        case .claudeCode: return 0xD97706
-        case .geminiCli: return 0x0284C7
+        case .codex: return 0x10A37F
+        case .antigravity: return 0x7C3AED
+        case .claudeCode: return 0xD97757
+        case .geminiCli: return 0x1D4ED8
         }
     }
 
     var darkHex: UInt32 {
         switch self {
-        case .codex: return 0x86EFAC
+        case .codex: return 0x19C37D
         case .antigravity: return 0xA78BFA
-        case .claudeCode: return 0xFBBF24
-        case .geminiCli: return 0x38BDF8
+        case .claudeCode: return 0xE88565
+        case .geminiCli: return 0x3B82F6
         }
     }
 

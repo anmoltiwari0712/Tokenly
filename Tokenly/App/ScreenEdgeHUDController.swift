@@ -1,21 +1,11 @@
 import AppKit
 import SwiftUI
 
-enum HUDPlacement: String, CaseIterable, Identifiable, Codable, Sendable {
-    case menuBar = "Menu Bar only"
-    case leftEdge = "Left Screen Edge"
-    case rightEdge = "Right Screen Edge"
-    case both = "Menu Bar + Screen Edge"
+enum EdgeSide: String, Codable, Sendable {
+    case left
+    case right
 
-    var id: Self { self }
-
-    var showsEdgeTab: Bool {
-        self != .menuBar
-    }
-
-    var isLeftEdge: Bool {
-        self == .leftEdge
-    }
+    var isLeft: Bool { self == .left }
 }
 
 struct FrostedSurfaceEffect: NSViewRepresentable {
@@ -39,24 +29,65 @@ struct FrostedSurfaceEffect: NSViewRepresentable {
 @MainActor
 @Observable
 final class ScreenEdgeHUDController {
-    var placement: HUDPlacement {
+    var showMenuBarExtra: Bool {
         didSet {
-            UserDefaults.standard.set(placement.rawValue, forKey: "hudPlacement")
-            syncPanels()
+            UserDefaults.standard.set(showMenuBarExtra, forKey: "hudShowMenuBar")
         }
     }
 
+    var leftEdgeEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(leftEdgeEnabled, forKey: "hudLeftEdgeEnabled")
+            handlePlacementChange()
+        }
+    }
+
+    var rightEdgeEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(rightEdgeEnabled, forKey: "hudRightEdgeEnabled")
+            handlePlacementChange()
+        }
+    }
+
+    var edgeAutoHide: Bool {
+        didSet {
+            UserDefaults.standard.set(edgeAutoHide, forKey: "hudEdgeAutoHide")
+            if !edgeAutoHide {
+                isPinned = false
+                revealPreferredPinnedEdge()
+            } else {
+                scheduleHideIfCursorOutside(immediate: false)
+            }
+        }
+    }
+
+    private(set) var activeEdge: EdgeSide = .right
+    private(set) var isRevealed = false
     private(set) var isDrawerExpanded = false
+    var isPinned = false {
+        didSet {
+            if !isPinned && edgeAutoHide {
+                scheduleHideIfCursorOutside(immediate: false)
+            }
+        }
+    }
 
     @ObservationIgnored private var tabPanel: NSPanel?
     @ObservationIgnored private var drawerPanel: NSPanel?
     @ObservationIgnored private weak var quotaMonitor: QuotaMonitor?
     @ObservationIgnored private weak var wakeController: AgentWakeController?
     @ObservationIgnored private var onOpenPage: ((SidebarPage) -> Void)?
+    @ObservationIgnored private var globalMouseMonitor: Any?
+    @ObservationIgnored private var localMouseMonitor: Any?
+    @ObservationIgnored private var hideTask: Task<Void, Never>?
+    @ObservationIgnored private var leavePollTask: Task<Void, Never>?
 
     init() {
-        let saved = UserDefaults.standard.string(forKey: "hudPlacement").flatMap(HUDPlacement.init(rawValue:)) ?? .rightEdge
-        self.placement = saved
+        let defaults = UserDefaults.standard
+        self.showMenuBarExtra = defaults.object(forKey: "hudShowMenuBar") as? Bool ?? true
+        self.leftEdgeEnabled = defaults.object(forKey: "hudLeftEdgeEnabled") as? Bool ?? false
+        self.rightEdgeEnabled = defaults.object(forKey: "hudRightEdgeEnabled") as? Bool ?? true
+        self.edgeAutoHide = defaults.object(forKey: "hudEdgeAutoHide") as? Bool ?? true
     }
 
     func configure(
@@ -67,37 +98,231 @@ final class ScreenEdgeHUDController {
         self.quotaMonitor = quotaMonitor
         self.wakeController = wakeController
         self.onOpenPage = onOpenPage
-        syncPanels()
+        startEdgeMonitoring()
+        handlePlacementChange()
     }
 
     func toggleDrawer() {
         isDrawerExpanded.toggle()
-        syncDrawer()
+        if isDrawerExpanded && !isRevealed {
+            reveal(side: preferredEdge)
+        } else {
+            syncDrawer()
+        }
     }
 
     func closeDrawer() {
         guard isDrawerExpanded else { return }
         isDrawerExpanded = false
         syncDrawer()
+        scheduleHideIfCursorOutside(immediate: false)
     }
 
-    func syncPanels() {
-        guard placement.showsEdgeTab, quotaMonitor != nil else {
-            tabPanel?.orderOut(nil)
-            drawerPanel?.orderOut(nil)
-            isDrawerExpanded = false
+    func previewEdgeDock() {
+        reveal(side: preferredEdge)
+        scheduleHideIfCursorOutside(immediate: false)
+    }
+
+    private var preferredEdge: EdgeSide {
+        if rightEdgeEnabled { return .right }
+        return .left
+    }
+
+    private var anyEdgeEnabled: Bool {
+        leftEdgeEnabled || rightEdgeEnabled
+    }
+
+    private func handlePlacementChange() {
+        guard anyEdgeEnabled else {
+            hideImmediately()
+            return
+        }
+        if !leftEdgeEnabled && activeEdge == .left {
+            activeEdge = .right
+        } else if !rightEdgeEnabled && activeEdge == .right {
+            activeEdge = .left
+        }
+
+        if !edgeAutoHide || isPinned {
+            reveal(side: preferredEdge)
+        } else if isRevealed {
+            positionTabPanel(on: screenForCurrentCursor())
+            syncDrawer()
+        }
+    }
+
+    private func revealPreferredPinnedEdge() {
+        guard anyEdgeEnabled else { return }
+        reveal(side: preferredEdge)
+    }
+
+    private func startEdgeMonitoring() {
+        guard globalMouseMonitor == nil else { return }
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.evaluatePointerLocation()
+            }
+        }
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
+            Task { @MainActor [weak self] in
+                self?.evaluatePointerLocation()
+            }
+            return event
+        }
+    }
+
+    private func screenForCurrentCursor() -> NSScreen {
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
+            ?? NSScreen.main
+            ?? NSScreen.screens[0]
+    }
+
+    private func evaluatePointerLocation() {
+        guard anyEdgeEnabled, quotaMonitor != nil else { return }
+        let mouse = NSEvent.mouseLocation
+        let screen = screenForCurrentCursor()
+        let frame = screen.frame
+        let visible = screen.visibleFrame
+        let triggerBand = (visible.midY - 210)...(visible.midY + 210)
+
+        let hitsLeft = leftEdgeEnabled
+            && mouse.x <= frame.minX + 6
+            && triggerBand.contains(mouse.y)
+        let hitsRight = rightEdgeEnabled
+            && mouse.x >= frame.maxX - 6
+            && triggerBand.contains(mouse.y)
+
+        if hitsLeft {
+            reveal(side: .left, on: screen)
+            return
+        }
+        if hitsRight {
+            reveal(side: .right, on: screen)
             return
         }
 
+        guard isRevealed else { return }
+        if isPointerInsideHUD(mouse) {
+            hideTask?.cancel()
+            hideTask = nil
+        } else if edgeAutoHide && !isPinned {
+            scheduleHideIfCursorOutside(immediate: false)
+        }
+    }
+
+    private func isPointerInsideHUD(_ mouse: NSPoint) -> Bool {
+        if let tabFrame = tabPanel?.frame, tabFrame.insetBy(dx: -16, dy: -16).contains(mouse) {
+            return true
+        }
+        if isDrawerExpanded,
+           let drawerFrame = drawerPanel?.frame,
+           drawerFrame.insetBy(dx: -16, dy: -16).contains(mouse) {
+            return true
+        }
+        return false
+    }
+
+    private func reveal(side: EdgeSide, on screen: NSScreen? = nil) {
+        guard anyEdgeEnabled, quotaMonitor != nil else { return }
+        hideTask?.cancel()
+        hideTask = nil
+
+        if activeEdge != side {
+            activeEdge = side
+            isDrawerExpanded = false
+        }
+
         ensureTabPanel()
-        positionTabPanel()
-        tabPanel?.orderFrontRegardless()
+        let targetScreen = screen ?? screenForCurrentCursor()
+        positionTabPanel(on: targetScreen)
+
+        if !isRevealed {
+            isRevealed = true
+            tabPanel?.alphaValue = 0
+            tabPanel?.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.16
+                tabPanel?.animator().alphaValue = 1
+            }
+        } else {
+            tabPanel?.alphaValue = 1
+            tabPanel?.orderFrontRegardless()
+        }
+
         syncDrawer()
+        startLeavePollingIfNeeded()
+    }
+
+    private func startLeavePollingIfNeeded() {
+        guard leavePollTask == nil else { return }
+        leavePollTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled, self.isRevealed {
+                if self.edgeAutoHide && !self.isPinned {
+                    let mouse = NSEvent.mouseLocation
+                    if !self.isPointerInsideHUD(mouse) && self.hideTask == nil {
+                        self.scheduleHideIfCursorOutside(immediate: false)
+                    } else if self.isPointerInsideHUD(mouse) {
+                        self.hideTask?.cancel()
+                        self.hideTask = nil
+                    }
+                }
+                do {
+                    try await Task.sleep(for: .milliseconds(220))
+                } catch {
+                    break
+                }
+            }
+            self?.leavePollTask = nil
+        }
+    }
+
+    private func scheduleHideIfCursorOutside(immediate: Bool) {
+        guard edgeAutoHide && !isPinned else { return }
+        hideTask?.cancel()
+        hideTask = Task { @MainActor [weak self] in
+            if !immediate {
+                do {
+                    try await Task.sleep(for: .milliseconds(420))
+                } catch {
+                    return
+                }
+            }
+            guard let self, self.edgeAutoHide, !self.isPinned else { return }
+            let mouse = NSEvent.mouseLocation
+            if !self.isPointerInsideHUD(mouse) {
+                self.hideImmediately()
+            }
+        }
+    }
+
+    private func hideImmediately() {
+        hideTask?.cancel()
+        hideTask = nil
+        leavePollTask?.cancel()
+        leavePollTask = nil
+        isDrawerExpanded = false
+        isRevealed = false
+        drawerPanel?.orderOut(nil)
+        if let tabPanel, tabPanel.isVisible {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.14
+                tabPanel.animator().alphaValue = 0
+            } completionHandler: {
+                Task { @MainActor in
+                    if !self.isRevealed {
+                        tabPanel.orderOut(nil)
+                    }
+                }
+            }
+        } else {
+            tabPanel?.orderOut(nil)
+        }
     }
 
     private func ensureTabPanel() {
-        let pillWidth: CGFloat = 50
-        let pillHeight: CGFloat = 224
+        let pillWidth: CGFloat = 54
+        let pillHeight: CGFloat = 258
 
         if let tabPanel {
             tabPanel.contentView = NSHostingView(
@@ -132,24 +357,25 @@ final class ScreenEdgeHUDController {
         self.tabPanel = panel
     }
 
-    private func positionTabPanel() {
-        guard let tabPanel, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+    private func positionTabPanel(on screen: NSScreen) {
+        guard let tabPanel else { return }
         let frame = screen.visibleFrame
-        let width: CGFloat = 50
-        let height: CGFloat = 224
-        let x = placement.isLeftEdge ? frame.minX : (frame.maxX - width)
+        let full = screen.frame
+        let width: CGFloat = 54
+        let height: CGFloat = 258
+        let x = activeEdge.isLeft ? full.minX : (full.maxX - width)
         let y = frame.midY - (height / 2)
         tabPanel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
     }
 
     private func syncDrawer() {
-        guard isDrawerExpanded, placement.showsEdgeTab, let quotaMonitor else {
+        guard isRevealed, isDrawerExpanded, anyEdgeEnabled, let quotaMonitor else {
             drawerPanel?.orderOut(nil)
             return
         }
 
-        let drawerWidth: CGFloat = 312
-        let drawerHeight: CGFloat = 376
+        let drawerWidth: CGFloat = 316
+        let drawerHeight: CGFloat = 382
 
         if drawerPanel == nil {
             let panel = NSPanel(
@@ -179,8 +405,9 @@ final class ScreenEdgeHUDController {
             )
         )
 
-        if let screen = NSScreen.main ?? NSScreen.screens.first, let tabFrame = tabPanel?.frame {
-            let x = placement.isLeftEdge
+        if let tabFrame = tabPanel?.frame {
+            let screen = screenForCurrentCursor()
+            let x = activeEdge.isLeft
                 ? tabFrame.maxX + 8
                 : tabFrame.minX - drawerWidth - 8
             let clampedY = min(
@@ -202,7 +429,7 @@ private struct ScreenEdgeMeterPill: View {
     let wakeController: AgentWakeController?
 
     var body: some View {
-        let isLeft = controller.placement.isLeftEdge
+        let isLeft = controller.activeEdge.isLeft
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: isLeft ? 0 : 16,
             bottomLeadingRadius: isLeft ? 0 : 16,
@@ -213,13 +440,13 @@ private struct ScreenEdgeMeterPill: View {
         let now = quotaMonitor.indicatorDate
 
         VStack(spacing: 10) {
-            // Stack of circular pending-limit meter rings per provider
-            VStack(spacing: 9) {
+            // 4 provider brand meters with live remaining percentages
+            VStack(spacing: 8) {
                 ForEach(ProviderID.allCases, id: \.self) { provider in
                     let quota = quotaMonitor.snapshot.quota(for: provider)
                     let tightest = quota?.tightestWindow
                     let remaining = quota?.remaining(for: tightest, at: now)
-                    let tint = TokenlyAgentId(rawValue: provider.rawValue)?.tint(for: colorScheme) ?? Color.accentColor
+                    let brandColor = TokenlyAgentId(rawValue: provider.rawValue)?.tint(for: colorScheme) ?? Color.accentColor
                     let isRunning = wakeController?.activeProcesses.contains(provider) == true
 
                     Button {
@@ -228,7 +455,7 @@ private struct ScreenEdgeMeterPill: View {
                         EdgeProviderRing(
                             provider: provider,
                             remainingPercent: remaining,
-                            tint: ringTint(remaining: remaining, defaultTint: tint),
+                            brandColor: brandColor,
                             isRunning: isRunning
                         )
                     }
@@ -250,18 +477,18 @@ private struct ScreenEdgeMeterPill: View {
                 let held = wakeController?.isAssertionHeld == true
                 let autoOn = wakeController?.mode != .off
                 Image(systemName: held ? "bolt.fill" : (autoOn ? "bolt" : "moon.zzz"))
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(held ? Color.green : (autoOn ? Color.primary : Color.secondary))
-                    .frame(width: 28, height: 26)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(held ? Color(hex: 0x19C37D) : (autoOn ? Color.primary : Color.secondary))
+                    .frame(width: 28, height: 24)
                     .background(
-                        (held ? Color.green.opacity(0.16) : Color.primary.opacity(0.06)),
+                        (held ? Color(hex: 0x19C37D).opacity(0.16) : Color.primary.opacity(0.06)),
                         in: Circle()
                     )
             }
             .buttonStyle(.plain)
             .help(wakeController?.evaluation.reason ?? "Toggle Agent Keep-Awake")
 
-            // Expand / collapse flyout + Focus alert badge
+            // Expand / collapse flyout + Focus alert dot
             Button {
                 controller.toggleDrawer()
             } label: {
@@ -269,7 +496,7 @@ private struct ScreenEdgeMeterPill: View {
                     Image(systemName: chevronName(isLeft: isLeft, expanded: controller.isDrawerExpanded))
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 26, height: 22)
+                        .frame(width: 26, height: 20)
 
                     if quotaMonitor.topFocusNudge != nil {
                         Circle()
@@ -283,7 +510,7 @@ private struct ScreenEdgeMeterPill: View {
             .help(controller.isDrawerExpanded ? "Collapse pending limits" : "Expand pending limits")
         }
         .padding(.vertical, 12)
-        .frame(width: 50, height: 224)
+        .frame(width: 54, height: 258)
         .background {
             FrostedSurfaceEffect(material: .hudWindow)
                 .clipShape(shape)
@@ -291,13 +518,6 @@ private struct ScreenEdgeMeterPill: View {
         .overlay(
             shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
         )
-    }
-
-    private func ringTint(remaining: Double?, defaultTint: Color) -> Color {
-        guard let remaining else { return Color.secondary.opacity(0.45) }
-        if remaining <= 10 { return Color.red }
-        if remaining <= 25 { return Color.orange }
-        return defaultTint
     }
 
     private func chevronName(isLeft: Bool, expanded: Bool) -> String {
@@ -317,48 +537,50 @@ private struct ScreenEdgeMeterPill: View {
 private struct EdgeProviderRing: View {
     let provider: ProviderID
     let remainingPercent: Double?
-    let tint: Color
+    let brandColor: Color
     let isRunning: Bool
 
     var body: some View {
-        ZStack {
-            Circle()
-                .stroke(Color.primary.opacity(0.12), lineWidth: 2.5)
-
-            if let remainingPercent {
+        VStack(spacing: 2) {
+            ZStack {
                 Circle()
-                    .trim(from: 0, to: min(1, max(0, remainingPercent / 100)))
-                    .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
+                    .stroke(Color.primary.opacity(0.12), lineWidth: 2.5)
 
-                Text("\(Int(remainingPercent.rounded()))")
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-            } else {
-                Text(shortCode)
-                    .font(.system(size: 8.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.tertiary)
+                if let remainingPercent {
+                    Circle()
+                        .trim(from: 0, to: min(1, max(0, remainingPercent / 100)))
+                        .stroke(brandColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+
+                ProviderBrandLogo(
+                    provider: provider,
+                    color: remainingPercent == nil ? Color.secondary.opacity(0.55) : brandColor,
+                    size: 12
+                )
             }
-        }
-        .frame(width: 26, height: 26)
-        .overlay(alignment: .bottomTrailing) {
-            if isRunning {
-                Circle()
-                    .fill(Color.green)
-                    .frame(width: 6, height: 6)
-                    .overlay(Circle().stroke(Color.black.opacity(0.4), lineWidth: 1))
+            .frame(width: 26, height: 26)
+            .overlay(alignment: .bottomTrailing) {
+                if isRunning {
+                    Circle()
+                        .fill(Color(hex: 0x19C37D))
+                        .frame(width: 6, height: 6)
+                        .overlay(Circle().stroke(Color.black.opacity(0.45), lineWidth: 1))
+                }
             }
+
+            Text(remainingPercent.map { "\(Int($0.rounded()))%" } ?? "—")
+                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(percentTint(remainingPercent))
         }
     }
 
-    private var shortCode: String {
-        switch provider {
-        case .codex: "CX"
-        case .claudeCode: "CC"
-        case .antigravity: "AG"
-        case .geminiCLI: "GM"
-        }
+    private func percentTint(_ value: Double?) -> Color {
+        guard let value else { return Color.secondary.opacity(0.6) }
+        if value <= 10 { return .red }
+        if value <= 25 { return .orange }
+        return .secondary
     }
 }
 
@@ -393,14 +615,14 @@ private struct ScreenEdgeFlyoutView: View {
                 .help("Refresh quotas")
 
                 Button {
-                    controller.placement = controller.placement.isLeftEdge ? .rightEdge : .leftEdge
+                    controller.isPinned.toggle()
                 } label: {
-                    Image(systemName: controller.placement.isLeftEdge ? "arrow.right.to.line" : "arrow.left.to.line")
+                    Image(systemName: controller.isPinned ? "pin.fill" : "pin")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(controller.isPinned ? Color.accentColor : Color.secondary)
                 }
                 .buttonStyle(.plain)
-                .help("Move to opposite screen edge")
+                .help(controller.isPinned ? "Unpin HUD (resume auto-hide)" : "Pin HUD open")
 
                 Button {
                     controller.closeDrawer()
@@ -421,7 +643,7 @@ private struct ScreenEdgeFlyoutView: View {
                         HStack(spacing: 5) {
                             Image(systemName: wake.isAssertionHeld ? "bolt.fill" : "bolt")
                                 .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(wake.isAssertionHeld ? Color.green : Color.secondary)
+                                .foregroundStyle(wake.isAssertionHeld ? Color(hex: 0x19C37D) : Color.secondary)
                             Text(wake.isAssertionHeld ? "Keep-Awake Active" : (wake.mode == .off ? "Keep-Awake Off" : "Auto Standby"))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.primary)
@@ -429,7 +651,7 @@ private struct ScreenEdgeFlyoutView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(
-                            (wake.isAssertionHeld ? Color.green.opacity(0.16) : Color.primary.opacity(0.07)),
+                            (wake.isAssertionHeld ? Color(hex: 0x19C37D).opacity(0.16) : Color.primary.opacity(0.07)),
                             in: Capsule()
                         )
                     }
@@ -440,7 +662,7 @@ private struct ScreenEdgeFlyoutView: View {
                     if !wake.activeProcesses.isEmpty {
                         HStack(spacing: 4) {
                             Circle()
-                                .fill(Color.green)
+                                .fill(Color(hex: 0x19C37D))
                                 .frame(width: 6, height: 6)
                             Text(wake.activeProcesses.map(\.quotaName).sorted().joined(separator: ", "))
                                 .font(.system(size: 11, weight: .medium))
@@ -476,7 +698,7 @@ private struct ScreenEdgeFlyoutView: View {
                 .buttonStyle(.plain)
             }
 
-            // Compact 4-provider pending limit meters (no clipping)
+            // Compact 4-provider pending limit meters with brand logos & colors
             VStack(spacing: 7) {
                 ForEach(ProviderID.allCases, id: \.self) { provider in
                     CompactProviderMeterRow(
@@ -511,7 +733,7 @@ private struct ScreenEdgeFlyoutView: View {
             }
         }
         .padding(14)
-        .frame(width: 312, height: 376)
+        .frame(width: 316, height: 382)
         .background {
             FrostedSurfaceEffect(material: .hudWindow)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -536,9 +758,13 @@ struct CompactProviderMeterRow: View {
 
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
-                Circle()
-                    .fill(tightestRemaining == nil ? Color.secondary.opacity(0.4) : tint)
-                    .frame(width: 7, height: 7)
+                ProviderBrandLogo(
+                    provider: provider,
+                    color: tightestRemaining == nil ? tint.opacity(0.55) : tint,
+                    size: 13
+                )
+                .frame(width: 18, height: 18)
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
 
                 Text(provider.quotaName)
                     .font(.system(size: 12, weight: .semibold))
@@ -584,7 +810,7 @@ struct CompactProviderMeterRow: View {
                                     .fill(Color.primary.opacity(0.1))
                                     .overlay(alignment: .leading) {
                                         Capsule()
-                                            .fill(barColor(rem))
+                                            .fill(rem == nil ? .clear : tint)
                                             .frame(width: geo.size.width * min(1, max(0, (rem ?? 0) / 100)))
                                     }
                             }
@@ -616,13 +842,6 @@ struct CompactProviderMeterRow: View {
         if value <= 10 { return .red }
         if value <= 25 { return .orange }
         return .primary
-    }
-
-    private func barColor(_ value: Double?) -> Color {
-        guard let value else { return .clear }
-        if value <= 10 { return .red }
-        if value <= 25 { return .orange }
-        return tint
     }
 
     private func countdownLabel(from start: Date, to end: Date) -> String {

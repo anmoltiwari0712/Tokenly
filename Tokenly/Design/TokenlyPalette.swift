@@ -78,10 +78,10 @@ struct TokenlyPalette {
 
     func tint(for provider: ProviderID) -> Color {
         switch provider {
-        case .codex: accent
-        case .claudeCode: referenceDashboard ? adaptive(0xFBBF24, 0xD97706) : adaptive(0xE9A273, 0xA2512A)
-        case .antigravity: referenceDashboard ? adaptive(0xA78BFA, 0x6366F1) : adaptive(0xAD9CFA, 0x68509F)
-        case .geminiCLI: referenceDashboard ? adaptive(0x38BDF8, 0x0284C7) : adaptive(0x81C9FF, 0x276C94)
+        case .codex: adaptive(0x19C37D, 0x10A37F)
+        case .claudeCode: adaptive(0xE88565, 0xD97757)
+        case .antigravity: adaptive(0xA78BFA, 0x7C3AED)
+        case .geminiCLI: adaptive(0x3B82F6, 0x1D4ED8)
         }
     }
 }

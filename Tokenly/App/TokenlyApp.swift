@@ -74,7 +74,10 @@ struct TokenlyApp: App {
             }
         }
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: Binding(
+            get: { appDelegate.edgeHUDController.showMenuBarExtra },
+            set: { appDelegate.edgeHUDController.showMenuBarExtra = $0 }
+        )) {
             QuotaMenu(
                 monitor: appDelegate.quotaMonitor,
                 wakeController: appDelegate.wakeController,

@@ -149,6 +149,7 @@
 				C20000000000000000001001 /* AgentWakeController.swift in Sources */,
 				C20000000000000000001101 /* ScreenEdgeHUDController.swift in Sources */,
 				C20000000000000000001201 /* DesktopWidgetManager.swift in Sources */,
+				C20000000000000000001301 /* ProviderBrandLogo.swift in Sources */,
 				A10000000000000000000073 /* AntigravityImporter.swift in Sources */,
 				A10000000000000000000075 /* GeminiCLIImporter.swift in Sources */,
 				A10000000000000000000077 /* AntigravityQuotaClient.swift in Sources */,
@@ -211,6 +212,8 @@
 		C20000000000000000001101 /* ScreenEdgeHUDController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000001100; };
 		C20000000000000000001200 /* DesktopWidgetManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopWidgetManager.swift; sourceTree = "<group>"; };
 		C20000000000000000001201 /* DesktopWidgetManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000001200; };
+		C20000000000000000001300 /* ProviderBrandLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderBrandLogo.swift; sourceTree = "<group>"; };
+		C20000000000000000001301 /* ProviderBrandLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000001300; };
 		A1000000000000000000000C /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -247,7 +250,7 @@
 		};
 		A1000000000000000000000D /* Design */ = {
 			isa = PBXGroup;
-			children = (B10000000000000000000001, A10000000000000000000015);
+			children = (C20000000000000000001300, B10000000000000000000001, A10000000000000000000015);
 			path = Design;
 			sourceTree = "<group>";
 		};
