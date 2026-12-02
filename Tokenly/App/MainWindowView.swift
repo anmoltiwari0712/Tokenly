@@ -11,6 +11,7 @@ struct MainWindowView: View {
     let wakeController: AgentWakeController
     let edgeHUDController: ScreenEdgeHUDController
     let notchHUDController: NotchHUDController
+    let licenseController: LicenseController
     let desktopWidgetManager: DesktopWidgetManager
     @State private var store = TokenlyStore()
 
@@ -22,6 +23,7 @@ struct MainWindowView: View {
                 store.applySystemAppearance()
                 store.edgeHUDController = edgeHUDController
                 store.notchHUDController = notchHUDController
+                store.licenseController = licenseController
                 store.desktopWidgetManager = desktopWidgetManager
                 desktopWidgetManager.configure(store: store)
                 store.connect(

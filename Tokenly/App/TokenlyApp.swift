@@ -34,6 +34,7 @@ struct TokenlyApp: App {
                                access: appDelegate.providerAccess, wakeController: appDelegate.wakeController,
                                edgeHUDController: appDelegate.edgeHUDController,
                                notchHUDController: appDelegate.notchHUDController,
+                               licenseController: appDelegate.licenseController,
                                desktopWidgetManager: appDelegate.desktopWidgetManager)
                 .preferredColorScheme(appearance.scheme)
                 .frame(minWidth: 640, minHeight: 480)
@@ -116,6 +117,7 @@ private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate, UNUserN
     let wakeController = AgentWakeController()
     let edgeHUDController = ScreenEdgeHUDController()
     let notchHUDController = NotchHUDController()
+    let licenseController = LicenseController()
     let desktopWidgetManager = DesktopWidgetManager()
 
     func applicationDidFinishLaunching(_ notification: Notification) {

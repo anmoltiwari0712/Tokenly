@@ -790,6 +790,7 @@ struct SettingsView: View {
     @State private var newCachedRate = ""
     @State private var newOutputRate = ""
     @State private var rateSaveError: String?
+    @State private var licenseKeyInput = ""
 
     private var claudeCmd: String { store.claudeSetup ?? "Setup unavailable" }
 
@@ -1342,6 +1343,90 @@ struct SettingsView: View {
                     }
                     .font(.system(size: 12.5))
                     .foregroundStyle(TokenlyPalette.textSecondary)
+                }
+                .tokenlyCard()
+            }
+
+            // Card 6: 2-Day Free Trial & $4.99 Lifetime License
+            if let license = store.licenseController {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Tokenly License & 2-Day Trial")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(TokenlyPalette.textPrimary)
+                            switch license.status {
+                            case let .licensed(keyMask, email):
+                                Text("Lifetime license active · \(keyMask)\(email.map { " (\($0))" } ?? "")")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(TokenlyPalette.greenText)
+                            case let .trialActive(hours, mins):
+                                Text("2-day free trial active · \(hours)h \(mins)m remaining before activation is required ($4.99 USD lifetime).")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(TokenlyPalette.textMuted)
+                            case .trialExpired:
+                                Text("2-day trial expired. Existing local history stays readable; enter a $4.99 lifetime key to resume full access.")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(TokenlyPalette.amber)
+                            }
+                        }
+                        Spacer()
+                        if !license.status.allowsFullAccess || license.state.activatedKey == nil {
+                            Button("Buy Lifetime ($4.99)") {
+                                license.openCheckout()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(TokenlyPalette.textPrimary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .tokenlyControlSurface()
+                        }
+                    }
+
+                    if case .licensed = license.status {
+                        HStack {
+                            Spacer()
+                            Button("Deactivate on this Mac") {
+                                license.deactivate()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 12))
+                            .foregroundStyle(TokenlyPalette.textSecondary)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            TextField("Paste license key (e.g. TKNLY-XXXX-XXXX or TKN1.…)", text: $licenseKeyInput)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .tokenlyControlSurface()
+
+                            Button(license.isActivating ? "Activating…" : "Activate") {
+                                let entered = licenseKeyInput
+                                Task {
+                                    await license.activate(rawKey: entered)
+                                    if case .licensed = license.status {
+                                        licenseKeyInput = ""
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(TokenlyPalette.greenText)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(TokenlyPalette.green.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .disabled(license.isActivating || licenseKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+
+                        if let err = license.lastError {
+                            Text(err)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(TokenlyPalette.red)
+                        }
+                    }
                 }
                 .tokenlyCard()
             }

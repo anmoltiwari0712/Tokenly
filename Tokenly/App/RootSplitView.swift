@@ -297,6 +297,27 @@ private struct RootTopBarView: View {
 
             Spacer(minLength: 0)
 
+            // Subtle Trial / Unlock indicator (hidden once licensed)
+            if let license = store.licenseController, let badge = license.status.badgeText {
+                let expired = !license.status.allowsFullAccess
+                Button {
+                    store.activePage = .settings
+                } label: {
+                    Text(badge)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(expired ? Color(hex: 0xD97757) : TokenlyPalette.textSecondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(
+                            expired ? Color(hex: 0xD97757).opacity(0.14) : Color.primary.opacity(0.04),
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help(expired ? "Your 2-day trial ended. Activate your $4.99 lifetime license in Settings." : "2-day free trial active")
+            }
+
             // Keep-Awake Status (quiet native indicator)
             if let wake = store.wakeController {
                 let awakeOn = wake.mode != .off

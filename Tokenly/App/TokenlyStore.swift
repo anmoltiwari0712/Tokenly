@@ -40,6 +40,7 @@ final class TokenlyStore {
     private var pricingRevision = 0
     var edgeHUDController: ScreenEdgeHUDController? = nil
     var notchHUDController: NotchHUDController? = nil
+    var licenseController: LicenseController? = nil
     var desktopWidgetManager: DesktopWidgetManager? = nil
 
     func reloadPricing() {
