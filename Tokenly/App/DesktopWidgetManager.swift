@@ -122,6 +122,7 @@ private struct DesktopWidgetCardView: View {
     let onClose: () -> Void
 
     var body: some View {
+        let isDark = colorScheme == .dark
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(kind.rawValue)
@@ -150,12 +151,15 @@ private struct DesktopWidgetCardView: View {
         .padding(12)
         .frame(width: kind.size.width, height: kind.size.height, alignment: .topLeading)
         .background {
-            FrostedSurfaceEffect(material: .hudWindow)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            ZStack {
+                FrostedSurfaceEffect(material: .hudWindow)
+                (isDark ? Color(hex: 0x0E0F11).opacity(0.88) : Color.white.opacity(0.84))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.08), lineWidth: 0.75)
         )
     }
 

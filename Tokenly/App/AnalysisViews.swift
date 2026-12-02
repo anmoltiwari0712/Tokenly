@@ -1238,38 +1238,62 @@ struct SettingsView: View {
                 }
                 .tokenlyCard()
             }
-            // Card 5: HUD Placement & Hover Reveal
+            // Card 5: HUD, Notch & Screen-Edge Dock
             if let edgeHUD = store.edgeHUDController {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("HUD & Screen-Edge Dock")
+                            Text("HUD, Notch & Screen-Edge Dock")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(TokenlyPalette.textPrimary)
-                            Text("Enable the macOS Menu Bar HUD, Left/Right screen-edge hover docks, or keep the dock hidden until your cursor reaches the screen edge.")
+                            Text("Choose your macOS Notch / Dynamic Island, Menu Bar Command HUD, and Left/Right screen-edge hover docks.")
                                 .font(.system(size: 12))
                                 .foregroundStyle(TokenlyPalette.textMuted)
                         }
                         Spacer()
-                        if edgeHUD.leftEdgeEnabled || edgeHUD.rightEdgeEnabled {
-                            Button("Preview Edge Dock") {
-                                edgeHUD.previewEdgeDock()
+                        HStack(spacing: 8) {
+                            if let notchHUD = store.notchHUDController, notchHUD.isEnabled {
+                                Button("Preview Notch") {
+                                    notchHUD.previewNotch()
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textPrimary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .tokenlyControlSurface()
                             }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(TokenlyPalette.textPrimary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .tokenlyControlSurface()
+                            if edgeHUD.leftEdgeEnabled || edgeHUD.rightEdgeEnabled {
+                                Button("Preview Edge Dock") {
+                                    edgeHUD.previewEdgeDock()
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(TokenlyPalette.textPrimary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .tokenlyControlSurface()
+                            }
                         }
                     }
 
-                    HStack(spacing: 20) {
-                        Toggle("Menu Bar Command HUD", isOn: $showMenuBarHUD)
+                    HStack(spacing: 18) {
+                        if let notchHUD = store.notchHUDController {
+                            Toggle(
+                                "Notch / Dynamic Island",
+                                isOn: Binding(
+                                    get: { notchHUD.isEnabled },
+                                    set: { notchHUD.isEnabled = $0 }
+                                )
+                            )
+                            .toggleStyle(.checkbox)
+                        }
+
+                        Toggle("Menu Bar HUD", isOn: $showMenuBarHUD)
                             .toggleStyle(.checkbox)
 
                         Toggle(
-                            "Left screen edge",
+                            "Left edge",
                             isOn: Binding(
                                 get: { edgeHUD.leftEdgeEnabled },
                                 set: { edgeHUD.leftEdgeEnabled = $0 }
@@ -1278,7 +1302,7 @@ struct SettingsView: View {
                         .toggleStyle(.checkbox)
 
                         Toggle(
-                            "Right screen edge",
+                            "Right edge",
                             isOn: Binding(
                                 get: { edgeHUD.rightEdgeEnabled },
                                 set: { edgeHUD.rightEdgeEnabled = $0 }
@@ -1293,14 +1317,29 @@ struct SettingsView: View {
 
                     Divider().overlay(TokenlyPalette.divider)
 
-                    Toggle(
-                        "Auto-hide Screen-Edge HUD until cursor hovers the enabled edge",
-                        isOn: Binding(
-                            get: { edgeHUD.edgeAutoHide },
-                            set: { edgeHUD.edgeAutoHide = $0 }
+                    HStack(spacing: 24) {
+                        Toggle(
+                            "Auto-hide Screen-Edge dock until cursor hovers",
+                            isOn: Binding(
+                                get: { edgeHUD.edgeAutoHide },
+                                set: { edgeHUD.edgeAutoHide = $0 }
+                            )
                         )
-                    )
-                    .toggleStyle(.checkbox)
+                        .toggleStyle(.checkbox)
+
+                        if let notchHUD = store.notchHUDController {
+                            Toggle(
+                                "Auto-hide Notch / Island until hovered",
+                                isOn: Binding(
+                                    get: { notchHUD.autoHide },
+                                    set: { notchHUD.autoHide = $0 }
+                                )
+                            )
+                            .toggleStyle(.checkbox)
+                        }
+
+                        Spacer()
+                    }
                     .font(.system(size: 12.5))
                     .foregroundStyle(TokenlyPalette.textSecondary)
                 }

@@ -33,6 +33,7 @@ struct TokenlyApp: App {
                                usage: appDelegate.usageOverview, projects: appDelegate.projects,
                                access: appDelegate.providerAccess, wakeController: appDelegate.wakeController,
                                edgeHUDController: appDelegate.edgeHUDController,
+                               notchHUDController: appDelegate.notchHUDController,
                                desktopWidgetManager: appDelegate.desktopWidgetManager)
                 .preferredColorScheme(appearance.scheme)
                 .frame(minWidth: 640, minHeight: 480)
@@ -41,14 +42,20 @@ struct TokenlyApp: App {
                         hasSeenProviderSetup = true
                         if selection == .overview { selection = .settings }
                     }
+                    let openPageHandler: (SidebarPage) -> Void = { page in
+                        selection = page
+                        openWindow(id: Self.mainWindowID)
+                        NSApp.activate()
+                    }
                     appDelegate.edgeHUDController.configure(
                         quotaMonitor: appDelegate.quotaMonitor,
                         wakeController: appDelegate.wakeController,
-                        onOpenPage: { page in
-                            selection = page
-                            openWindow(id: Self.mainWindowID)
-                            NSApp.activate()
-                        }
+                        onOpenPage: openPageHandler
+                    )
+                    appDelegate.notchHUDController.configure(
+                        quotaMonitor: appDelegate.quotaMonitor,
+                        wakeController: appDelegate.wakeController,
+                        onOpenPage: openPageHandler
                     )
                 }
                 .onOpenURL { url in
@@ -108,6 +115,7 @@ private final class TokenlyAppDelegate: NSObject, NSApplicationDelegate, UNUserN
     let providerAccess = ProviderAccess()
     let wakeController = AgentWakeController()
     let edgeHUDController = ScreenEdgeHUDController()
+    let notchHUDController = NotchHUDController()
     let desktopWidgetManager = DesktopWidgetManager()
 
     func applicationDidFinishLaunching(_ notification: Notification) {

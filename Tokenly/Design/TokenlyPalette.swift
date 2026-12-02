@@ -27,17 +27,17 @@ struct TokenlyPalette {
     let colorScheme: ColorScheme
     var referenceDashboard = false
 
-    // MARK: - Static adaptive palette for TokenDock reference views
-    static let canvas = Color.adaptive(light: 0xF5F6F8, dark: 0x0D0F12)
-    static let sidebar = Color.adaptive(light: 0xEFEFF2, dark: 0x111318)
-    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x14171D)
-    static let surfaceMuted = Color.adaptive(light: 0xF7F8FA, dark: 0x191D26)
-    static let segmentedBg = Color.adaptive(light: 0xECEEF2, dark: 0x171B22)
-    static let segmentedActive = Color.adaptive(light: 0xFFFFFF, dark: 0x242A36)
-    static let track = Color.adaptive(light: 0xECEEF2, dark: 0x222732)
-    static let border = Color.adaptive(light: 0xE2E5EB, dark: 0x222731)
-    static let divider = Color.adaptive(light: 0xECEEF2, dark: 0x1E222B)
-    static let controlBorder = Color.adaptive(light: 0xDCE0E8, dark: 0x262B36)
+    // MARK: - Static adaptive palette aligned to calm macOS obsidian & alabaster
+    static let canvas = Color.adaptive(light: 0xF8F9FB, dark: 0x0B0C0E)
+    static let sidebar = Color.adaptive(light: 0xF1F3F6, dark: 0x0E1013)
+    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x121418)
+    static let surfaceMuted = Color.adaptive(light: 0xF4F6F9, dark: 0x171A20)
+    static let segmentedBg = Color.adaptive(light: 0xECEEF2, dark: 0x16191F)
+    static let segmentedActive = Color.adaptive(light: 0xFFFFFF, dark: 0x222630)
+    static let track = Color.adaptive(light: 0xECEEF2, dark: 0x1E222B)
+    static let border = Color.adaptive(light: 0xE3E6EC, dark: 0x1E2128)
+    static let divider = Color.adaptive(light: 0xEBEEF3, dark: 0x1A1D23)
+    static let controlBorder = Color.adaptive(light: 0xDCE0E8, dark: 0x242832)
 
     static let textPrimary = Color.adaptive(light: 0x111418, dark: 0xF1F3F6)
     static let textSecondary = Color.adaptive(light: 0x5F6673, dark: 0x8E96A4)

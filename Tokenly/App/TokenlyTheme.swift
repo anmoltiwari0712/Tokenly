@@ -15,7 +15,7 @@ struct TokenlyCardModifier: ViewModifier {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(TokenlyPalette.border, lineWidth: 1)
+                    .strokeBorder(TokenlyPalette.border, lineWidth: 0.75)
             )
     }
 }
@@ -31,7 +31,7 @@ extension View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(TokenlyPalette.border, lineWidth: 1)
+                    .strokeBorder(TokenlyPalette.border, lineWidth: 0.75)
             )
     }
 }
