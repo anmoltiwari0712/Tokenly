@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 import IOKit.ps
@@ -38,6 +39,7 @@ final class AgentWakeController {
 
     private(set) var manualUntil: Date?
     private(set) var activeProcesses: Set<ProviderID> = []
+    private(set) var listeningPorts: [ListeningPortEntry] = []
     private(set) var recentActivityAt: Date?
     private(set) var powerStatus: AgentPowerStatus = .desktopAC
     private(set) var evaluation = WakeEvaluation(
@@ -115,8 +117,8 @@ final class AgentWakeController {
 
     func refreshState() async {
         let now = Date.now
-        let (detectedProcesses, power) = await Task.detached(priority: .utility) {
-            (Self.detectRunningAgents(), Self.readPowerStatus())
+        let (detectedProcesses, power, ports) = await Task.detached(priority: .utility) {
+            (Self.detectRunningAgents(), Self.readPowerStatus(), Self.detectListeningPorts())
         }.value
 
         let previouslyRunning = previousActiveAgents
@@ -128,7 +130,12 @@ final class AgentWakeController {
             await sendRunFinishedNotification(providersLabel: names)
         }
 
-        activeProcesses = detectedProcesses
+        if activeProcesses != detectedProcesses {
+            activeProcesses = detectedProcesses
+        }
+        if listeningPorts != ports {
+            listeningPorts = ports
+        }
         powerStatus = power
 
         let decision = AgentWakePolicy.evaluate(
@@ -237,6 +244,63 @@ final class AgentWakeController {
             }
         }
         return found
+    }
+
+    func openPort(_ entry: ListeningPortEntry) {
+        guard let url = entry.localhostURL else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    func stopPort(_ entry: ListeningPortEntry) {
+        guard entry.pid > 1 else { return }
+        var bsdInfo = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.stride)
+        guard proc_pidinfo(entry.pid, PROC_PIDTBSDINFO, 0, &bsdInfo, size) == size,
+              bsdInfo.pbi_uid == getuid() else {
+            return
+        }
+        kill(entry.pid, SIGTERM)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            await self?.refreshState()
+        }
+    }
+
+    private nonisolated static func detectListeningPorts() -> [ListeningPortEntry] {
+        guard let output = runLsof(arguments: ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pcn"]) else {
+            return []
+        }
+        let initial = DevPortParser.parseLsof(output)
+        guard !initial.isEmpty else { return [] }
+
+        let pidList = Array(Set(initial.map(\.pid))).sorted().map(String.init).joined(separator: ",")
+        let cwds: [Int32: String]
+        if !pidList.isEmpty, let cwdOut = runLsof(arguments: ["-a", "-d", "cwd", "-Fn", "-p", pidList]) {
+            cwds = DevPortParser.parseCwdOutput(cwdOut)
+        } else {
+            cwds = [:]
+        }
+        return DevPortParser.parseLsof(output, cwdsByPID: cwds)
+    }
+
+    private nonisolated static func runLsof(arguments: [String]) -> String? {
+        let executable = URL(fileURLWithPath: "/usr/sbin/lsof")
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else { return nil }
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 || !data.isEmpty else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     private nonisolated static func readPowerStatus() -> AgentPowerStatus {

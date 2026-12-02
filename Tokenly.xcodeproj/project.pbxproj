@@ -169,6 +169,7 @@
 				C20000000000000000000D01 /* SchemaManifest.swift in Sources */,
 				C20000000000000000000E01 /* BuilderFocusEngine.swift in Sources */,
 				C20000000000000000000F01 /* AgentWakePolicy.swift in Sources */,
+				C20000000000000000001501 /* DevPortInspector.swift in Sources */,
 				A10000000000000000000089 /* Billing.swift in Sources */,
 				A10000000000000000000087 /* AntigravityProjectHistory.swift in Sources */,
 				A10000000000000000000083 /* SQLiteProjects.swift in Sources */,
@@ -217,6 +218,8 @@
 		C20000000000000000001301 /* ProviderBrandLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000001300; };
 		C20000000000000000001400 /* NotchHUDController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchHUDController.swift; sourceTree = "<group>"; };
 		C20000000000000000001401 /* NotchHUDController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000001400; };
+		C20000000000000000001500 /* DevPortInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevPortInspector.swift; sourceTree = "<group>"; };
+		C20000000000000000001501 /* DevPortInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000001500; };
 		A1000000000000000000000C /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -260,7 +263,7 @@
 		};
 		A1000000000000000000000E /* Domain */ = {
 			isa = PBXGroup;
-			children = (C20000000000000000000D00, C20000000000000000000E00, C20000000000000000000F00, A1000000000000000000008A, A10000000000000000000088, A10000000000000000000016, A1000000000000000000003E, A10000000000000000000024);
+			children = (C20000000000000000000D00, C20000000000000000000E00, C20000000000000000000F00, C20000000000000000001500, A1000000000000000000008A, A10000000000000000000088, A10000000000000000000016, A1000000000000000000003E, A10000000000000000000024);
 			path = Domain;
 			sourceTree = "<group>";
 		};

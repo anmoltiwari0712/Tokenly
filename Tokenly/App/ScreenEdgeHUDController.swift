@@ -399,8 +399,10 @@ final class ScreenEdgeHUDController {
             return
         }
 
+        let portsCount = min(3, wakeController?.listeningPorts.count ?? 0)
+        let hasNudge = quotaMonitor.topFocusNudge != nil
         let drawerWidth: CGFloat = 336
-        let drawerHeight: CGFloat = 384
+        let drawerHeight: CGFloat = 372 + CGFloat(portsCount * 36) + (hasNudge ? 44 : 0)
 
         if drawerPanel == nil {
             let panel = NSPanel(
@@ -719,6 +721,10 @@ private struct ScreenEdgeFlyoutView: View {
                 }
             }
 
+            if let wake = wakeController, !wake.listeningPorts.isEmpty {
+                DevPortsStripView(wakeController: wake, onAction: { controller.closeDrawer() })
+            }
+
             Spacer(minLength: 0)
 
             // Quiet Footer
@@ -743,7 +749,7 @@ private struct ScreenEdgeFlyoutView: View {
             .padding(.top, 2)
         }
         .padding(14)
-        .frame(width: 336, height: 384)
+        .frame(width: 336)
         .background {
             ZStack {
                 FrostedSurfaceEffect(material: .hudWindow)
@@ -877,5 +883,65 @@ struct CompactProviderMeterRow: View {
         if d > 0 { return "\(d)d \(h)h" }
         if h > 0 { return "\(h)h \(m)m" }
         return "\(max(1, m))m"
+    }
+}
+
+struct DevPortsStripView: View {
+    let wakeController: AgentWakeController
+    var onAction: (() -> Void)? = nil
+
+    var body: some View {
+        let visiblePorts = Array(wakeController.listeningPorts.prefix(3))
+        VStack(spacing: 5) {
+            ForEach(visiblePorts) { entry in
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(Color(hex: 0x19C37D))
+                        .frame(width: 5.5, height: 5.5)
+
+                    Text(entry.portLabel)
+                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+
+                    Text(entry.subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    Button("Open") {
+                        wakeController.openPort(entry)
+                        onAction?()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.08), in: Capsule())
+
+                    Button {
+                        wakeController.stopPort(entry)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18, height: 18)
+                            .background(Color.primary.opacity(0.06), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Stop process \(entry.pid)")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.75)
+                )
+            }
+        }
     }
 }

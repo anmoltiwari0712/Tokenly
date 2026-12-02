@@ -25,6 +25,10 @@ struct QuotaMenu: View {
                 }
             }
 
+            if let wake = wakeController, !wake.listeningPorts.isEmpty {
+                DevPortsStripView(wakeController: wake)
+            }
+
             Divider()
             actions
         }

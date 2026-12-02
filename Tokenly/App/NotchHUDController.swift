@@ -321,8 +321,10 @@ final class NotchHUDController {
 
         let screen = activeScreen()
         let spec = notchSpec(for: screen)
+        let portsCount = min(3, wakeController?.listeningPorts.count ?? 0)
+        let hasNudge = quotaMonitor.topFocusNudge != nil
         let width: CGFloat = 352
-        let height: CGFloat = 386
+        let height: CGFloat = 374 + CGFloat(portsCount * 36) + (hasNudge ? 44 : 0)
 
         if flyoutPanel == nil {
             let panel = NSPanel(
@@ -570,6 +572,10 @@ private struct NotchFlyoutCardView: View {
                 }
             }
 
+            if let wake = wakeController, !wake.listeningPorts.isEmpty {
+                DevPortsStripView(wakeController: wake, onAction: { controller.closeExpanded() })
+            }
+
             Spacer(minLength: 0)
 
             HStack(spacing: 14) {
@@ -593,7 +599,7 @@ private struct NotchFlyoutCardView: View {
             .padding(.top, 2)
         }
         .padding(14)
-        .frame(width: 352, height: 386)
+        .frame(width: 352)
         .background {
             ZStack {
                 FrostedSurfaceEffect(material: .hudWindow)

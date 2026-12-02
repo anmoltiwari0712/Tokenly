@@ -507,6 +507,9 @@ struct MenuBarExtraHUDView: View {
                             .buttonStyle(.plain)
                         }
                     }
+                    if let wake = store.wakeController, !wake.listeningPorts.isEmpty {
+                        DevPortsStripView(wakeController: wake, onAction: { onDismiss?() })
+                    }
                 }
 
                 Divider().overlay(TokenlyPalette.divider)
